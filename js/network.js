@@ -2074,7 +2074,7 @@ function netConnect(onReady) {
     dmgNum(px, py - 52, `+${qty}× ${def.name}`, boxId === 'box_rare' ? '#ffe0a8' : '#98e456');
   }
 
-  socket.on('enemyKilled', ({ id, xp, gold, goldTotal, level, dmg, isCrit, ex, ey, color, items, eid, rlvl, boxUncommon, boxRare, normStone, blessStone, nexum, gram }) => {
+  socket.on('enemyKilled', ({ id, xp, gold, goldTotal, level, dmg, isCrit, ex, ey, color, items, eid, rlvl, boxUncommon, boxRare, normStone, blessStone, nexum, gram, bagFull }) => {
     if (id === targetId && !targetIsPlayer) { targetId = null; targetIsPlayer = false; _chaseArmed = false; }
     const e = serverEnemiesMap.get(id);
     const px = ex ?? (e ? e.x : player?.x ?? 0);
@@ -2125,6 +2125,13 @@ function netConnect(onReady) {
         dmgNum(px, py - 70, label, RARITY_COLOR[it.rarity] || '#c4a276');
       });
       if (typeof Sound !== 'undefined' && _seen) Sound.loot();
+    }
+    // Сумка переполнена — не влезшее не выпало вовсе (сервер его не выдал и
+    // на пол не положил). Надпись над трупом и над игроком.
+    if (bagFull && player) {
+      const _bfMsg = typeof t === 'function' ? t('bagOverflow') : 'Сумка переполнена';
+      dmgNum(px, py - 84, '🎒 ' + _bfMsg, '#ff5a5a', 16);
+      dmgNum(player.x, player.y - 60, _bfMsg, '#ff5a5a', 16);
     }
     if (boxUncommon) _showBoxLoot('box_uncommon', boxUncommon, px, py);
     if (boxRare)     _showBoxLoot('box_rare',      boxRare,     px, py - 16);

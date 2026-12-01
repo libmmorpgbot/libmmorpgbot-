@@ -805,6 +805,7 @@ const I18N_UI = {
   storageQtyGone:   { ru: 'Предмет уже перемещён', en: 'The item has already moved', uk: 'Предмет уже переміщено', es: 'El objeto ya se movió', tr: 'Eşya zaten taşındı', pt: 'O item já foi movido' },
   storageTapToTake: { ru: 'Нажмите на предмет, чтобы забрать', en: 'Tap an item to take it', uk: 'Натисніть на предмет, щоб забрати', es: 'Toca un objeto para recuperarlo', tr: 'Almak için bir eşyaya dokun', pt: 'Toque em um item para retirá-lo' },
   storageFull:      { ru: 'Хранилище полно!', en: 'Storage is full!', uk: 'Сховище повне!', es: '¡Almacén lleno!', tr: 'Depo dolu!', pt: 'Armazém cheio!' },
+  bagOverflow:      { ru: 'Сумка переполнена', en: 'Bag is full', uk: 'Сумка переповнена', es: 'Bolsa llena', tr: 'Çanta dolu', pt: 'Bolsa cheia' },
   invFull:          { ru: 'Инвентарь полон!', en: 'Inventory is full!', uk: 'Інвентар повний!', es: '¡Inventario lleno!', tr: 'Envanter dolu!', pt: 'Inventário cheio!' },
 
   // ── Clans ──

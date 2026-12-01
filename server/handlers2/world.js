@@ -986,6 +986,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
     await s.pushBalances();
     if (reward.items.length) await s.pushItems();
 
+    const _bagFull = reward.items.some(i => i.dropped);
+    const _got = id => reward.items.some(i => i.id === id && !i.dropped);
     s.socket.emit('enemyKilled', {
       id: result.enemyUid, at: result.at,
       gold: done.paidGold, goldTotal: reward.gold,
@@ -997,8 +999,14 @@ module.exports = function registerWorld(s, safeOn, deps) {
       ex: result.ex, ey: result.ey, color: result.color,
       eid: result.eid, rlvl: result.rlvl,
       items: reward.items.filter(i => !i.dropped),
-      boxUncommon: drops.boxUncommon, boxRare: drops.boxRare,
-      normStone: drops.normStone, blessStone: drops.blessStone,
+      // Сумка переполнена: не влезшее НЕ ложится на пол (см. ниже), а клиент
+      // пишет «Сумка переполнена». Ящики и камни показываются только если
+      // реально дошли — иначе над трупом висело бы «+ящик», которого нет.
+      bagFull: _bagFull,
+      boxUncommon: _got('box_uncommon') ? drops.boxUncommon : 0,
+      boxRare: _got('box_rare') ? drops.boxRare : 0,
+      normStone: _got('norm_stone') ? drops.normStone : 0,
+      blessStone: _got('bless_stone') ? drops.blessStone : 0,
       nexum: paidNexum, gram: paidGram,
     });
 
@@ -1015,12 +1023,13 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Владыка Подземелья: весь сервер узнаёт, кто его добил, и — отдельной
     // строкой — если выпала часть уникального сета. После транзакции, как и
     // GRAM элитного выше: объявляем только то, что действительно выдано
-    // (вещь, не влезшая в сумку, ниже ляжет на пол — она всё равно его).
+    // (вещь, не влезшая в сумку, не выпадает вовсе).
     if (result.dungeonBoss) {
       const who = s.username || '?';
       const now = new Date().toISOString();
       io.emit('chatMsg', { username: 'СОБЫТИЕ', text: `💀 ${who} добил Владыку Подземелья!`, time: now });
       for (const it of reward.items) {
+        if (it.dropped) continue;
         const def = ITEM_DEF.find(d => d.id === it.id);
         if (def && def.uniqueSet) {
           io.emit('chatMsg', { username: 'СОБЫТИЕ', text: `🌟 ${who} получил с Владыки Подземелья уникальную вещь: ${def.name}!`, time: now });
@@ -1028,13 +1037,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
       }
     }
 
-    // What would not fit stays on the floor. The reward for a kill is not owed
-    // anywhere else, so it is not destroyed over a missing slot.
-    for (const it of reward.items) {
-      if (it.dropped && s.room) {
-        s.room.spawnWorldDrops([{ id: it.id, qty: it.qty || 1 }], result.ex, result.ey);
-      }
-    }
+    // Сумка переполнена — не влезшее просто не выпадает (на пол больше не
+    // кладётся). Игрок видит надпись «Сумка переполнена» (флаг bagFull выше).
 
     // AFTER the killer has been paid and told. The clan point is committed
     // either way; what happens here is a broadcast to other people's sessions,
