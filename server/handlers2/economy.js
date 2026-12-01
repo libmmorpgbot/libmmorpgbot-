@@ -598,12 +598,15 @@ module.exports = function registerEconomy(s, safeOn, deps) {
     // сколько. Имена обеих сторон, а не только id: в ленте админки читают
     // ники, а не числа.
     try {
+      // _twoSides(t, я, другой): self — это ПОКУПАТЕЛЬ (pid, чья транзакция),
+      // other — продавец. Раньше стороны были перепутаны: у продавца в ленте
+      // «покупатель» был он сам, а у покупателя «продавец» — тоже он сам.
       const who = await _twoSides(t, pid, res.sellerId);
       plog.log(res.sellerId, 'marketSold', {
-        предмет: _itemName(res.item), покупатель: who.other, цена: res.price,
+        предмет: _itemName(res.item), покупатель: who.self, цена: res.price,
         комиссия: res.fee, получено: res.payout, лот: res.listingId,
       });
-      res._sellerName = who.self;
+      res._sellerName = who.other;
     } catch { /* журнал не имеет права сорвать покупку */ }
     return res;
     // Обе стороны в одной строке: это единственная запись, где вещь уходит с

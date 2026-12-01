@@ -1600,16 +1600,29 @@ async function loadMarket(tab) {
     return;
   }
   try {
-    const r = await api('/admin/market?tab='+_mktab);
+    // Порциями по 200 с «Показать ещё»: история бывает в тысячи строк.
+    const more = _mkMore && _mkMore.tab === _mktab ? _mkMore : null;
+    const offset = more ? more.offset : 0;
+    const r = await api('/admin/market?tab='+_mktab+'&limit=200&offset='+offset);
     const d = await r.json();
-    const listings = d.listings || [];
+    const listings = (more ? more.rows : []).concat(d.listings || []);
+    _mkMore = null;
     if (!listings.length) { el.innerHTML = '<p style="color:var(--text2);text-align:center;padding:20px">Нет данных</p>'; return; }
-    el.innerHTML = listings.map(l => {
+    const total = d.total || listings.length;
+    const head = `<div style="color:var(--text2);font-size:11px;margin-bottom:6px">Показано ${listings.length} из ${total}</div>`;
+    const tail = listings.length < total
+      ? `<button class="btn btn-sm" style="width:100%;margin-top:10px" onclick="_mkLoadMore()">Показать ещё</button>` : '';
+    _mkShown = { tab: _mktab, rows: listings };
+    el.innerHTML = head + listings.map(l => {
       const rarity = l.itemRarity ? `<span style="color:${rarityColor(l.itemRarity)};font-size:10px">${l.itemRarity}</span> ` : '';
+      // Что именно продали: заточка, количество стака, звёзды, строки руны.
+      const what = esc(l.itemName) + (l.enhance ? ` <span style="color:#e69419">+${l.enhance}</span>` : '')
+        + (l.qty > 1 ? ` ×${l.qty}` : '') + (l.stars ? ` <span style="color:#ffcf4a">${'★'.repeat(l.stars)}</span>` : '')
+        + (l.runeStats && l.runeStats.length ? ` <span style="color:var(--text2);font-size:10px">[${esc(l.runeStats.join(', '))}]</span>` : '');
       if (_mktab === 'history') {
         return `<div class="market-row">
           <div class="mn">
-            <div style="font-weight:600">${rarity}${esc(l.itemName)}</div>
+            <div style="font-weight:600">${rarity}${what}</div>
             <div style="color:var(--text2);font-size:11px">
               Продавец: <b>${esc(l.sellerUsername)}</b>
               ${l.buyerUsername ? ` → Покупатель: <b>${esc(l.buyerUsername)}</b>` : ''}
@@ -1622,7 +1635,7 @@ async function loadMarket(tab) {
       }
       return `<div class="market-row">
         <div class="mn">
-          <div style="font-weight:600">${rarity}${esc(l.itemName)}</div>
+          <div style="font-weight:600">${rarity}${what}</div>
           <div style="color:var(--text2);font-size:11px">
             Продавец: <b>${esc(l.sellerUsername)}</b>
             ${l.referrerUsername ? ` · Реф: ${esc(l.referrerUsername)}` : ''}
@@ -1632,8 +1645,15 @@ async function loadMarket(tab) {
         <span class="mv">${fmt(l.price)} 💎</span>
         <button class="btn btn-sm btn-red" style="margin-left:8px" onclick="cancelListing('${l.id}')">Снять</button>
       </div>`;
-    }).join('');
+    }).join('') + tail;
   } catch(e) { el.innerHTML = '<p style="color:var(--red)">Ошибка</p>'; }
+}
+
+let _mkMore = null, _mkShown = null;
+function _mkLoadMore() {
+  if (!_mkShown) return;
+  _mkMore = { tab: _mkShown.tab, rows: _mkShown.rows, offset: _mkShown.rows.length };
+  loadMarket();
 }
 
 async function cancelListing(id) {

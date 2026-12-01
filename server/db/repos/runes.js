@@ -147,14 +147,14 @@ async function craftRune(db, playerId, kind, rarity) {
 // с характеристиками, брошенными здесь и из того же crypto-источника. Без
 // платы и без шанса — награда уже заработана. null — нет места или руны
 // ещё не включены; вызывающая сторона решает, отказ это или нет.
-async function grantRune(db, playerId, kind, rarity, sourceRef) {
+async function grantRune(db, playerId, kind, rarity, sourceRef, source = 'achievement') {
   if (!await _runesReady(db)) return null;
   const itemId = runeCatalogId(kind, rarity);
   if (!ITEM_DEF.some(d => d.id === itemId)) return null;
   const stats = rollRuneStats(kind, rarity, rand);
   if (!stats.length) return null;
   const rowId = await items.add(db, playerId, itemId, {
-    source: 'achievement', sourceRef: sourceRef || ('rune:' + itemId), rune: { stats },
+    source, sourceRef: sourceRef || ('rune:' + itemId), rune: { stats },
   });
   return rowId === null ? null : { rowId, itemId, stats };
 }

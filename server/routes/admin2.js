@@ -31,7 +31,7 @@ const market = require('../db/repos/market');
 const plog = require('../db/repos/playerlog');
 const tgGame = require('../tg-game');
 const { _tgEsc } = require('../security');
-const { ITEM_DEF, CRAFT_MATS, BOX_DEF, seasonActive, SEASON_TICKET_SEASON } = require('../../shared/definitions');
+const { ITEM_DEF, CRAFT_MATS, BOX_DEF, seasonActive, SEASON_TICKET_SEASON, runeKindOf, runeRarityOf } = require('../../shared/definitions');
 
 const CATALOG = [...ITEM_DEF, ...CRAFT_MATS, ...BOX_DEF];
 
@@ -697,6 +697,22 @@ module.exports = function registerAdminRoutes(app, deps) {
         if (!await items.hasRoomFor(t, id, body.itemId)) {
           throw Object.assign(new Error('full'), { userMessage: 'Инвентарь игрока полон' });
         }
+        // Руна — не просто id из каталога: её характеристики бросаются при
+        // выдаче (repos/runes.js), как у кованой. Через items.add она
+        // приезжала пустой оболочкой — «руна без статов». Каждая копия — своя
+        // строка со своим броском.
+        const runeDef = CATALOG.find(d => d.id === body.itemId);
+        if (runeDef && runeDef.slot === 'rune') {
+          const runes = require('../db/repos/runes');
+          const got = [];
+          for (let i = 0; i < n; i++) {
+            const r = await runes.grantRune(t, id, runeKindOf(body.itemId), runeRarityOf(body.itemId), who(req), 'admin');
+            if (!r) throw Object.assign(new Error('full'), { userMessage: got.length ? 'Инвентарь игрока полон' : 'Руну выдать не удалось: нет места или руны не включены' });
+            got.push(r);
+          }
+          return { rowId: got[0].rowId, added: got.length, itemId: body.itemId,
+            stats: got.map(r => r.stats.map(s => `${s.stat}:${s.q}`).join(',')) };
+        }
         // The one path where a human decides. Which admin goes in the
         // reference: "an admin gave it" and "which admin gave it" are
         // different answers, and only the second one is worth having.
@@ -1041,7 +1057,8 @@ module.exports = function registerAdminRoutes(app, deps) {
   // ── the market ───────────────────────────────────────────────────────────
   app.get('/admin/market', guard, async (req, res) => {
     try {
-      const limit = clampLimit(req.query.limit, 100);
+      const limit = clampLimit(req.query.limit, 100, 500);
+      const offset = Math.max(0, int(req.query.offset, 0));
       // `?tab=` has always been sent and never read, so "Активные" and
       // "История" were the same list — and the history rows were rendered with
       // the active template's fields, which is why a sold lot showed a "Снять"
@@ -1053,10 +1070,22 @@ module.exports = function registerAdminRoutes(app, deps) {
       // (migration 010), falling back to the player_items row. A sold lot's
       // item row belongs to the buyer now, and a cancelled one may be gone —
       // reading the name through it alone is why history showed blanks.
+      // История — по времени СДЕЛКИ (closed_at), а не по номеру лота: лот,
+      // выставленный месяц назад и проданный сегодня, стоял в самом низу и за
+      // пределами первой сотни — «не вся история». Плюс количество (стак
+      // ключей — это не один ключ), звёзды и руна. И «Показать ещё» (offset):
+      // сотня последних — не вся история.
+      const hasSnap = await hasColumn('market_listings', 'snap_qty');
+      const hasStars = await hasColumn('player_items', 'stars');
+      const hasRune = await hasColumn('player_items', 'rune');
+      const order = tab === 'history' ? 'COALESCE(l.closed_at, l.created_at) DESC, l.id DESC' : 'l.id DESC';
       const { rows } = await query(null, `
         SELECT l.id, l.price, l.status, l.created_at, l.closed_at,
                COALESCE(l.snap_item_id, pi.item_id) AS item_id,
                COALESCE(l.snap_enhance, pi.enhance)  AS enhance,
+               ${hasSnap ? 'COALESCE(l.snap_qty, pi.qty, 1)' : 'COALESCE(pi.qty, 1)'} AS qty,
+               ${hasStars ? 'pi.stars' : '0'} AS stars,
+               ${hasRune ? 'pi.rune' : 'NULL::jsonb'} AS rune,
                c.name AS item_name, c.rarity,
                s.username AS seller, s.telegram_id AS seller_tid,
                b.username AS buyer,
@@ -1068,7 +1097,9 @@ module.exports = function registerAdminRoutes(app, deps) {
           LEFT JOIN players b  ON b.id = l.buyer_id
           LEFT JOIN players rp ON rp.telegram_id = s.referred_by
          WHERE l.status = ANY($2)
-         ORDER BY l.id DESC LIMIT $1`, [limit, statuses]);
+         ORDER BY ${order} LIMIT $1 OFFSET $3`, [limit, statuses, offset]);
+      const { rows: cnt } = await query(null,
+        'SELECT count(*)::int AS n FROM market_listings WHERE status = ANY($1)', [statuses]);
 
       // Both spellings of every name. The page reads itemRarity /
       // sellerUsername / buyerUsername; `rarity` / `seller` / `buyer` are what
@@ -1079,12 +1110,15 @@ module.exports = function registerAdminRoutes(app, deps) {
         listings: rows.map(r => ({
           id: Number(r.id), itemId: r.item_id, itemName: r.item_name || r.item_id || '—',
           rarity: r.rarity, itemRarity: r.rarity, enhance: r.enhance,
+          qty: Number(r.qty) || 1, stars: Number(r.stars) || 0,
+          runeStats: r.rune && Array.isArray(r.rune.stats) ? r.rune.stats.map(s => `${s.stat}:${s.q}`) : null,
           price: Number(r.price), status: r.status,
           seller: r.seller, sellerUsername: r.seller, sellerTid: r.seller_tid,
           buyer: r.buyer, buyerUsername: r.buyer,
           referrerUsername: r.referrer,
           createdAt: r.created_at, soldAt: r.closed_at,
         })),
+        total: cnt[0].n, offset, limit,
       });
     } catch (e) { fail(res, e, req); }
   });
