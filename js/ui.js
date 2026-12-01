@@ -8901,7 +8901,7 @@ function _marketMinPriceForRaw(it, qty) {
   const n = qty || it.qty || 1;
   if (it.id === 'norm_stone') return 0.40 * n;
   if (it.id === 'bless_stone') return 0.75 * n;
-  if (it.id === 'hero_stone') return 27.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
+  if (it.id === 'hero_stone') return 37.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
   if (it.gem) return 0.40 * n;                  // самоцветы Кодекса — MARKET_MIN_PRICE_GEM
   if (it.id === 'key_rare') return 0.006 * n;
   if (it.id && it.id.startsWith('key_')) return 0.003 * n;

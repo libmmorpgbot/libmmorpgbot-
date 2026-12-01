@@ -2516,10 +2516,10 @@ const MAT_UPGRADE_RECIPES = [
   // провала. nexumCost — доплата в Liberty ЗА ОДИН крафт (в партии из n —
   // n раз); у остальных строк её нет, и они работают как прежде.
   { from:'norm_stone',   to:'bless_stone',   count:10, nexumCost:20, chance:1.0 },
-  // Героическая заточка: 10 безопасных и 1000 звёздных осколков — одна
+  // Героическая заточка: 10 безопасных и 1500 звёздных осколков — одна
   // героическая (точит со 100% шансом). extraMats — дополнительные материалы
   // ЗА ОДИН крафт (в партии из n — n раз), списываются в той же транзакции.
-  { from:'bless_stone',  to:'hero_stone',    count:10, extraMats:[{ id:'star_shard', n:1000 }], chance:1.0 },
+  { from:'bless_stone',  to:'hero_stone',    count:10, extraMats:[{ id:'star_shard', n:1500 }], chance:1.0 },
 ];
 
 // How many upgrades openMatModal's quantity picker (js/npc.js) can queue in

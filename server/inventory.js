@@ -50,8 +50,8 @@ const MARKET_MIN_PRICE_ORE = 0.01;
 // Без своей строки стак любого размера уходил за общие 0.1 на весь лот.
 const MARKET_MIN_PRICE_STAR_SHARD = 0.02; // было 0.05
 // Камень героической заточки — не дешевле того, из чего крафтится:
-// 10 безопасных + 1000 звёздных осколков (MAT_UPGRADE_RECIPES).
-const MARKET_MIN_PRICE_HERO_STONE = 10 * MARKET_MIN_PRICE_BLESS_STONE + 1000 * MARKET_MIN_PRICE_STAR_SHARD; // 27.5
+// 10 безопасных + 1500 звёздных осколков (MAT_UPGRADE_RECIPES).
+const MARKET_MIN_PRICE_HERO_STONE = 10 * MARKET_MIN_PRICE_BLESS_STONE + 1500 * MARKET_MIN_PRICE_STAR_SHARD; // 37.5
 // Самоцветы Кодекса (gem_*, CRAFT_MATS) — за штуку.
 const MARKET_MIN_PRICE_GEM = 0.40;
 // Осколки для крафта уникального оружия (uniqueShard, UNIQUE_SHARDS) — per
