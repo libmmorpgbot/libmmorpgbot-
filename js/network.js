@@ -3275,7 +3275,7 @@ function showAuthError(msg, code) {
   if (ms) {
     if (code === 'maintenance') {
       const img = document.getElementById('maint-img');
-      if (img && !img.getAttribute('src')) img.src = '/images/maintenance-liberty.jpg';
+      if (img && !img.getAttribute('src')) img.src = '/images/loading-liberty-winter.jpg';
       ms.style.display = 'flex';
     } else if (code) {
       // Другая названная причина отказа (бан, вход с другого устройства) —
