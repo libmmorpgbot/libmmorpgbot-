@@ -307,15 +307,26 @@ module.exports = function registerEconomy(s, safeOn, deps) {
   // No payload: the recipe is "any ten skill books" and the result is rolled
   // here. The version this replaces took a `key` and tried to build the book id
   // from it, which is not what the table describes — see repos/craft.js.
-  safeOn('craftAdvSkillBook', () =>
+  // give — { bookId: qty }: какие 10 книг отдать (выбирает игрок).
+  safeOn('craftAdvSkillBook', ({ give } = {}) =>
     s.act('craftAdvSkillBook', 'craftAdvSkillBookError', async (t, pid) => {
-      const res = await craft.craftAdvSkillBook(t, pid);
+      const res = await craft.craftAdvSkillBook(t, pid, give || null);
       await pushAll(t);
       s.socket.emit('advSkillBookCrafted', {
         success: res.outcome === 'success', id: res.itemId || null,
       });
       return res;
     }, r => r && { outcome: r.outcome, itemId: r.itemId, spent: r.spent, chance: r.chance }));
+
+  // Обмен книг: 5 выбранных → выбранная книга своего класса.
+  safeOn('bookExchange', ({ give, target } = {}) =>
+    s.act('bookExchange', 'bookExchangeError', async (t, pid) => {
+      if (typeof target !== 'string') fail('Выберите книгу, которую хотите получить', 'bad_target');
+      const res = await craft.exchangeBooks(t, pid, give || null, target);
+      await pushAll(t);
+      s.socket.emit('bookExchanged', { id: res.itemId });
+      return res;
+    }, r => r && { itemId: r.itemId, spent: r.spent }));
 
   // Enchant stones stopped being craftable before this port, and the refusal is
   // kept rather than dropped: the button is still in the shipped client, and a

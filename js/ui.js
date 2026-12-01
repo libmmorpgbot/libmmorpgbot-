@@ -8901,7 +8901,7 @@ function _marketMinPriceForRaw(it, qty) {
   const n = qty || it.qty || 1;
   if (it.id === 'norm_stone') return 0.40 * n;
   if (it.id === 'bless_stone') return 0.75 * n;
-  if (it.id === 'hero_stone') return 57.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
+  if (it.id === 'hero_stone') return 27.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
   if (it.gem) return 0.40 * n;                  // самоцветы Кодекса — MARKET_MIN_PRICE_GEM
   if (it.id === 'key_rare') return 0.006 * n;
   if (it.id && it.id.startsWith('key_')) return 0.003 * n;
@@ -8911,7 +8911,7 @@ function _marketMinPriceForRaw(it, qty) {
   // Руда — одна цена на все пять редкостей, за штуку.
   if (it.id && it.id.startsWith('ore_')) return 0.01 * n;
   // Звёздный осколок — за штуку.
-  if (it.id === 'star_shard') return 0.05 * n;
+  if (it.id === 'star_shard') return 0.02 * n;
   // Осколки для крафта — тоже за штуку.
   if (it.uniqueShard) return 0.01 * n;
   // Руна — своя цена по редкости, flat (руны не стакаются). Без этой строки
@@ -8936,11 +8936,11 @@ function _marketMinPriceForRaw(it, qty) {
   // Skill/passive books — "вторая профессия" (advSkillKey) has its own,
   // higher floor and must be checked before the regular floor below, which
   // covers both active skill books (skillKey) and passive ones (passiveId).
-  if (it.advSkillKey) return 10 * n;
+  if (it.advSkillKey) return 3 * n;
   if (it.skillKey || it.passiveId) return 0.4 * n;
   // Epic pet joins epic weapon/armor/wings here (unlike rare/uncommon pet
   // below, which stay on the generic floor).
-  if (it.rarity === 'epic' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot)) return 15;
+  if (it.rarity === 'epic' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot)) return 8;
   if (it.rarity === 'rare' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot) && it.slot !== 'pet') return 3;
   if (it.rarity === 'uncommon' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot) && it.slot !== 'pet') return 0.3;
   return MARKET_MIN_PRICE;

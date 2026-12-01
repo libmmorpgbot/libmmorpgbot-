@@ -2533,7 +2533,19 @@ const MAT_UPGRADE_MAX_BATCH = 999;
 // advanced ("2 профессия") skill book — any of the 20 book_adv_<cls>_<key>
 // entries, picked uniformly at craft time. See craftAdvSkillBook, server/
 // index.js, which rolls this itself the same way craftMatUpgrade does.
-const ADV_SKILL_BOOK_CRAFT = { count: 10, chance: 0.30 };
+// 10 выбранных книг (обычные навыки и пассивки любого класса) → случайная
+// легендарная книга 2 профессии СВОЕГО класса, 100%. Было: любые 10 книг
+// навыков → книга любого класса с шансом 30%.
+const ADV_SKILL_BOOK_CRAFT = { count: 10, chance: 1.0 };
+// Обмен книг (вкладка «Обмен» у мастера): 5 выбранных обычных книг → одна
+// выбранная обычная книга своего класса (навык, пассивка класса или общая
+// пассивка). Легендарные (2 профессия) в обмен не идут и из него не выходят.
+const BOOK_EXCHANGE = { count: 5 };
+function isExchangeBook(def) { return !!def && !def.advSkillKey && !!(def.skillKey || def.passiveId); }
+function bookExchangeTargets(cls) {
+  return CRAFT_MATS.filter(m => isExchangeBook(m) && (!m.forClass || m.forClass === cls));
+}
+function advBooksForClass(cls) { return CRAFT_MATS.filter(m => m.advSkillKey && m.forClass === cls); }
 
 // ── Рецепты нового снаряжения ───────────────────────────────────────────────
 // Здесь появляется ингредиент, которого у проекта раньше не было: «любые N
@@ -5424,7 +5436,7 @@ if (typeof module !== 'undefined') module.exports = {
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,
-  ADV_SKILL_BOOK_CRAFT,
+  ADV_SKILL_BOOK_CRAFT, BOOK_EXCHANGE, isExchangeBook, bookExchangeTargets, advBooksForClass,
   UNIQUE_SHARDS, UNIQUE_WEAPONS, UNIQUE_CRAFT_RECIPES, UNIQUE_SHARD_COST,
   UNIQUE_SET_CRAFT_RECIPES, uniqueSetBonusFor,
   GEAR_SET_SLOTS, GEAR_SET_RARITY_MULT, GEAR_SET_ENH_TIERS, gearSetTierPct, gearSetBonusFor,

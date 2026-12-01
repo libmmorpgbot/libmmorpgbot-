@@ -37,7 +37,7 @@ const {
   PET_CRAFT_RECIPES,
   MAT_UPGRADE_RECIPES, MAT_UPGRADE_MAX_BATCH, CLASS_GEAR_SALVAGE_RECIPES, UNIQUE_CRAFT_RECIPES,
   UNIQUE_SET_CRAFT_RECIPES,
-  ADV_SKILL_BOOK_CRAFT, craftResultEnhance, BUFF_POTION_CRAFT_RECIPES,
+  ADV_SKILL_BOOK_CRAFT, craftResultEnhance, BOOK_EXCHANGE, isExchangeBook, bookExchangeTargets, advBooksForClass, BUFF_POTION_CRAFT_RECIPES,
   CRAFT_ANY_GEAR_SLOTS, WINGS_CRAFT_RECIPES, boxLootPool,
   ITEM_STAR_MAX, ITEM_STAR_MIN_ENHANCE,
 } = require('../../../shared/definitions');
@@ -406,34 +406,65 @@ async function craft(db, playerId, family, index) {
 // The general lesson: a table of recipes is not a schema. Three of the six
 // families here carry a different shape, and treating the odd ones as if they
 // were `gear` produces functions that fail silently rather than loudly.
-async function craftAdvSkillBook(db, playerId) {
+// ── книги: выбранные игроком ────────────────────────────────────────────────
+// give — { bookId: qty } из сумки: только обычные книги (навыки и пассивки,
+// isExchangeBook), ровно `need` штук. Списываются по одному виду за раз; не
+// хватило любого — отказ, и вся транзакция откатывается.
+async function _takeBooks(db, playerId, give, need, why) {
+  if (!give || typeof give !== 'object' || Array.isArray(give)) err('bad_books', 'Выберите книги');
+  const entries = Object.entries(give).map(([id, q]) => [String(id), Math.floor(Number(q))]).filter(([, q]) => q > 0);
+  let total = 0;
+  for (const [id, q] of entries) {
+    if (!Number.isSafeInteger(q)) err('bad_books', 'Неверное количество');
+    if (!isExchangeBook(CRAFT_MATS.find(m => m.id === id))) err('bad_books', 'Эту книгу нельзя обменять');
+    total += q;
+  }
+  if (total !== need) err('bad_books', `Выберите ровно ${need} книг (выбрано ${total})`);
+  for (const [id, q] of entries) {
+    if (!await items.removeQty(db, playerId, id, q, { reason: why, refType: 'books' })) {
+      const def = CRAFT_MATS.find(m => m.id === id);
+      err('no_mats', `Не хватает: ${def ? def.name : id} ×${q}`);
+    }
+  }
+  return entries;
+}
+async function _classOf(db, playerId) {
+  const { rows } = await query(db, 'SELECT char_class FROM player_progress WHERE player_id = $1', [playerId]);
+  const cls = rows[0] && rows[0].char_class;
+  if (!cls) err('no_class', 'Сначала выберите класс');
+  return cls;
+}
+
+// 10 выбранных книг → случайная легендарная книга 2 профессии СВОЕГО класса
+// (ADV_SKILL_BOOK_CRAFT, 100%). Книги выбирает игрок: молча съесть «любые
+// десять» значило бы сжечь ту, которую он собирался выучить.
+async function craftAdvSkillBook(db, playerId, give) {
   await items.lockPlayer(db, playerId);
   const need = ADV_SKILL_BOOK_CRAFT.count;
-
-  const sourceIds = CRAFT_MATS.filter(m => m.skillKey).map(m => m.id);
-  const advBooks  = CRAFT_MATS.filter(m => m.advSkillKey);
-  if (!sourceIds.length || !advBooks.length) err('bad_recipe', 'Рецепт не найден');
-
-  const have = await items.countMatching(db, playerId, { itemIds: sourceIds });
-  if (have < need) err('no_mats', `Нужно ${need} книг навыков (есть ${have})`);
-
-  // The result is picked BEFORE the books are taken, so the room check below
-  // is asked about the item that will actually arrive.
-  const out = pickOne(advBooks);
-  if (!await items.hasRoomFor(db, playerId, out.id)) err('no_room', 'Инвентарь полон');
-
-  const { ok } = await items.consumeMatching(db, playerId, need, { itemIds: sourceIds });
-  if (!ok) err('no_mats', `Нужно ${need} книг навыков`);
-
-  // The books are spent either way. That is the recipe, not an accident, and
-  // it is why the answer carries `chance` — a player who loses ten books to a
-  // 30% roll deserves to see the number they were playing against.
+  if (!give) err('old_client', 'Обновите игру — книги теперь выбираются вручную');
+  const cls = await _classOf(db, playerId);
+  const pool = advBooksForClass(cls);
+  if (!pool.length) err('bad_recipe', 'Для вашего класса нет легендарных книг');
+  await _takeBooks(db, playerId, give, need, 'craft_mats');
   if (rand() >= ADV_SKILL_BOOK_CRAFT.chance) {
     return { outcome: 'fail', chance: ADV_SKILL_BOOK_CRAFT.chance, spent: need };
   }
+  const out = pickOne(pool);
   const rowId = await items.add(db, playerId, out.id, { source: 'craft', sourceRef: 'advbook:' + out.id });
   if (rowId === null) err('no_room', 'Инвентарь полон');
-  return { outcome: 'success', chance: ADV_SKILL_BOOK_CRAFT.chance, itemId: out.id, rowId };
+  return { outcome: 'success', chance: ADV_SKILL_BOOK_CRAFT.chance, itemId: out.id, rowId, spent: need };
+}
+
+// 5 выбранных книг → выбранная обычная книга своего класса (BOOK_EXCHANGE).
+async function exchangeBooks(db, playerId, give, targetId) {
+  await items.lockPlayer(db, playerId);
+  const cls = await _classOf(db, playerId);
+  const target = bookExchangeTargets(cls).find(m => m.id === String(targetId));
+  if (!target) err('bad_target', 'Эту книгу нельзя получить обменом для вашего класса');
+  await _takeBooks(db, playerId, give, BOOK_EXCHANGE.count, 'craft_mats');
+  const rowId = await items.add(db, playerId, target.id, { source: 'craft', sourceRef: 'bookswap:' + target.id });
+  if (rowId === null) err('no_room', 'Инвентарь полон');
+  return { outcome: 'success', itemId: target.id, rowId, spent: BOOK_EXCHANGE.count };
 }
 
 // ── pet ─────────────────────────────────────────────────────────────────────
@@ -768,7 +799,7 @@ async function sellItem(db, playerId, rowId, qty = 1) {
 }
 
 module.exports = {
-  starUp,
+  starUp, exchangeBooks,
   enhance, enhanceRate, craft, craftAdvSkillBook, openBox,
   craftPet, craftBuffPotion, upgradeMat, craftClassGear, craftBox, gearRecipeByItemId,
   sellItem, recipeOf, rand, CraftError,

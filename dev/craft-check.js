@@ -259,31 +259,44 @@ async function main() {
     'вигаданий предмет — відмова, а не мовчазний перший рецепт');
 
   // ── advanced skill book ──────────────────────────────────────────────────
-  // The version this replaces answered "Неизвестная книга" every time, because
-  // it read ADV_SKILL_BOOK_CRAFT as if it had {mats, itemId}. It has {count,
-  // chance}: ten regular books of ANY class, one random advanced book at 30%.
+  // 10 ВЫБРАННЫХ обычных книг (навыки/пассивки любого класса) → случайная
+  // легендарная книга 2 профессии СВОЕГО класса, 100% (ADV_SKILL_BOOK_CRAFT).
+  // Раньше: любые 10 книг навыков → книга любого класса с шансом 30%.
   console.log('  ── книга просунутого навику ──');
   const srcIds = CRAFT_MATS.filter(m => m.skillKey).map(m => m.id);
-  const advIds = new Set(CRAFT_MATS.filter(m => m.advSkillKey).map(m => m.id));
+  const advOwn = new Set(CRAFT_MATS.filter(m => m.advSkillKey && m.forClass === 'deathknight').map(m => m.id));
   const ab = await mk('advbook');
 
-  eq(await caught(() => tx(t => craft.craftAdvSkillBook(t, ab))), 'no_mats', 'без книг — відмова');
+  eq(await caught(() => tx(t => craft.craftAdvSkillBook(t, ab))), 'old_client', 'без выбора книг — отказ (старый клиент)');
+  eq(await caught(() => tx(t => craft.craftAdvSkillBook(t, ab, { [srcIds[0]]: 10 }))), 'no_mats', 'без книг — відмова');
 
-  // Mixed ids on purpose: the recipe says "any ten", and the old client-side
-  // version could only count one id at a time.
+  const pick = {};
   for (let i = 0; i < ADV_SKILL_BOOK_CRAFT.count; i++) {
     await give(ab, srcIds[i % srcIds.length], 1);
+    pick[srcIds[i % srcIds.length]] = (pick[srcIds[i % srcIds.length]] || 0) + 1;
   }
-  const abRes = await tx(t => craft.craftAdvSkillBook(t, ab));
-  ok(abRes.outcome === 'success' || abRes.outcome === 'fail',
-    `рецепт відпрацював (${abRes.outcome}, шанс ${abRes.chance})`);
-  eq(await items.countMatching(null, ab, { itemIds: srcIds }), 0,
-    'усі 10 книг списано — вони витрачаються незалежно від кидка');
-  if (abRes.outcome === 'success') {
-    ok(advIds.has(abRes.itemId), `видано книгу 2-ї професії (${abRes.itemId})`);
-  } else {
-    eq(await items.countMatching(null, ab, { itemIds: [...advIds] }), 0, 'при невдачі книги не видано');
-  }
+  eq(await caught(() => tx(t => craft.craftAdvSkillBook(t, ab, { [srcIds[0]]: 1 }))), 'bad_books', 'не 10 книг — отказ');
+  eq(await caught(() => tx(t => craft.craftAdvSkillBook(t, ab, { [[...advOwn][0]]: 10 }))), 'bad_books', 'легендарную книгу отдать нельзя');
+  const abRes = await tx(t => craft.craftAdvSkillBook(t, ab, pick));
+  eq(abRes.outcome, 'success', 'шанс 100% — всегда успех');
+  eq(await items.countMatching(null, ab, { itemIds: srcIds }), 0, 'усі 10 книг списано');
+  ok(advOwn.has(abRes.itemId), `видано легендарну книгу СВОГО класу (${abRes.itemId})`);
+
+  // ── обмен 5 → выбранная книга своего класса ─────────────────────────────
+  console.log('  ── обмін книг 5 → 1 ──');
+  const bx = await mk('bookswap');
+  const foreign = CRAFT_MATS.filter(m => m.skillKey && m.forClass !== 'deathknight').slice(0, 5);
+  for (const m of foreign) await give(bx, m.id, 1);
+  const giveBx = Object.fromEntries(foreign.map(m => [m.id, 1]));
+  const ownTarget = CRAFT_MATS.find(m => m.skillKey && m.forClass === 'deathknight');
+  const otherTarget = CRAFT_MATS.find(m => m.skillKey && m.forClass === 'mage');
+  eq(await caught(() => tx(t => craft.exchangeBooks(t, bx, giveBx, otherTarget.id))), 'bad_target', 'книгу чужого класса не получить');
+  eq(await caught(() => tx(t => craft.exchangeBooks(t, bx, giveBx, [...advOwn][0]))), 'bad_target', 'легендарную книгу обменом не получить');
+  const bxRes = await tx(t => craft.exchangeBooks(t, bx, giveBx, ownTarget.id));
+  eq(bxRes.itemId, ownTarget.id, 'получена выбранная книга');
+  eq(await items.countMatching(null, bx, { itemIds: foreign.map(m => m.id) }), 0, '5 книг списано');
+  eq(await items.countMatching(null, bx, { itemIds: [ownTarget.id] }), 1, 'новая книга в сумке');
+  eq(await caught(() => tx(t => craft.exchangeBooks(t, bx, giveBx, ownTarget.id))), 'no_mats', 'второй раз без книг — отказ');
 
   // ── pet ──────────────────────────────────────────────────────────────────
   console.log('  ── питомець ──');

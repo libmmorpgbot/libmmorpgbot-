@@ -34,13 +34,13 @@ const MARKET_MIN_PRICE_BLESS_STONE = 0.75; // bless_stone, per stone (было 1
 const MARKET_MIN_PRICE_BOX_UNCOMMON = 1;   // box_uncommon (green, BOX_DEF), per box
 const MARKET_MIN_PRICE_BOX_RARE     = 2;   // box_rare (blue, BOX_DEF), per box
 const MARKET_MIN_PRICE_LIBERTY_BAG  = 5;   // liberty_bag (BOX_DEF), per bag
-const MARKET_MIN_PRICE_EPIC_GEAR   = 15;   // rarity:'epic' weapon/armor/wings/pet, flat (было 30)
+const MARKET_MIN_PRICE_EPIC_GEAR   = 8;    // rarity:'epic' weapon/armor/wings/pet, flat (было 15, до того 30)
 const MARKET_MIN_PRICE_RARE_GEAR   = 3;    // rarity:'rare' weapon/armor, flat
 const MARKET_MIN_PRICE_UNCOMMON_GEAR = 0.3; // rarity:'uncommon' armor/weapon, flat
 const MARKET_MIN_PRICE_RARE_PET_WING_ARTIFACT = 20; // rarity:'rare' pet/wings/artifact, flat
 const MARKET_MIN_PRICE_CLOAK_ARTIFACT = 2; // slot:'cloak'/'artifact', flat, any rarity below 'rare'
 const MARKET_MIN_PRICE_SKILL_BOOK  = 0.4;  // book_<cls>_<key> (has skillKey), flat, per book
-const MARKET_MIN_PRICE_ADV_SKILL_BOOK = 10; // book_adv_<cls>_<key> ("вторая профессия", has advSkillKey), flat, per book
+const MARKET_MIN_PRICE_ADV_SKILL_BOOK = 3;  // (было 10) book_adv_<cls>_<key> ("вторая профессия", has advSkillKey), flat, per book
 const MARKET_MIN_PRICE_BUFF_POTION = 0.3;  // slot:'buff_potion', per potion
 // Руда — id начинается на 'ore_' (ore_common..ore_legendary), per unit, ОДНА
 // цена на все пять редкостей: редкость руды и так упирается в цену самой
@@ -48,10 +48,10 @@ const MARKET_MIN_PRICE_BUFF_POTION = 0.3;  // slot:'buff_potion', per potion
 const MARKET_MIN_PRICE_ORE = 0.01;
 // Звёздный осколок (награда Логова боссов, защита заточки) — за штуку.
 // Без своей строки стак любого размера уходил за общие 0.1 на весь лот.
-const MARKET_MIN_PRICE_STAR_SHARD = 0.05;
+const MARKET_MIN_PRICE_STAR_SHARD = 0.02; // было 0.05
 // Камень героической заточки — не дешевле того, из чего крафтится:
 // 10 безопасных + 1000 звёздных осколков (MAT_UPGRADE_RECIPES).
-const MARKET_MIN_PRICE_HERO_STONE = 10 * MARKET_MIN_PRICE_BLESS_STONE + 1000 * MARKET_MIN_PRICE_STAR_SHARD; // 57.5
+const MARKET_MIN_PRICE_HERO_STONE = 10 * MARKET_MIN_PRICE_BLESS_STONE + 1000 * MARKET_MIN_PRICE_STAR_SHARD; // 27.5
 // Самоцветы Кодекса (gem_*, CRAFT_MATS) — за штуку.
 const MARKET_MIN_PRICE_GEM = 0.40;
 // Осколки для крафта уникального оружия (uniqueShard, UNIQUE_SHARDS) — per

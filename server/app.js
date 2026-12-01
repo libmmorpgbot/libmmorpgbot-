@@ -445,7 +445,7 @@ function mountAdmin() {
 const HEAVY = new Set([
   'marketBrowse', 'marketMyListings', 'marketHistory', 'marketList', 'marketBuy', 'marketCancel',
   'gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'gramShopBuy',
-  'craftGear', 'craftClassGear', 'craftBox', 'craftPet', 'craftBuffPotion', 'craftMatUpgrade', 'craftAdvSkillBook',
+  'craftGear', 'craftClassGear', 'craftBox', 'craftPet', 'craftBuffPotion', 'craftMatUpgrade', 'craftAdvSkillBook', 'bookExchange',
   'craftRune', 'runeSocket', 'runeUnsocket', 'runeReroll', 'runeRerollAll',
   'helperCraft', 'helperFeed',
   'skinsSync', 'gachaRoll', 'skinEquip', 'itemStarUp',
@@ -518,6 +518,7 @@ for (const [channel, events] of Object.entries({
   gramError: ['gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'getReferrals'],
   gramShopError: ['claimVipRewards', 'vipSync', 'gramShopBuy'],
   craftAdvSkillBookError: ['craftAdvSkillBook'],
+  bookExchangeError: ['bookExchange'],
   craftGearError: ['craftGear'],
   craftClassGearError: ['craftClassGear'],
   craftBoxError: ['craftBox'],

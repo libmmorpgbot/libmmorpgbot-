@@ -4844,8 +4844,11 @@ function netCraftMatUpgrade(from, qty) {
   if (socket?.connected) socket.emit('craftMatUpgrade', { from, qty });
 }
 
-function netCraftAdvSkillBook() {
-  if (socket?.connected) socket.emit('craftAdvSkillBook');
+function netCraftAdvSkillBook(give) {
+  if (socket?.connected) socket.emit('craftAdvSkillBook', { give });
+}
+function netBookExchange(give, target) {
+  if (socket?.connected) socket.emit('bookExchange', { give, target });
 }
 
 function netOpenLootBox(id) {
@@ -6234,6 +6237,8 @@ function _initPetCraftHandlers(s) {
   s.on('craftAdvSkillBookError', ({ msg }) => {
     if (typeof onAdvSkillBookCraftError === 'function') onAdvSkillBookCraftError(msg);
   });
+  s.on('bookExchanged', ({ id }) => { if (typeof onBookExchanged === 'function') onBookExchanged(id); });
+  s.on('bookExchangeError', ({ msg }) => { if (typeof onBookExchangeError === 'function') onBookExchangeError(msg); });
 
   // Loot box opening — same "inventorySync already landed" shape as the
   // crafting events above; this only carries which item (if any) it won.

@@ -59,7 +59,7 @@ const ops = require('./tg-ops');
 const WRITE_ACTIONS = new Set([
   'marketList', 'marketBuy', 'marketCancel',
   'craftGear', 'craftPet', 'craftBuffPotion', 'craftClassGear', 'craftMatUpgrade', 'craftBox', 'craftStone',
-  'craftAdvSkillBook', 'enhanceItem', 'openLootBox', 'buyPotion', 'sellItem',
+  'craftAdvSkillBook', 'bookExchange', 'enhanceItem', 'openLootBox', 'buyPotion', 'sellItem',
   // Руны: ковка тратит Liberty, перебор тратит Liberty, а вставка и
   // извлечение двигают вещь между сумкой и предметом — на любой из
   // четырёх игрок потом может спросить «а где моя руна».
