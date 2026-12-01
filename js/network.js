@@ -977,8 +977,9 @@ function netConnect(onReady) {
   socket.on('itemStarResult', res => { if (typeof onItemStarResult === 'function') onItemStarResult(res); });
   socket.on('itemStarError', ({ msg } = {}) => { if (typeof onItemStarError === 'function') onItemStarError(msg); });
   socket.on('skinsState', st => { if (typeof onSkinsState === 'function') onSkinsState(st); });
+  socket.on('skinActivated', res => { if (typeof onSkinActivated === 'function') onSkinActivated(res); });
   socket.on('gachaResult', res => { if (typeof onGachaResult === 'function') onGachaResult(res); });
-  socket.on('skinError', ({ msg } = {}) => { if (typeof onSkinError === 'function') onSkinError(msg); });
+  socket.on('skinError', ({ msg } = {}) => { if (typeof _skinActBusy !== 'undefined') _skinActBusy = false; if (typeof onSkinError === 'function') onSkinError(msg); });
 
   socket.on('playerPets', ({ pets } = {}) => {
     otherPets = new Map();
@@ -4825,6 +4826,7 @@ function _applySelfSkin(skin, stars, bonus) {
   if (typeof recompute === 'function') recompute();
 }
 function netItemStarUp(rowId, matRowId) { if (socket?.connected) socket.emit('itemStarUp', { rowId, matRowId }); }
+function netSkinActivate(skinId, qty) { if (socket?.connected) socket.emit('skinActivate', { skinId, qty }); }
 function netSkinsSync() { if (socket?.connected) socket.emit('skinsSync'); }
 function netGachaRoll(banner, count) { if (socket?.connected) socket.emit('gachaRoll', { banner, count }); }
 function netSkinEquip(skinId) { if (socket?.connected) socket.emit('skinEquip', { skinId: skinId || null }); }

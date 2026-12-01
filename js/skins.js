@@ -156,9 +156,11 @@ function _collectionHtml() {
     const on = own && _skinsState.active === s.id;
     const rc = _skinColor(s.rarity);
     const clsName = (typeof CHAR_DEF !== 'undefined' && CHAR_DEF[s.cls] && CHAR_DEF[s.cls].name) || s.cls;
-    const btn = !o ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
+    const inBag = typeof countMaterial === 'function' ? countMaterial(s.id) : 0;
+    const actBtn = inBag ? `<button style="margin-bottom:4px;background:rgba(255,207,74,.15);border-color:rgba(255,207,74,.5)" onclick="skinActivate('${s.id}')">${tVars('skinsActivateFmt', { n: inBag })}</button>` : '';
+    const btn = actBtn + (!o ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
       : own ? `<button class="${on ? 'on' : ''}" onclick="skinEquip(${on ? 'null' : `'${s.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`
-      : `<button disabled style="opacity:.85;color:#9fd8b8;border-color:rgba(80,175,149,.35);background:rgba(80,175,149,.08)">${tVars('skinsHalfFmt', { n: Math.round(half * 100) })}</button>`;
+      : `<button disabled style="opacity:.85;color:#9fd8b8;border-color:rgba(80,175,149,.35);background:rgba(80,175,149,.08)">${tVars('skinsHalfFmt', { n: Math.round(half * 100) })}</button>`);
     html += `<div class="skn-card${o ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${rc}">
       <div style="position:absolute;top:5px;left:6px;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;
         background:${own ? 'rgba(255,207,74,.18)' : 'rgba(209,204,197,.08)'};color:${own ? '#ffd98a' : '#9d917f'}">${_escHtml(clsName)}</div>
@@ -221,10 +223,70 @@ function onGachaResult(res) {
       ${r.isNew ? `<span class="skn-res-badge">${t('skinsNew')}</span>` : ''}
       ${_skinPreviewHtml(r.skinId, 84, 118)}
       <div class="skn-name" style="min-height:0">${_escHtml(s ? s.name : r.skinId)}</div>
-      <div class="skn-stars">${_skinStars(r.stars)}</div>
-      ${r.refund ? `<div class="skn-res-ref">${_escHtml(tVars('skinsRefundFmt', { n: r.refund.toLocaleString('ru-RU') }))}</div>` : ''}
+      <div class="skn-res-ref" style="color:#cfc4ad">${_escHtml(s ? _skinClsName(s.cls) : '')}</div>
     </div>`;
   }).join('')}</div>
+  <div style="color:#cfc4ad;font-size:12px;margin-top:12px;text-align:center">${_escHtml(t('skinsToBag'))}</div>
   <button class="skn-btn" onclick="document.getElementById('skn-result-ov').remove()">${t('skinsOk')}</button>`;
   (document.getElementById('skins-panel') || document.getElementById('app')).appendChild(ov);
+}
+
+
+// ── скин-предмет в сумке ─────────────────────────────────────────────────
+function _skinClsName(cls) {
+  return (typeof CHAR_DEF !== 'undefined' && CHAR_DEF[cls] && CHAR_DEF[cls].name) || cls || '';
+}
+let _skinActBusy = false;
+function skinActivate(skinId, qty) {
+  if (_skinActBusy) return;
+  _skinActBusy = true;
+  if (typeof netSkinActivate === 'function') netSkinActivate(skinId, qty || 1);
+}
+function onSkinActivated(res) {
+  _skinActBusy = false;
+  if (res && res.state) _skinsState = res.state;
+  if (typeof Sound !== 'undefined' && Sound.loot) Sound.loot();
+  const s = res && skinById(res.skinId);
+  if (s && typeof _marketToast === 'function') {
+    _marketToast(res.refund ? tVars('skinsActRefundFmt', { name: s.name, n: res.refund.toLocaleString('ru-RU') })
+      : res.isNew ? tVars('skinsActNewFmt', { name: s.name }) : tVars('skinsActStarFmt', { name: s.name, n: res.stars }), 'ok');
+  }
+  if (typeof closeInvItemModal === 'function') closeInvItemModal();
+  if (_skinsPanelOpen()) _renderSkinsPanel();
+}
+function openSkinItemModal(idx) {
+  const it = player && player.inventory[idx];
+  const s = it && skinById(it.skinId || it.id);
+  if (!s) return;
+  if (typeof closeInvItemModal === 'function') closeInvItemModal();
+  const rc = _skinColor(s.rarity);
+  const own = player.type === s.cls;
+  const half = typeof SKIN_OTHER_CLASS_PCT === 'number' ? SKIN_OTHER_CLASS_PCT : 0.5;
+  const have = (_skinsState && _skinsState.owned && _skinsState.owned[s.id]) || null;
+  const qty = it.qty || 1;
+  const ov = document.createElement('div');
+  ov.id = 'inv-item-modal-ov';
+  ov.className = 'imod-overlay';
+  ov.onclick = closeInvItemModal;
+  ov.innerHTML = `<div class="imod-box" onclick="event.stopPropagation()" style="max-width:340px">
+    <div class="imod-hdr">
+      <span class="imod-big-icon">${_itemIcon(it, 52)}</span>
+      <div class="imod-title-block">
+        <div class="imod-name" style="color:${rc}">${_escHtml(s.name)}${qty > 1 ? ` <span style="color:#cfc0ad">×${qty}</span>` : ''}</div>
+        <div class="imod-sub"><span style="color:${rc}">${_skinRarName(s.rarity)}</span> · ${t('skinsBtn')} · <span style="color:${own ? '#ffd98a' : '#9d917f'}">${_escHtml(_skinClsName(s.cls))}</span></div>
+      </div>
+      <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
+    </div>
+    <div style="display:flex;justify-content:center;margin:4px 0 8px">${_skinPreviewHtml(s.id, 110, 150)}</div>
+    <div class="imod-stats" style="font-size:12px">${_escHtml(_skinStatsText(s.id, 1, 1))}</div>
+    <div style="font-size:11px;color:#a3957c;line-height:1.45;margin:8px 0">${_escHtml(own ? t('skinsItemOwnHint') : tVars('skinsItemOtherHintFmt', { n: Math.round(half * 100) }))}
+      ${have ? `<br>${_escHtml(tVars('skinsItemHaveFmt', { n: have.stars }))}` : ''}</div>
+    <div class="imod-btns">
+      <button class="imod-btn imod-equip" onclick="skinActivate('${s.id}',1)">${t('skinsActivate')}</button>
+      ${qty > 1 ? `<button class="imod-btn" style="background:linear-gradient(135deg,#3a2c0c,#6b4e14);color:#ffd46a" onclick="skinActivate('${s.id}',${qty})">${tVars('skinsActivateAllFmt', { n: qty })}</button>` : ''}
+    </div>
+    <div style="font-size:10px;color:#72685a;text-align:center;margin-top:8px">${_escHtml(t('skinsItemMarketHint'))}</div>
+  </div>`;
+  document.getElementById('app').appendChild(ov);
+  if (!_skinsState && typeof netSkinsSync === 'function') netSkinsSync();
 }

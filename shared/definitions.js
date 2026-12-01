@@ -3161,6 +3161,13 @@ const SKINS = [
   { id:'sk_ruin', name:'Маг руин', rarity:'legendary', cls:'warlock' },
 ];
 const _SKINS_BY_ID = new Map(SKINS.map(s => [s.id, s]));
+// Скин-предмет: выпадает из гачи в сумку (стопкой), продаётся на рынке,
+// активируется в коллекцию (repos/skins.js activate). Тот же id, что у скина.
+// В CRAFT_MATS — чтобы каталог, рынок и сумка знали его без отдельных списков.
+for (const s of SKINS) {
+  CRAFT_MATS.push({ id: s.id, name: 'Скин: ' + s.name, slot: 'skin', rarity: s.rarity,
+    img: `/images/skins/${s.id}/icon.png`, skinId: s.id, skinCls: s.cls, smooth: true });
+}
 function skinById(id) { return (id && _SKINS_BY_ID.get(id)) || null; }
 const SKIN_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 // Плоские atk/def/hp — к базе (как кодекс); проценты — в доли (0.05 = 5%).
@@ -3236,7 +3243,7 @@ function itemStarMult(stars) {
 
 // Items that stack into one inventory slot by id, tracked with a qty
 // counter (mirrors _isStackable in player.js)
-function isStackableItem(it) { return it.slot === 'material' || it.slot === 'recipe' || it.slot === 'buff_potion' || it.slot === 'box'; }
+function isStackableItem(it) { return it.slot === 'material' || it.slot === 'recipe' || it.slot === 'buff_potion' || it.slot === 'box' || it.slot === 'skin'; }
 
 // Look up an item's canonical catalog definition by id (mirrors the server's
 // own _catalogBase in server/index.js). Used to rebuild inventory/equipment

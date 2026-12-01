@@ -93,7 +93,7 @@ const WRITE_ACTIONS = new Set([
   // Помощники: крафт и кормление съедают осколки — «куда делись осколки».
   'helperCraft', 'helperFeed',
   // Скины: крутка тратит Liberty/GRAM — «что мне выпало и куда делись деньги».
-  'gachaRoll', 'skinEquip',
+  'gachaRoll', 'skinEquip', 'skinActivate',
   // Звезда экипировки сжигает вторую вещь — «куда делся мой меч».
   'itemStarUp',
   // Войны кланов: кто кому объявил, принял, закончил.

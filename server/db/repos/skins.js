@@ -128,41 +128,28 @@ async function roll(db, playerId, bannerId, count) {
   }
   pityAll[banner.id] = pity;
 
-  // Выдача. Звёзды и копии — по очереди, так что два одинаковых скина в одной
-  // десятке дают новый скин и сразу +1 звезду.
-  const { rows: own } = await query(db,
-    'SELECT skin_id, stars FROM player_skins WHERE player_id = $1 FOR UPDATE', [playerId]);
-  const stars = new Map(own.map(r => [r.skin_id, r.stars]));
-  const results = [];
-  let refund = 0;
-  for (const rarity of rarities) {
-    const skin = pickSkin(rarity);
-    if (!skin) continue;
-    const had = stars.get(skin.id);
-    let res;
-    if (had == null) {
-      await query(db, `INSERT INTO player_skins (player_id, skin_id) VALUES ($1, $2)`, [playerId, skin.id]);
-      stars.set(skin.id, 1);
-      res = { skinId: skin.id, rarity, isNew: true, stars: 1, refund: 0 };
-    } else if (had < SKIN_STAR_MAX) {
-      await query(db, `UPDATE player_skins SET stars = stars + 1, copies = copies + 1
-                        WHERE player_id = $1 AND skin_id = $2`, [playerId, skin.id]);
-      stars.set(skin.id, had + 1);
-      res = { skinId: skin.id, rarity, isNew: false, stars: had + 1, refund: 0 };
-    } else {
-      await query(db, `UPDATE player_skins SET copies = copies + 1
-                        WHERE player_id = $1 AND skin_id = $2`, [playerId, skin.id]);
-      const back = SKIN_DUP_REFUND[rarity] || 0;
-      refund += back;
-      res = { skinId: skin.id, rarity, isNew: false, stars: had, refund: back };
-    }
-    results.push(res);
+  // Выдача — ПРЕДМЕТАМИ в сумку (slot 'skin', стопкой): скин можно продать
+  // на рынке или активировать (activate ниже — в коллекцию). Место
+  // проверяется до записи: каждой новой стопке нужна своя ячейка, а нехватка
+  // откатывает всю крутку вместе с оплатой и гарантом.
+  const picked = rarities.map(r => pickSkin(r)).filter(Boolean);
+  const { rows: haveRows } = await query(db, `
+    SELECT DISTINCT item_id FROM player_items
+     WHERE player_id = $1 AND container = 'inventory' AND item_id = ANY($2::text[])`,
+    [playerId, picked.map(sk => sk.id)]);
+  const haveStack = new Set(haveRows.map(r => r.item_id));
+  const newStacks = new Set(picked.map(sk => sk.id).filter(id => !haveStack.has(id))).size;
+  if (await items.usedSlots(db, playerId) + newStacks > items.SERVER_INV_MAX) {
+    err('no_room', `Освободите место в сумке: нужно ${newStacks} ячеек`);
   }
-  if (refund > 0) {
-    await money.credit(db, playerId, 'nexum', refund, {
-      reason: 'gacha_dup_refund', refType: 'gacha', refId: banner.id,
-      idemKey: `gacha_refund:${playerId}:${banner.id}:${crypto.randomUUID()}`,
-    });
+  const { rows: own } = await query(db,
+    'SELECT skin_id FROM player_skins WHERE player_id = $1', [playerId]);
+  const inColl = new Set(own.map(r => r.skin_id));
+  const results = [];
+  for (const skin of picked) {
+    const rowId = await items.add(db, playerId, skin.id, { qty: 1, source: 'gacha', sourceRef: banner.id });
+    if (rowId === null) err('no_room', 'Инвентарь полон');
+    results.push({ skinId: skin.id, rarity: skin.rarity, isNew: !inColl.has(skin.id), toBag: true });
   }
 
   await query(db, 'UPDATE player_progress SET gacha_pity = $2, updated_at = now() WHERE player_id = $1',
@@ -171,16 +158,48 @@ async function roll(db, playerId, bannerId, count) {
                    VALUES ($1, $2, $3, $4, $5)`,
     [playerId, banner.id, banner.currency, cost, JSON.stringify(results)]);
 
-  // Звезда надетого скина поднялась — статы и БМ тоже.
-  const { rows: act } = await query(db,
-    'SELECT skin_active FROM player_progress WHERE player_id = $1', [playerId]);
-  const active = act[0] && act[0].skin_active;
-  const touchedActive = !!active && results.some(r => r.skinId === active && !r.isNew && !r.refund);
-  // Скины чужих классов дают бонус прямо из коллекции, так что статы и БМ
-  // меняет почти любая крутка — пересчёт всегда (handler шлёт pushStats).
-  await require('./stats').refreshBm(db, playerId);
-
-  return { banner: banner.id, count: n, cost, results, refund, pity, touchedActive };
+  return { banner: banner.id, count: n, cost, results, refund: 0, pity, touchedActive: false };
 }
 
-module.exports = { ready, stateOf, equip, roll, rollRarity, SkinError };
+// ── активировать скин из сумки ──────────────────────────────────────────────
+// Предмет-скин (тот же id, что у скина) уходит из сумки в коллекцию: новый —
+// с 1 звездой, повтор — +1 звезда (до SKIN_STAR_MAX), сверх максимума —
+// возврат Liberty (SKIN_DUP_REFUND). qty — сколько штук активировать разом.
+async function activate(db, playerId, skinId, qty = 1) {
+  if (!await ready()) err('off', 'Скины ещё не включены на сервере');
+  const skin = skinById(skinId);
+  if (!skin) err('bad_skin', 'Неизвестный скин');
+  const n = Math.max(1, Math.min(50, Math.floor(Number(qty) || 1)));
+  await items.lockPlayer(db, playerId);
+  if (!await items.removeQty(db, playerId, skin.id, n, { reason: 'skin_activate', refType: 'skin', refId: skin.id })) {
+    err('no_item', 'Этого скина нет в сумке');
+  }
+  const { rows } = await query(db,
+    'SELECT stars FROM player_skins WHERE player_id = $1 AND skin_id = $2 FOR UPDATE', [playerId, skin.id]);
+  let stars = rows.length ? rows[0].stars : 0;
+  const isNew = !rows.length;
+  let refund = 0;
+  for (let i = 0; i < n; i++) {
+    if (stars === 0) {
+      await query(db, 'INSERT INTO player_skins (player_id, skin_id) VALUES ($1, $2)', [playerId, skin.id]);
+      stars = 1;
+    } else if (stars < SKIN_STAR_MAX) {
+      await query(db, 'UPDATE player_skins SET stars = stars + 1, copies = copies + 1 WHERE player_id = $1 AND skin_id = $2', [playerId, skin.id]);
+      stars++;
+    } else {
+      await query(db, 'UPDATE player_skins SET copies = copies + 1 WHERE player_id = $1 AND skin_id = $2', [playerId, skin.id]);
+      refund += SKIN_DUP_REFUND[skin.rarity] || 0;
+    }
+  }
+  if (refund > 0) {
+    await money.credit(db, playerId, 'nexum', refund, {
+      reason: 'skin_dup_refund', refType: 'skin', refId: skin.id,
+      idemKey: `skin_refund:${playerId}:${skin.id}:${crypto.randomUUID()}`,
+    });
+  }
+  // Коллекция дает бонусы (и свой надетый, и чужие за 50%) — статы и БМ.
+  await require('./stats').refreshBm(db, playerId);
+  return { skinId: skin.id, rarity: skin.rarity, isNew, stars, refund, count: n };
+}
+
+module.exports = { ready, stateOf, equip, roll, activate, rollRarity, SkinError };

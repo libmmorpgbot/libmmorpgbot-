@@ -55,6 +55,8 @@ const MARKET_MIN_PRICE_STAR_SHARD = 0.02; // было 0.05
 // Камень героической заточки — не дешевле того, из чего крафтится:
 // 10 безопасных + 1500 звёздных осколков (MAT_UPGRADE_RECIPES).
 const MARKET_MIN_PRICE_HERO_STONE = 10 * MARKET_MIN_PRICE_BLESS_STONE + 1500 * MARKET_MIN_PRICE_STAR_SHARD; // 37.5
+// Скины-предметы (slot 'skin') — за штуку, по редкости.
+const MARKET_MIN_PRICE_SKIN = { common: 3, uncommon: 6, rare: 10, epic: 30, legendary: 60 };
 // Самоцветы Кодекса (gem_*, CRAFT_MATS) — за штуку.
 const MARKET_MIN_PRICE_GEM = 0.40;
 // Осколки для крафта уникального оружия (uniqueShard, UNIQUE_SHARDS) — per
@@ -134,6 +136,7 @@ function _marketMinPriceRaw(item) {
   if (item.id === 'norm_stone') return MARKET_MIN_PRICE_STONE * qty;
   if (item.id === 'bless_stone') return MARKET_MIN_PRICE_BLESS_STONE * qty;
   if (item.id === 'hero_stone') return MARKET_MIN_PRICE_HERO_STONE * qty;
+  if (item.slot === 'skin') return (MARKET_MIN_PRICE_SKIN[item.rarity] || MARKET_MIN_PRICE) * qty;
   if (item.id === 'key_rare') return MARKET_MIN_PRICE_KEY_RARE * qty;
   if (item.id && item.id.startsWith('key_')) return MARKET_MIN_PRICE_KEY_UNCOMMON * qty;
   if (item.slot === 'recipe') return MARKET_MIN_PRICE_RECIPE * qty;

@@ -18,7 +18,7 @@ module.exports = function registerSkins(s, safeOn, deps) {
     if (typeof banner !== 'string') fail('Не выбран призыв', 'bad_banner');
     const res = await skins.roll(t, pid, banner, Number(count) === 10 ? 10 : 1);
     await s.pushBalances(t);
-    await s.pushStats(t);
+    await s.pushItems(t);
     s.socket.emit('gachaResult', { ...res, state: await skins.stateOf(t, pid) });
     // Легендарка — на весь сервер, как GRAM с элитного монстра.
     const legend = res.results.find(r => r.rarity === 'legendary');
@@ -33,6 +33,15 @@ module.exports = function registerSkins(s, safeOn, deps) {
     return res;
   }, r => r && { banner: r.banner, count: r.count, cost: r.cost, refund: r.refund,
     got: r.results.map(x => x.skinId + (x.isNew ? '*' : '') + ':' + x.rarity).join(',') }));
+
+  // Активировать скин из сумки: в коллекцию (новый / +звезда / Liberty).
+  safeOn('skinActivate', ({ skinId, qty } = {}) => s.act('skinActivate', 'skinError', async (t, pid) => {
+    if (typeof skinId !== 'string') fail('Неизвестный скин', 'bad_skin');
+    const res = await skins.activate(t, pid, skinId, qty);
+    await s.pushItems(t); await s.pushBalances(t); await s.pushStats(t);
+    s.socket.emit('skinActivated', { ...res, state: await skins.stateOf(t, pid) });
+    return res;
+  }, r => r && { skinId: r.skinId, stars: r.stars, isNew: r.isNew, refund: r.refund, count: r.count }));
 
   safeOn('skinEquip', ({ skinId } = {}) => s.act('skinEquip', 'skinError', async (t, pid) => {
     if (skinId != null && typeof skinId !== 'string') fail('Неизвестный скин', 'bad_skin');
