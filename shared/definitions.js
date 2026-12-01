@@ -3159,6 +3159,8 @@ const SKINS = [
   { id:'sk_royal', name:'Знатный рыцарь', rarity:'legendary', cls:'runefighter' },
   { id:'sk_pyro', name:'Пиромант', rarity:'legendary', cls:'mage' },
   { id:'sk_ruin', name:'Маг руин', rarity:'legendary', cls:'warlock' },
+  { id:'sk_forestlord', name:'Повелитель леса', rarity:'legendary', cls:'ranger' },
+  { id:'sk_runelord', name:'Рунный владыка', rarity:'legendary', cls:'runefighter' },
 ];
 const _SKINS_BY_ID = new Map(SKINS.map(s => [s.id, s]));
 // Скин-предмет: выпадает из гачи в сумку (стопкой), продаётся на рынке,
