@@ -47,7 +47,47 @@ function isLive() {
 // blocked — Telegram said no, and the player is the reason: they never pressed
 //           START, or they blocked the bot. Not a fault.
 // failed — anything else
-const _stats = { sent: 0, skipped: 0, blocked: 0, failed: 0 };
+const _stats = { sent: 0, skipped: 0, blocked: 0, failed: 0, throttled: 0 };
+
+// ── не заваливать Telegram ──────────────────────────────────────────────────
+// «Too Many Requests: retry after 96» — Telegram притормозил бота, и каждая
+// попытка до конца паузы падала снова, по оповещению на каждую: 50 в минуту.
+// Три предохранителя:
+//   1. пауза Telegram: после 429 до её конца не шлём ничего и не алертим;
+//   2. на один чат — не чаще раза в CHAT_GAP_MS и не больше CHAT_PER_MIN в
+//      минуту (Telegram сам ставит предел ~1/с на чат; спам /start и пачка
+//      рефералов к одному игроку упирались именно в него);
+//   3. на весь бот — не больше GLOBAL_PER_SEC в секунду (предел Telegram ~30).
+// Лишнее не ставится в очередь, а пропускается с записью в журнал: это
+// уведомления, а не платежи, и очередь на тысячи сообщений хуже их потери.
+const CHAT_GAP_MS = 2000;
+const CHAT_PER_MIN = 12;
+const GLOBAL_PER_SEC = 25;
+let _floodUntil = 0;
+let _floodAlerted = 0;
+const _chatLog = new Map();     // chatId -> [время отправки, …] за последнюю минуту
+let _secStamp = 0, _secCount = 0;
+function _throttleReason(chatId, now) {
+  if (now < _floodUntil) return `пауза Telegram ещё ${Math.ceil((_floodUntil - now) / 1000)} с`;
+  const sec = Math.floor(now / 1000);
+  if (sec !== _secStamp) { _secStamp = sec; _secCount = 0; }
+  if (_secCount >= GLOBAL_PER_SEC) return 'лимит бота в секунду';
+  const key = String(chatId);
+  const log = (_chatLog.get(key) || []).filter(t => now - t < 60000);
+  if (log.length && now - log[log.length - 1] < CHAT_GAP_MS) return 'слишком часто в этот чат';
+  if (log.length >= CHAT_PER_MIN) return 'лимит на чат в минуту';
+  log.push(now); _chatLog.set(key, log);
+  _secCount++;
+  // Память не растёт без конца: старые чаты выметаются при каждом тысячном.
+  if (_chatLog.size > 5000) for (const [k, v] of _chatLog) if (!v.length || now - v[v.length - 1] > 60000) _chatLog.delete(k);
+  return null;
+}
+function _retryAfter(res) {
+  const p = res && res.parameters && Number(res.parameters.retry_after);
+  if (Number.isFinite(p) && p > 0) return p;
+  const m = /retry after (\d+)/i.exec(String((res && res.description) || ''));
+  return m ? Number(m[1]) : 30;
+}
 
 async function _api(method, body) {
   try {
@@ -93,6 +133,14 @@ async function send(chatId, html, { buttons = null, disablePreview = true, quiet
     return { ok: false, skipped: true, description: 'OPS_LIVE выключен' };
   }
 
+  const now = Date.now();
+  const why = _throttleReason(chatId, now);
+  if (why) {
+    _stats.throttled++;
+    console.log(`[tg-game] ${chatId}: пропущено — ${why}`);
+    return { ok: false, throttled: true, description: why };
+  }
+
   const body = {
     chat_id: String(chatId),
     // scrub() before anything leaves the process: an error string interpolated
@@ -116,6 +164,22 @@ async function send(chatId, html, { buttons = null, disablePreview = true, quiet
     _stats.blocked++;
     console.log(`[tg-game] ${chatId}: не доставлено — ${desc}`);
     return { ok: false, blocked: true, description: desc };
+  }
+
+  // 429 — Telegram велел подождать. Ждём, а операторам говорим ОДИН раз за
+  // паузу, а не на каждое сообщение, которое в неё попало.
+  if (res.error_code === 429 || /too many requests/i.test(desc)) {
+    const wait = _retryAfter(res);
+    _floodUntil = Math.max(_floodUntil, Date.now() + wait * 1000);
+    _stats.throttled++;
+    console.warn(`[tg-game] ${chatId}: Telegram притормозил бота на ${wait} с`);
+    if (Date.now() - _floodAlerted > 10 * 60 * 1000) {
+      _floodAlerted = Date.now();
+      ops.alert('tg.game.flood', `Telegram притормозил игрового бота на ${wait} с`,
+        'Сообщения игрокам в это время пропускаются (уведомления, приветствия). Это предохранитель, ошибкой не считается.',
+        { чат: String(chatId) }).catch(() => {});
+    }
+    return { ok: false, throttled: true, description: desc };
   }
 
   _stats.failed++;
@@ -144,11 +208,29 @@ async function send(chatId, html, { buttons = null, disablePreview = true, quiet
 // rule send() above documents. Both call sites reach a friend joining exactly
 // the same way, so the gate and the wording live in one place instead of two
 // copies that could drift apart.
+// Пачкой: если по ссылке одного игрока заходят подряд многие (накрутка или
+// просто удачный пост), он получает ОДНО сообщение в FRIEND_BATCH_MS со
+// списком, а не по сообщению на каждого — те и упирались в лимит Telegram.
+const FRIEND_BATCH_MS = 60 * 1000;
+const _friendBatch = new Map();   // referrerTelegramId -> { names: [], timer }
 async function notifyFriendJoined(referrerId, referrerTelegramId, friendUsername) {
   if (!referrerId || !referrerTelegramId) return;
   if (!await players.canMessage(null, referrerId)) return;
+  const key = String(referrerTelegramId);
   const name = friendUsername ? `@${_tgEsc(friendUsername)}` : 'Друг';
-  await send(referrerTelegramId, `👥 ${name} зашёл в игру по вашей ссылке!`);
+  const b = _friendBatch.get(key);
+  if (b) { b.names.push(name); return; }
+  // Первый — сразу, остальные за минуту — одним сообщением в её конце.
+  const fresh = { names: [], timer: null };
+  _friendBatch.set(key, fresh);
+  fresh.timer = setTimeout(() => {
+    _friendBatch.delete(key);
+    if (!fresh.names.length) return;
+    const list = fresh.names.slice(0, 10).join(', ') + (fresh.names.length > 10 ? ` и ещё ${fresh.names.length - 10}` : '');
+    send(key, `👥 По вашей ссылке зашли ещё ${fresh.names.length}: ${list}`).catch(() => {});
+  }, FRIEND_BATCH_MS);
+  if (fresh.timer.unref) fresh.timer.unref();
+  await send(key, `👥 ${name} зашёл в игру по вашей ссылке!`);
 }
 
 // Surfaced on /health beside the ops feed's own numbers: "the bot stopped
