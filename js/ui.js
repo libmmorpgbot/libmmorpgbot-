@@ -856,7 +856,7 @@ function openPeerItemModal(slot) {
       <div class="item-detail-card">
         <div class="market-row-icon" style="width:44px;height:44px">${_itemIcon(it, 32)}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}</div>
+          <div style="font-weight:700;color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${_starBadge(it)}</div>
         </div>
       </div>
       ${rows || `<div class="compare-card-empty">${t('compareNoStatsLbl')}</div>`}
@@ -10796,7 +10796,7 @@ function _marketRowHtml(l, mode) {
         `${RUNE_STAT_NAME[st.stat] || st.stat} +${runeStatPct(it.rarity, st.q)}%</span>`).join(' · ')
     : '';
   const sub = runeLine
-    || (mode === 'buy' ? `@${_escHtml(l.sellerUsername || '?')}` : (statStr(it) || ''));
+    || (mode === 'buy' ? `@${_escHtml(l.sellerUsername || '?')}` : _marketItemStats(it));
   // Свой лот купить нельзя, и сервер это отказывает (market.js: own_lot). Но
   // до сих пор кнопка выглядела рабочей: игрок жал «Купить», ждал, и получал
   // отказ — на действие, которое ни при каких условиях не могло состояться.
@@ -10823,7 +10823,7 @@ function _marketRowHtml(l, mode) {
       `${t('marketShareBtn')}${_marketShareLeft != null ? ` (${_marketShareLeft}/${_marketShareMax})` : ''}</button>`
     : '';
   return `<div class="market-row">
-    <div class="market-row-icon">${_itemIcon(it, 28)}</div>
+    <div class="market-row-icon" style="position:relative">${_itemIcon(it, 28)}${_starCorner(it)}</div>
     <div class="market-row-info">
       <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${qtySuffix}${_starBadge(it)}</div>
       <div class="market-row-sub">${sub}</div>
@@ -10989,9 +10989,9 @@ function _renderMarketHistoryTab(el) {
     const amt = cancelled ? '' : (isSell ? (h.price * (1 - MARKET_FEE_PCT)).toFixed(2) : h.price.toFixed(2));
     const amtSign = cancelled ? '' : (isSell ? '+' : '-');
     return `<div class="market-row">
-      <div class="market-row-icon">${_itemIcon(it, 28)}</div>
+      <div class="market-row-icon" style="position:relative">${_itemIcon(it, 28)}${_starCorner(it)}</div>
       <div class="market-row-info">
-        <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${it.qty > 1 ? ' ×' + it.qty : ''}</div>
+        <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${it.qty > 1 ? ' ×' + it.qty : ''}${_starBadge(it)}</div>
         <div class="market-row-sub">${h.counterpart ? '@' + h.counterpart + ' · ' : ''}${date}</div>
         <span class="market-hist-status ${statusCls}">${statusLbl}</span>
       </div>
@@ -11334,10 +11334,10 @@ function openMarketBuyConfirm(listingId) {
         <button onclick="document.getElementById('market-buy-ov').remove()" style="margin-left:auto;width:28px;height:28px;border:none;border-radius:50%;background:rgba(209,204,197,.08);color:#968a7a;cursor:pointer">✕</button>
       </div>
       <div style="display:flex;align-items:center;gap:12px;padding:10px;background:rgba(209,204,197,.04);border-radius:10px;margin-bottom:14px">
-        <div class="market-row-icon" style="width:44px;height:44px">${_itemIcon(it, 32)}</div>
+        <div class="market-row-icon" style="width:44px;height:44px;position:relative">${_itemIcon(it, 32)}${_starCorner(it, 9)}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-weight:700;color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${it.qty > 1 ? ' ×' + it.qty : ''}</div>
-          <div style="font-size:11px;color:#a3957c;margin-top:2px">${statStr(it) || '&nbsp;'}</div>
+          <div style="font-weight:700;color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${it.qty > 1 ? ' ×' + it.qty : ''}${_starBadge(it)}</div>
+          <div style="font-size:11px;color:#a3957c;margin-top:2px">${_marketItemStats(it) || '&nbsp;'}</div>
           <div style="font-size:11px;color:#a3957c;margin-top:2px">${tVars('sellerLbl', { u: _escHtml(l.sellerUsername || '?') })}</div>
         </div>
       </div>
@@ -11399,7 +11399,7 @@ function _compareCardHtml(headerLbl, it, other) {
     <div class="compare-card-hdr">${headerLbl}</div>
     <div style="display:flex;align-items:center;gap:10px">
       <div class="market-row-icon" style="width:40px;height:40px">${_itemIcon(it, 28)}</div>
-      <div class="compare-card-name" style="color:${rc};margin-top:0;min-width:0;flex:1">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}</div>
+      <div class="compare-card-name" style="color:${rc};margin-top:0;min-width:0;flex:1">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${_starBadge(it)}</div>
     </div>
     ${rows || `<div class="compare-card-empty">${t('compareNoStatsLbl')}</div>`}
   </div>`;
@@ -11425,8 +11425,9 @@ function openMarketCompare(listingId) {
   // item compared identical. _itemWithEnhance (js/npc.js, already used for
   // the craft-result preview) folds enhanceBonus into a display copy without
   // touching the real item/equipment objects.
-  const itDisp = _itemWithEnhance(it, it.enhance || 0);
-  const equippedDisp = equipped ? _itemWithEnhance(equipped, equipped.enhance || 0) : null;
+  // Звёзды — туда же: две одинаковые +5 вещи с разными звёздами дают разное.
+  const itDisp = _itemWithStars(_itemWithEnhance(it, it.enhance || 0));
+  const equippedDisp = equipped ? _itemWithStars(_itemWithEnhance(equipped, equipped.enhance || 0)) : null;
   const ov = document.createElement('div');
   ov.className = 'market-modal-overlay';
   ov.id = 'market-compare-ov';
@@ -11546,8 +11547,8 @@ function _renderMarketPickGrid() {
     // неотличимы до клика, и выставить на продажу можно было не ту копию —
     // владелец сообщил, что при выборе предмета для лота заточку не видно.
     const enh = it.enhance ? `<span style="position:absolute;top:1px;right:2px;font-size:7px;color:#e69419;font-weight:bold">+${it.enhance}</span>` : '';
-    return `<div class="market-pick-cell${sel}" style="border-color:${rc}55" onclick="_pickMarketSellItem(${idx})" title="${it.name}${it.enhance ? ' +' + it.enhance : ''}">
-      ${_itemIcon(it, 26)}${cnt}${enh}
+    return `<div class="market-pick-cell${sel}" style="border-color:${rc}55" onclick="_pickMarketSellItem(${idx})" title="${it.name}${it.enhance ? ' +' + it.enhance : ''}${it.stars ? ' ' + '★'.repeat(it.stars) : ''}">
+      ${_itemIcon(it, 26)}${cnt}${enh}${it.qty > 1 ? '' : _starCorner(it, 7)}
     </div>`;
   }).join('');
 }
@@ -11607,8 +11608,8 @@ function _pickMarketSellItem(idx) {
   const minQty = _marketMinQtyFor(it);
   const stackable = _isStackable(it) && have > 1;
   box.innerHTML = `<div class="market-row-icon" style="width:40px;height:40px">${_itemIcon(it, 28)}</div>
-    <div><div style="font-weight:700;color:${rc}">${it.name}${it.enhance ? ' +' + it.enhance : ''}</div>
-    <div style="font-size:11px;color:#a3957c;margin-top:2px">${statStr(it) || (have > 1 ? tVars('youHaveFmt', { n: have }) : '')}</div></div>`;
+    <div><div style="font-weight:700;color:${rc}">${it.name}${it.enhance ? ' +' + it.enhance : ''}${_starBadge(it)}</div>
+    <div style="font-size:11px;color:#a3957c;margin-top:2px">${_marketItemStats(it) || (have > 1 ? tVars('youHaveFmt', { n: have }) : '')}</div></div>`;
   confirmWrap.style.display = 'block';
   if (qtyRow) {
     qtyRow.style.display = stackable ? 'block' : 'none';
@@ -14689,6 +14690,28 @@ function onFriendEventError(msg) {
 // основная получает +1 звезду (до 5), вторая сгорает. Каждая звезда +20% к
 // статам вещи. Всё проверяет и делает сервер (craft.starUp, 'itemStarUp');
 // здесь — карточка с выбором второй вещи и предпросмотром.
+// Значок звёзд в углу иконки (как «+N» заточки в другом углу).
+function _starCorner(it, size) {
+  return it && it.stars ? `<span style="position:absolute;bottom:0;left:2px;font-size:${size || 8}px;color:#ffcf4a;font-weight:800;text-shadow:0 0 3px #000">★${it.stars}</span>` : '';
+}
+// Копия вещи для показа, где звёзды уже вложены в статы — ровно как их
+// считают сервер и recompute() (itemStarMult): атака/защита/HP вниз до
+// целого, проценты из ITEM_STAR_PCT_FIELDS. Скорость бега и атаки — как есть.
+function _itemWithStars(it) {
+  if (!it || !it.stars || typeof itemStarMult !== 'function') return it;
+  const m = itemStarMult(it.stars);
+  const out = { ...it };
+  for (const k of ['atk', 'def', 'hp']) if (out[k]) out[k] = Math.floor(out[k] * m);
+  const pf = typeof ITEM_STAR_PCT_FIELDS !== 'undefined' ? ITEM_STAR_PCT_FIELDS : [];
+  for (const k of pf) if (out[k]) out[k] = Math.round(out[k] * m * 1000) / 1000;
+  return out;
+}
+// Статы вещи на рынке так, как она их даст: с заточкой и звёздами.
+function _marketItemStats(it) {
+  if (!it) return '';
+  const withEnh = typeof _itemWithEnhance === 'function' ? _itemWithEnhance(it, it.enhance || 0) : it;
+  return statStr(_itemWithStars(withEnh)) || '';
+}
 function _starBadge(it) {
   return it && it.stars ? ` <span style="color:#ffcf4a;white-space:nowrap">${'★'.repeat(it.stars)}</span>` : '';
 }
