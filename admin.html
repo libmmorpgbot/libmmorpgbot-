@@ -1133,6 +1133,7 @@ async function openPlayer(tid) {
     _currentPlayerBanned = p.banned;
     const pg = p.progress || {}, bal = p.balances || {}, inv = p.items || {};
     document.getElementById('player-info').innerHTML = `
+      ${(p.partial && p.partial.length) ? `<div style="padding:8px 10px;margin-bottom:8px;border-radius:8px;background:rgba(251,191,36,.12);color:#fbbf24;font-size:12px">⚠ Не успело загрузиться: ${esc(p.partial.join(', '))} — у игрока очень длинные журналы. Остальное показано.</div>` : ''}
       <div class="prow"><span class="k">Ник</span><span>${esc(p.username)}${p.online?' <span style="color:var(--green)">● онлайн</span>':''}</span></div>
       <div class="prow"><span class="k">Telegram ID</span><span>${p.telegramId}</span></div>
       <div class="prow"><span class="k">Уровень</span><span>${pg.lvl||1}</span></div>

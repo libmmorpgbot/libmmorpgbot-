@@ -21,7 +21,7 @@
 const adminAuth = require('../admin-auth');
 const ops = require('../tg-ops');
 const ton = require('../ton');
-const { query, tx, hasColumn } = require('../db');
+const { query, tx, hasColumn, queryWithTimeout } = require('../db');
 const money = require('../db/repos/money');
 const items = require('../db/repos/items');
 const players = require('../db/repos/players');
@@ -72,6 +72,8 @@ const clampLimit = (v, d = 30, max = 200) => Math.max(1, Math.min(max, int(v, d)
 // ВАЖНО: менять их можно только вместе с предикатами индексов в миграции 021.
 // Разойдутся — индекс останется на месте и молча перестанет применяться,
 // именно это и сторожит dev/adminperf-check.js.
+// Итог «золото с мобов» по игроку — на 15 минут (карточка игрока).
+const _mobGoldCache = new Map();
 const NOISE_OUT = "reason <> 'mob_kill' AND reason <> 'mob_drop'";
 const NOISE_IN = "(reason = 'mob_kill' OR reason = 'mob_drop')";
 const SEASON_EVENT = "event LIKE 'season%'";
@@ -391,6 +393,19 @@ module.exports = function registerAdminRoutes(app, deps) {
       const p = await byTid(req.params.tid);
       if (!p) return deny(res, req, 404, 'Игрок не найден');
       const id = Number(p.id);
+      // ── необязательные разделы не роняют карточку ─────────────────────────
+      // «canceling statement due to statement timeout»: у игрока с миллионом
+      // строк в журналах один медленный раздел ронял ВСЮ карточку — админ не
+      // видел даже ника и баланса. Ленты и итоги — soft(): не успел — пусто,
+      // а в ответе `partial` говорит, чего не хватает.
+      const partial = [];
+      const soft = async (name, fn, fallback) => {
+        try { return await fn(); } catch (e) {
+          partial.push(name);
+          console.warn(`[admin] карточка ${p.telegram_id}: «${name}» не загрузилось — ${e.message}`);
+          return fallback;
+        }
+      };
 
       const prog = await players.progressOf(null, id);
       const skills = await players.skillsOf(null, id);
@@ -406,7 +421,7 @@ module.exports = function registerAdminRoutes(app, deps) {
       // it had no writer until now, so this pane was empty for everyone). The
       // ledger is where the money went, and it is the one the questions are
       // actually about: "куда делось золото" has an exact answer here.
-      const logs = await plog.recent(null, id, 120);
+      const logs = await soft('лента действий', () => plog.recent(null, id, 120), []);
       // ── что сюда НЕ попадает ─────────────────────────────────────────────
       // Награда за убийство и подобранная с моба валюта. У активного игрока это
       // сотня строк в минуту, и восемьдесят последних записей ленты — это
@@ -420,13 +435,25 @@ module.exports = function registerAdminRoutes(app, deps) {
       //
       // Сколько скрыто — говорится ниже, отдельной строкой. Молча урезанная
       // лента читается как «ничего не было».
-      const { rows: ledger } = await query(null, `
+      const { rows: ledger } = await soft('журнал денег', () => query(null, `
         SELECT currency, delta, reason, ref_type, ref_id, created_at
           FROM ledger WHERE player_id = $1 AND ${NOISE_OUT}
-         ORDER BY id DESC LIMIT 80`, [id]);
-      const { rows: hid } = await query(null, `
-        SELECT count(*)::int n, COALESCE(sum(delta), 0) AS s
-          FROM ledger WHERE player_id = $1 AND currency = 'gold' AND ${NOISE_IN}`, [id]);
+         ORDER BY id DESC LIMIT 80`, [id]), { rows: [] });
+      // Итог «золото с мобов за всё время» — сумма по строке на КАЖДОЕ
+      // убийство, у активного игрока это миллионы строк: именно он упирался в
+      // statement_timeout. Свой короткий лимит и кэш на 15 минут; не успел —
+      // gold: null, а число убийств берётся из player_progress.kills.
+      const hid = await soft('золото с мобов', async () => {
+        const c = _mobGoldCache.get(id);
+        if (c && Date.now() - c.at < 15 * 60 * 1000) return c.v;
+        const { rows } = await queryWithTimeout(null, 2000, `
+          SELECT count(*)::int n, COALESCE(sum(delta), 0) AS s
+            FROM ledger WHERE player_id = $1 AND currency = 'gold' AND ${NOISE_IN}`, [id]);
+        const v = { n: Number(rows[0].n), s: Number(rows[0].s) };
+        _mobGoldCache.set(id, { at: Date.now(), v });
+        if (_mobGoldCache.size > 500) _mobGoldCache.delete(_mobGoldCache.keys().next().value);
+        return v;
+      }, null);
       // Both lists in one stream, newest first, so a grant and the purchase it
       // paid for sit next to each other instead of in two panes.
       const merged = [
@@ -442,20 +469,21 @@ module.exports = function registerAdminRoutes(app, deps) {
       ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 150);
       // Одна строка вместо тысяч: сколько золота пришло с мобов за всё время.
       // Не в ленту, а рядом с ней — это итог, а не событие.
-      const fromMobs = { count: Number(hid[0].n), gold: Number(hid[0].s) };
+      const fromMobs = hid ? { count: hid.n, gold: hid.s }
+        : { count: Number((prog && prog.kills) || 0), gold: null };
 
       // The season pane reads these two by name and neither was sent, so it
       // showed "0 очков" for a player who had thousands.
-      const { rows: seasonLog } = await query(null, `
+      const { rows: seasonLog } = await soft('журнал сезона', () => query(null, `
         SELECT event, meta, created_at FROM player_logs
          WHERE player_id = $1 AND ${SEASON_EVENT}
-         ORDER BY created_at DESC LIMIT 60`, [id]);
+         ORDER BY created_at DESC LIMIT 60`, [id]), { rows: [] });
 
       res.json({
         telegramId: p.telegram_id, username: p.username, bm: p.bm,
         banned: p.banned, referredBy: p.referred_by, createdAt: p.created_at,
         online: onlineTids().has(p.telegram_id),
-        fromMobs,
+        fromMobs, partial,
         progress: prog, skills, items: inv, balances: bal, vip, season,
         daily: Object.fromEntries(daily.map(d => [d.mode, { used: d.used, seconds: d.seconds }])),
         logs: merged,
