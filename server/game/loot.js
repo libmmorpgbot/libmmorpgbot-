@@ -7,7 +7,7 @@
 const {
   ENEMY_DEF, ITEM_DEF, CRAFT_MATS, BOX_DEF, UNIQUE_SHARDS,
   armIndexForLevel, armLocalLevel, roomDropMult, roomKeyChance, roomEnchantStoneChance,
-  EARLY_ZONE_ARMS, EARLY_ZONE_DROP_MULT,
+  EARLY_ZONE_ARMS, EARLY_ZONE_DROP_MULT, FLOOR1_GEAR_DROP_MULT,
   itemDropChanceAtLevel, itemRarityForLevel, BOSS_ITEM_DROP_MULT,
   UNIQUE_SHARD_MIN_LEVEL, UNIQUE_SHARD_CHANCE, UNIQUE_SHARD_MAX_QTY,
   levelSkillBookPool, levelClassPassivePool, levelUniversalPassivePool,
@@ -74,7 +74,7 @@ function _rollMobLoot(inv, eid, rlvl, mult = 1) {
   // Equipment drop — no cloak/artifact (craft-only), weapons unrestricted by
   // class (same as js/combat.js: any class's weapon can drop for anyone).
   const _itemChance = Math.min(100, itemDropChanceAtLevel(rlvl) * (eType === 'boss' ? BOSS_ITEM_DROP_MULT : 1))
-    * _zoneMult;
+    * _zoneMult * (_armIdx === 1 ? (FLOOR1_GEAR_DROP_MULT || 1) : 1);
   if (Math.random() * 100 < _itemChance) {
     const rarity = itemRarityForLevel(rlvl);
     const _gearSlots = ['weapon', 'helmet', 'body', 'gloves', 'boots', 'ring', 'belt'];

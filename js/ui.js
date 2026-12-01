@@ -3642,7 +3642,8 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   // not a fixed 1-in-7. No 'cloak'/'artifact' — craft-only, matches js/combat.js.
   let gearSection = '';
   if (typeof itemDropChanceAtLevel === 'function') {
-    const pct = Math.min(100, itemDropChanceAtLevel(lvl) * (isBoss ? BOSS_ITEM_DROP_MULT : 1)) * zoneMult;
+    const pct = Math.min(100, itemDropChanceAtLevel(lvl) * (isBoss ? BOSS_ITEM_DROP_MULT : 1)) * zoneMult
+      * (floor === 1 && typeof FLOOR1_GEAR_DROP_MULT === 'number' ? FLOOR1_GEAR_DROP_MULT : 1);
     const rarity = itemRarityForLevel(lvl);
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;

@@ -1358,6 +1358,10 @@ const CRAFT_MATS = [
 // top of the normal arm/room scaling rather than touching the base rates, so
 // later zones are untouched.
 const EARLY_ZONE_DROP_MULT = 1 / 3;
+// Снаряжение на 1 этаже (коридор 1, уровни монстров 1–20 — серые и зелёные
+// вещи) падает в FLOOR1_GEAR_DROP_MULT раза чаще. Только шанс вещи, не
+// рецепты/ключи/камни; поверх EARLY_ZONE_DROP_MULT.
+const FLOOR1_GEAR_DROP_MULT = 2;
 const EARLY_ZONE_ARMS = new Set([1, 2]);
 const BOOK_SKILL_KEYS = ['Q', 'W', 'E', 'R'];
 function _booksByClassAndKey(pred, keyField) {
@@ -5415,7 +5419,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_TICKET_GRAM_PRICE, SEASON_TICKET_XP_PCT, SEASON_TICKET_DROP_PCT, SEASON_TICKET_LIBERTY_PCT,
   COOP_LIBERTY_CHANCE, GRAM_DROP_CHANCE, GRAM_PER_LEVEL,
   ITEM_DEF, CRAFT_MATS, BOX_DEF, BOX_LOOT_SLOTS, boxLootPool, ENHANCE_MAX, ENHANCE_BOOST_SHARDS, ENHANCE_BOOST_PCT, ENHANCE_BOOST_MAX_PCT, enhanceBaseRate, enhanceBoostMaxSteps, enhanceBoostedRate, ENHANCEABLE_SLOTS, enhanceBonus, isStackableItem,
-  EARLY_ZONE_DROP_MULT, EARLY_ZONE_ARMS, UNIVERSAL_PASSIVE_BOOKS, levelSkillBookPool, levelClassPassivePool,
+  EARLY_ZONE_DROP_MULT, EARLY_ZONE_ARMS, FLOOR1_GEAR_DROP_MULT, UNIVERSAL_PASSIVE_BOOKS, levelSkillBookPool, levelClassPassivePool,
   levelUniversalPassivePool,
   itemCatalogBase, CODEX_BONUS_BY_RARITY,
   PET_SKILLS, petSkillOf, PET_SKILL_PERIOD_MS, PET_SKILL_DUR_MS, PET_SKILL_FLASH_SEC,
