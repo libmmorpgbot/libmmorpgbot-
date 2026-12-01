@@ -763,7 +763,8 @@ function _craftsmanMatsTab() {
     const toMat   = CRAFT_MATS.find(m => m.id === recipe.to);
     if (!fromMat || !toMat) return;
     const have = countMaterial(recipe.from);
-    const canCraft = have >= recipe.count && (window._nexumBalance || 0) >= (recipe.nexumCost || 0) && invHasSpace();
+    const extraOk = (recipe.extraMats || []).every(m => countMaterial(m.id) >= m.n);
+    const canCraft = have >= recipe.count && extraOk && (window._nexumBalance || 0) >= (recipe.nexumCost || 0) && invHasSpace();
     const rc = RARITY_COLOR[toMat.rarity] || '#aea599';
     html += `<div class="craft-item-cell${canCraft ? ' craftable' : ''}" onclick="openMatModal(${idx})" style="--rc:${rc}">
       <div class="craft-item-cell-icon">${_matIcon(toMat, 32)}</div>
@@ -1374,20 +1375,24 @@ function openMatModal(idx) {
   // Доплата в Liberty (безопасная заточка) — тоже ограничивает партию.
   const nexumPer = recipe.nexumCost || 0;
   const nexumBal = window._nexumBalance || 0;
+  // Дополнительные материалы (героическая заточка: звёздные осколки).
+  const extras = (recipe.extraMats || []).map(m => ({ ...m, mat: CRAFT_MATS.find(x => x.id === m.id), have: countMaterial(m.id) }));
   const maxQty = Math.max(1, Math.min(Math.floor(have / recipe.count),
     nexumPer > 0 ? Math.floor(nexumBal / nexumPer) : Infinity,
+    ...extras.map(m => Math.floor(m.have / m.n)),
     typeof MAT_UPGRADE_MAX_BATCH === 'number' ? MAT_UPGRADE_MAX_BATCH : 999));
   _matUpgradeQty = Math.min(Math.max(Math.floor(_matUpgradeQty) || 1, 1), maxQty);
   const need = recipe.count * _matUpgradeQty;
   const nexumNeed = nexumPer * _matUpgradeQty;
   const ok = have >= need;
   const nexumOk = nexumBal >= nexumNeed;
-  const canCraft = ok && nexumOk && invHasSpace();
+  const extrasOk = extras.every(m => m.have >= m.n * _matUpgradeQty);
+  const canCraft = ok && nexumOk && extrasOk && invHasSpace();
   const rcTo = RARITY_COLOR[toMat.rarity] || '#aea599';
   // Below one full craft's worth, there's nothing to pick a quantity OF —
   // the stepper would just offer "1" next to a row already showing "не
   // хватает" in red.
-  const showQtyPicker = have >= recipe.count;
+  const showQtyPicker = have >= recipe.count && extras.every(m => m.have >= m.n);
   const btnLbl = _matUpgradeQty > 1
     ? (typeof tVars === 'function' ? tVars('craftDoBtnQtyFmt', { n: _matUpgradeQty }) : `Крафтить ×${_matUpgradeQty}`)
     : (typeof t === 'function' ? t('craftDoBtn') : 'Крафтить');
@@ -1420,6 +1425,11 @@ function openMatModal(idx) {
         <span class="craft-req-name">${fromMat.name}</span>
         <span class="craft-req-count" style="color:${ok ? '#98e456' : '#eb4e61'}">${have}/${need}</span>
       </div>
+      ${extras.map(m => `<div class="craft-req-row">
+        <span class="craft-req-icon">${_matIcon(m.mat, 20)}</span>
+        <span class="craft-req-name">${m.mat ? m.mat.name : m.id}</span>
+        <span class="craft-req-count" style="color:${m.have >= m.n * _matUpgradeQty ? '#98e456' : '#eb4e61'}">${m.have}/${m.n * _matUpgradeQty}</span>
+      </div>`).join('')}
       ${nexumPer > 0 ? `<div class="craft-req-row">
         <span class="craft-req-icon">${_nexumIconHtml(20)}</span>
         <span class="craft-req-name">Liberty</span>
@@ -1457,7 +1467,7 @@ function craftMatUpgrade(idx) {
   if (!recipe || !player) return;
   const qty = Math.max(1, Math.floor(_matUpgradeQty) || 1);
   const fromHave = countMaterial(recipe.from);
-  if (fromHave < recipe.count * qty) { _shopMsg(typeof t === 'function' ? t('craftNotEnoughMats') : 'Недостаточно материалов!'); return; }
+  if (fromHave < recipe.count * qty || (recipe.extraMats || []).some(m => countMaterial(m.id) < m.n * qty)) { _shopMsg(typeof t === 'function' ? t('craftNotEnoughMats') : 'Недостаточно материалов!'); return; }
   if ((window._nexumBalance || 0) < (recipe.nexumCost || 0) * qty) { _shopMsg(typeof t === 'function' ? t('npcNotEnoughLiberty') : 'Мало Liberty!'); return; }
   if (!invHasSpace())                { _shopMsg(typeof t === 'function' ? t('invFull') : 'Инвентарь полон!'); return; }
   _pendingMatUpgradeIdx = idx;

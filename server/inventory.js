@@ -49,6 +49,9 @@ const MARKET_MIN_PRICE_ORE = 0.01;
 // Звёздный осколок (награда Логова боссов, защита заточки) — за штуку.
 // Без своей строки стак любого размера уходил за общие 0.1 на весь лот.
 const MARKET_MIN_PRICE_STAR_SHARD = 0.05;
+// Камень героической заточки — не дешевле того, из чего крафтится:
+// 10 безопасных + 1000 звёздных осколков (MAT_UPGRADE_RECIPES).
+const MARKET_MIN_PRICE_HERO_STONE = 10 * MARKET_MIN_PRICE_BLESS_STONE + 1000 * MARKET_MIN_PRICE_STAR_SHARD; // 57.5
 // Самоцветы Кодекса (gem_*, CRAFT_MATS) — за штуку.
 const MARKET_MIN_PRICE_GEM = 0.40;
 // Осколки для крафта уникального оружия (uniqueShard, UNIQUE_SHARDS) — per
@@ -114,6 +117,7 @@ function _marketMinPriceRaw(item) {
   const qty = item.qty || 1;
   if (item.id === 'norm_stone') return MARKET_MIN_PRICE_STONE * qty;
   if (item.id === 'bless_stone') return MARKET_MIN_PRICE_BLESS_STONE * qty;
+  if (item.id === 'hero_stone') return MARKET_MIN_PRICE_HERO_STONE * qty;
   if (item.id === 'key_rare') return MARKET_MIN_PRICE_KEY_RARE * qty;
   if (item.id && item.id.startsWith('key_')) return MARKET_MIN_PRICE_KEY_UNCOMMON * qty;
   if (item.slot === 'recipe') return MARKET_MIN_PRICE_RECIPE * qty;

@@ -365,7 +365,8 @@ module.exports = function registerEconomy(s, safeOn, deps) {
       : await items.resolveRow(t, pid, { rowId, id, enhance }, 'inventory');
     if (!row) throw Object.assign(new Error('gone'), { userMessage: 'Предмет не найден — список обновлён' });
     // boost — шаги звёздными осколками к шансу безопасной заточки (craft.enhance).
-    const res = await craft.enhance(t, pid, row, stoneType === 'bless' ? 'bless' : 'norm',
+    const res = await craft.enhance(t, pid, row,
+      stoneType === 'hero' ? 'hero' : stoneType === 'bless' ? 'bless' : 'norm',
       { boost: stoneType === 'bless' ? boost : 0 });
     // Квест «Заточи предмет до +N» — В ТОЙ ЖЕ транзакции, что и сама заточка.
     // Отдельным шагом после неё зачёт мог бы не случиться на удавшемся броске:

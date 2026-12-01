@@ -68,7 +68,8 @@ function enhanceRate(current) {
 async function enhance(db, playerId, rowId, stoneType, opts = {}) {
   await items.lockPlayer(db, playerId);
 
-  const stoneId = stoneType === 'bless' ? 'bless_stone' : 'norm_stone';
+  // 'hero' — героическая заточка: 100%, без слома и без отката.
+  const stoneId = stoneType === 'hero' ? 'hero_stone' : stoneType === 'bless' ? 'bless_stone' : 'norm_stone';
   const boost = Math.max(0, Math.floor(Number(opts.boost) || 0));
   if (boost && stoneType !== 'bless') err('bad_stone', 'Осколки — только с безопасной заточкой');
 
@@ -90,7 +91,7 @@ async function enhance(db, playerId, rowId, stoneType, opts = {}) {
   // going to be refused by a foreign key the whole transaction rolls back —
   // refunding the stone and leaving the item intact. That is a free attempt,
   // repeatable to +15. Checked here, nothing is spent and nothing rolls back.
-  if (stoneType !== 'bless') await items.assertDestroyable(db, rowId);
+  if (stoneType === 'norm') await items.assertDestroyable(db, rowId);
 
   // The stone is consumed whether the roll succeeds or not — that is the cost
   // of the attempt, and taking it first means a failed roll cannot leave the
@@ -108,8 +109,8 @@ async function enhance(db, playerId, rowId, stoneType, opts = {}) {
     err('no_shards', `Нужно ${shards} звёздных осколков`);
   }
 
-  const rate = enhanceBoostedRate(it.enhance, boost);
-  const success = rand() * 100 < rate;
+  const rate = stoneType === 'hero' ? 100 : enhanceBoostedRate(it.enhance, boost);
+  const success = stoneType === 'hero' || rand() * 100 < rate;
 
   // Only a WORN piece moves the battle rating: enhanceBonus is added in
   // repos/stats.js from the equipped rows and from nothing else, so sharpening
@@ -472,6 +473,16 @@ async function upgradeMat(db, playerId, from, n = 1) {
     const def = CRAFT_MATS.find(m => m.id === rec.from);
     err('no_mats', `Нужно ${need} × ${def ? def.name : rec.from} (есть ${have})`);
   }
+  // Дополнительные материалы (героическая заточка: звёздные осколки) — за
+  // каждый крафт партии. Проверка до списания, списание ниже вместе с основным.
+  const extras = (rec.extraMats || []).map(m => ({ id: m.id, need: m.n * count }));
+  for (const m of extras) {
+    const h = await items.countMatching(db, playerId, { itemIds: [m.id] });
+    if (h < m.need) {
+      const def = CRAFT_MATS.find(x => x.id === m.id);
+      err('no_mats', `Нужно ${m.need} × ${def ? def.name : m.id} (есть ${h})`);
+    }
+  }
   if (!await items.hasRoomFor(db, playerId, rec.to)) err('no_room', 'Инвентарь полон');
 
   // Доплата в Liberty (безопасная заточка) — за каждый крафт партии. Списана
@@ -487,6 +498,9 @@ async function upgradeMat(db, playerId, from, n = 1) {
 
   if (!await items.removeQty(db, playerId, rec.from, need)) {
     err('no_mats', `Нужно ${need} × ${rec.from}`);
+  }
+  for (const m of extras) {
+    if (!await items.removeQty(db, playerId, m.id, m.need)) err('no_mats', `Нужно ${m.need} × ${m.id}`);
   }
   let succeeded = 0;
   for (let i = 0; i < count; i++) if (rand() < rec.chance) succeeded++;

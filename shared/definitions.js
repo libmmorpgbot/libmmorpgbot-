@@ -1228,6 +1228,9 @@ const CRAFT_MATS = [
   // ── Enchant stones ──────────────────────────────────────
   { id:'norm_stone',  name:'Камень обычной заточки',    img:'/images/norm.png',  slot:'material', rarity:'uncommon' },
   { id:'bless_stone', name:'Камень безопасной заточки', img:'/images/bless.png', slot:'material', rarity:'rare'    },
+  // Героическая заточка: +1 со 100% шансом, без слома и без отката. Только
+  // крафтом (MAT_UPGRADE_RECIPES: 10 безопасных + HERO_STONE_SHARDS осколков).
+  { id:'hero_stone',  name:'Камень героической заточки', img:'/images/hero.png', slot:'material', rarity:'legendary' },
   // ── Самоцветы (Фарм-зона → Кодекс самоцветов) ──────────────────────────
   // Падают в Фарм-зоне: бусы и красный самоцвет — с шансом обычной заточки,
   // осколок и камень — с шансом безопасной (FARM_GEM_*_CHANCE ниже). Нужны
@@ -2513,6 +2516,10 @@ const MAT_UPGRADE_RECIPES = [
   // провала. nexumCost — доплата в Liberty ЗА ОДИН крафт (в партии из n —
   // n раз); у остальных строк её нет, и они работают как прежде.
   { from:'norm_stone',   to:'bless_stone',   count:10, nexumCost:20, chance:1.0 },
+  // Героическая заточка: 10 безопасных и 1000 звёздных осколков — одна
+  // героическая (точит со 100% шансом). extraMats — дополнительные материалы
+  // ЗА ОДИН крафт (в партии из n — n раз), списываются в той же транзакции.
+  { from:'bless_stone',  to:'hero_stone',    count:10, extraMats:[{ id:'star_shard', n:1000 }], chance:1.0 },
 ];
 
 // How many upgrades openMatModal's quantity picker (js/npc.js) can queue in

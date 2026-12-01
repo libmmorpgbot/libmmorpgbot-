@@ -6252,7 +6252,7 @@ function _stepEnhBoost(kind, key, d) {
 }
 // Хватает ли на попытку этим способом: камень, а для шагов шкалы — осколки.
 function _enhCanPay(stoneType) {
-  const stoneId = stoneType === 'bless' ? 'bless_stone' : 'norm_stone';
+  const stoneId = stoneType === 'hero' ? 'hero_stone' : stoneType === 'bless' ? 'bless_stone' : 'norm_stone';
   if (_enhStoneQty(stoneId) <= 0) return t('noStoneToast');
   const need = stoneType === 'bless' ? _enhBoost * _ENH_BOOST_COST : 0;
   if (need && _enhMatTotal('star_shard') < need) return tVars('enhBoostNoShardsFmt', { n: need });
@@ -7049,6 +7049,7 @@ function openEnhancePanel(kind, key) {
     const rateColor = rate >= 80 ? '#98e456' : rate >= 50 ? '#e6ac19' : rate >= 30 ? '#e69419' : '#eb4e61';
     const normQty  = _enhStoneQty('norm_stone');
     const blessQty = _enhStoneQty('bless_stone');
+    const heroQty  = _enhStoneQty('hero_stone');
     const shardQty = _enhMatTotal('star_shard');
     const keyLit = kind === 'inv' ? String(key) : `'${key}'`;
     const forKey = kind + ':' + key + ':' + enh;
@@ -7114,6 +7115,15 @@ function openEnhancePanel(kind, key) {
         <div class="enh-opt-desc">${t('enhSafeCardDesc')}</div>
         ${boostBlock}
         <button class="imod-btn enh-opt-btn${blessQty > 0 ? '' : ' disabled'}" onclick="_beginEnhance('${kind}',${keyLit},'bless')">${steps ? tVars('enhTryBoostedFmt', { n: boosted }) : t('enhTryBtnLbl')}</button>
+      </div>
+      <div class="enh-opt-card enh-opt-safe" style="border-color:rgba(91,200,255,.45);background:linear-gradient(135deg,rgba(40,120,170,.18),rgba(20,40,60,.25))">
+        <div class="enh-opt-hdr">
+          <img src="/images/hero.png" width="20" height="20" style="image-rendering:pixelated">
+          <span class="enh-opt-title" style="color:#7fd8ff">${t('enhHeroCardTitle')}</span>
+          <span class="enh-opt-qty">×${heroQty}</span>
+        </div>
+        <div class="enh-opt-desc">${t('enhHeroCardDesc')}</div>
+        <button class="imod-btn enh-opt-btn${heroQty > 0 ? '' : ' disabled'}" onclick="_beginEnhance('${kind}',${keyLit},'hero')">${tVars('enhTryBoostedFmt', { n: 100 })}</button>
       </div>`;
   } else {
     body = `<div class="imod-enh-block"><div class="imod-enh-title" style="color:#e69419">${t('maxEnhanceLbl')}</div></div>`;
@@ -8874,6 +8884,7 @@ function _marketMinPriceForRaw(it, qty) {
   const n = qty || it.qty || 1;
   if (it.id === 'norm_stone') return 0.40 * n;
   if (it.id === 'bless_stone') return 0.75 * n;
+  if (it.id === 'hero_stone') return 57.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
   if (it.gem) return 0.40 * n;                  // самоцветы Кодекса — MARKET_MIN_PRICE_GEM
   if (it.id === 'key_rare') return 0.006 * n;
   if (it.id && it.id.startsWith('key_')) return 0.003 * n;
