@@ -1681,6 +1681,7 @@ Object.assign(I18N_UI, {
   upgradesTabLbl: { ru: 'Улучшения', en: 'Upgrades', uk: 'Покращення', es: 'Mejoras', tr: 'Geliştirmeler', pt: 'Melhorias' },
   enemiesLbl: { ru: 'Враги', en: 'Enemies', uk: 'Вороги', es: 'Enemigos', tr: 'Düşmanlar', pt: 'Inimigos' },
   monstersHdr: { ru: 'Монстры', en: 'Monsters', uk: 'Монстри', es: 'Monstruos', tr: 'Canavarlar', pt: 'Monstros' },
+  marketMinQtyFmt:  { ru: 'Продаётся от {n} шт.', en: 'Sold from {n} pcs', uk: 'Продається від {n} шт.', es: 'Se vende desde {n} uds.', tr: 'En az {n} adet satılır', pt: 'Vendido a partir de {n} un.' },
   ratingCodexTab:   { ru: 'Кодекс', en: 'Codex', uk: 'Кодекс', es: 'Códice', tr: 'Kodeks', pt: 'Códice' },
   ratingCodexSets:  { ru: 'наборов', en: 'sets', uk: 'наборів', es: 'sets', tr: 'set', pt: 'sets' },
   ratingCodexInfo:  { ru: 'Места по числу закрытых наборов кодекса. 1 место: +15% к атаке, опыту и дропу · 2 место: +10% · 3 место: +5% · 4–10 места: +2%', en: 'Ranked by completed codex sets. 1st: +15% attack, XP and drop · 2nd: +10% · 3rd: +5% · 4th–10th: +2%', uk: 'Місця за кількістю закритих наборів кодексу. 1 місце: +15% до атаки, досвіду та дропу · 2 місце: +10% · 3 місце: +5% · 4–10 місця: +2%', es: 'Clasificación por sets del códice completados. 1.º: +15% ataque, EXP y botín · 2.º: +10% · 3.º: +5% · 4.º–10.º: +2%', tr: 'Tamamlanan kodeks setlerine göre sıralama. 1.: +%15 saldırı, XP ve ganimet · 2.: +%10 · 3.: +%5 · 4.–10.: +%2', pt: 'Classificação por sets do códice concluídos. 1º: +15% ataque, XP e drop · 2º: +10% · 3º: +5% · 4º–10º: +2%' },

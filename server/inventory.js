@@ -113,6 +113,19 @@ function _round3(n) { return Math.round(n * 1000) / 1000; }
 // Округление снаружи, чтобы тело осталось таблицей подлог, а не смесью
 // таблицы с арифметикой.
 function _marketMinPrice(item) { return _round3(_marketMinPriceRaw(item)); }
+
+// ── дешёвое — только пачкой ─────────────────────────────────────────────────
+// Стакающийся предмет, у которого минимальная цена ЗА ШТУКУ меньше 0.1 GRAM
+// (ключи, свитки рецептов, руда, звёздные и уникальные осколки), выставляется
+// не меньше чем по MARKET_CHEAP_MIN_QTY штук: рынок не засоряется лотами
+// «1 ключ за 0.003». Нестакающиеся предметы не затрагиваются — их нельзя
+// продать больше одного за раз.
+const MARKET_CHEAP_UNIT_PRICE = 0.1;
+const MARKET_CHEAP_MIN_QTY = 10;
+function _marketMinQty(base) {
+  if (!base || !isStackableItem(base)) return 1;
+  return _marketMinPriceRaw({ ...base, qty: 1 }) < MARKET_CHEAP_UNIT_PRICE ? MARKET_CHEAP_MIN_QTY : 1;
+}
 function _marketMinPriceRaw(item) {
   const qty = item.qty || 1;
   if (item.id === 'norm_stone') return MARKET_MIN_PRICE_STONE * qty;
@@ -253,6 +266,7 @@ module.exports = {
   MARKET_MAX_ACTIVE_VIP,
   MARKET_MAX_QTY,
   MARKET_LIST_COOLDOWN_MS,
-  _round2, _round7, _canonicalMarketItem, _marketMinPrice,
+  _round2, _round7, _canonicalMarketItem, _marketMinPrice, _marketMinQty,
+  MARKET_CHEAP_UNIT_PRICE, MARKET_CHEAP_MIN_QTY,
   _itemSlotOf, _isStackable, _invFindOwned, _invRemove, _invAdd, _invHasRoomFor,
 };

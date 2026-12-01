@@ -22,7 +22,7 @@
 const { query, hasColumn } = require('../index');
 const items = require('./items');
 const money = require('./money');
-const { MARKET_FEE_PCT, MARKET_MAX_PRICE, MARKET_MAX_QTY, MARKET_LIST_COOLDOWN_MS, _marketMinPrice } =
+const { MARKET_FEE_PCT, MARKET_MAX_PRICE, MARKET_MAX_QTY, MARKET_LIST_COOLDOWN_MS, _marketMinPrice, _marketMinQty } =
   require('../../inventory');
 const { _marketMaxActive, MARKET_VIP_PCT } = require('../../market-helpers');
 const { SEASON_MARKET_BUY_POINTS_PER_GRAM, SEASON_MARKET_SELL_POINTS_PER_GRAM, seasonMarketPoints } =
@@ -123,6 +123,9 @@ async function list(db, playerId, rowId, price, { vipLevel = 0, qty = null } = {
   // ~1500 — the market fee is the only tax on muling, and this divided it by
   // the size of the stack.
   if (want > MARKET_MAX_QTY) err('bad_qty', `За раз можна виставити не більше ${MARKET_MAX_QTY} шт.`);
+  // Дешёвое (меньше 0.1 GRAM за штуку) — только от 10 штук (_marketMinQty).
+  const minQty = _marketMinQty(_catalogBase(it.item_id));
+  if (want < minQty) err('bad_qty', `Этот предмет дешевле 0.1 GRAM за штуку — продаётся только от ${minQty} шт.`);
   const min = _marketMinPrice({ ...(_catalogBase(it.item_id) || {}), rarity: it.rarity, qty: want });
   if (min > MARKET_MAX_PRICE) {
     // A stack whose honest floor exceeds the ceiling cannot be listed at any

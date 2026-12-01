@@ -8876,6 +8876,12 @@ const MARKET_BROWSE_MAX = 1000;
 // Зеркало серверной _marketMinPrice — и округляет теми же тремя знаками.
 // Разойтись им нельзя: подсказка под полем и проверка сервера должны называть
 // ОДНО число, иначе игрок снова вводит объявленное и получает отказ.
+// Дешёвое — только пачкой: стакающийся предмет дешевле 0.1 GRAM за штуку
+// выставляется от 10 шт. (то же правило, что _marketMinQty на сервере).
+function _marketMinQtyFor(it) {
+  if (!it || !_isStackable(it)) return 1;
+  return _marketMinPriceForRaw(it, 1) < 0.1 ? 10 : 1;
+}
 function _marketMinPriceFor(it, qty) {
   return Math.round(_marketMinPriceForRaw(it, qty) * 1000) / 1000;
 }
@@ -11587,6 +11593,7 @@ function _pickMarketSellItem(idx) {
   if (!it || !box || !confirmWrap) return;
   const rc = RARITY_COLOR[it.rarity] || '#aea599';
   const have = it.qty || 1;
+  const minQty = _marketMinQtyFor(it);
   const stackable = _isStackable(it) && have > 1;
   box.innerHTML = `<div class="market-row-icon" style="width:40px;height:40px">${_itemIcon(it, 28)}</div>
     <div><div style="font-weight:700;color:${rc}">${it.name}${it.enhance ? ' +' + it.enhance : ''}</div>
@@ -11605,10 +11612,18 @@ function _pickMarketSellItem(idx) {
       //
       // Максимум лишається підказкою в підписі: поле на 1 без «макс. 296»
       // не каже, до скільки його взагалі можна підняти.
-      if (qtyInput) { qtyInput.max = have; qtyInput.value = 1; }
+      if (qtyInput) { qtyInput.max = have; qtyInput.min = Math.min(minQty, have); qtyInput.value = Math.min(minQty, have); }
       const qtyLabel = document.getElementById('market-qty-label');
-      if (qtyLabel) qtyLabel.textContent = tVars('quantityMaxFmt', { n: have });
+      if (qtyLabel) qtyLabel.textContent = tVars('quantityMaxFmt', { n: have })
+        + (minQty > 1 ? ' · ' + tVars('marketMinQtyFmt', { n: minQty }) : '');
     }
+  }
+  // Меньше 10 штук дешёвого предмета — выставить нельзя, кнопка гаснет.
+  const confirmBtn = document.getElementById('market-confirm-btn');
+  if (confirmBtn) {
+    const short = have < minQty;
+    confirmBtn.classList.toggle('disabled', short);
+    confirmBtn.textContent = short ? tVars('marketMinQtyFmt', { n: minQty }) : t('listForSaleBtn');
   }
   _updateMarketPriceHint();
   _updateMarketFeePreview();
@@ -11629,8 +11644,9 @@ function _clampMarketQtyInput() {
   const input = document.getElementById('market-qty-input');
   if (!it || !input) return;
   const have = it.qty || 1;
+  const minQty = Math.min(_marketMinQtyFor(it), have);
   let v = Math.floor(Number(input.value));
-  if (!Number.isFinite(v) || v < 1) v = 1;
+  if (!Number.isFinite(v) || v < minQty) v = minQty;
   if (v > have) v = have;
   input.value = v;
   _updateMarketPriceHint();
@@ -11670,6 +11686,11 @@ function _confirmMarketList() {
   const idx = _marketSellPick;
   const it  = player.inventory[idx];
   if (!it) return;
+  const _minQty = _marketMinQtyFor(it);
+  if (_currentMarketQty() < _minQty) {
+    _marketToast(tVars('marketMinQtyFmt', { n: _minQty }), 'err');
+    return;
+  }
   // Bail out before touching the inventory if there's no connection: the
   // splice below is optimistic and is only ever rolled back by a
   // marketListError from the server, so emitting into a dead socket left the
