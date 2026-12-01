@@ -39,6 +39,7 @@ const {
   UNIQUE_SET_CRAFT_RECIPES,
   ADV_SKILL_BOOK_CRAFT, craftResultEnhance, BUFF_POTION_CRAFT_RECIPES,
   CRAFT_ANY_GEAR_SLOTS, WINGS_CRAFT_RECIPES, boxLootPool,
+  ITEM_STAR_MAX, ITEM_STAR_MIN_ENHANCE,
 } = require('../../../shared/definitions');
 
 class CraftError extends Error {
@@ -162,6 +163,53 @@ async function enhance(db, playerId, rowId, stoneType, opts = {}) {
   // likely to check afterwards.
   if (worn) await require('./stats').refreshBm(db, playerId);
   return { outcome: 'burned', rowId, itemId: it.item_id, from: it.enhance, to: null, rate };
+}
+
+// ── звёзды экипировки ───────────────────────────────────────────────────────
+// Основная вещь (rowId, может быть надета) + материал (matRowId, только из
+// сумки): тот же предмет, обе не ниже +ITEM_STAR_MIN_ENHANCE, равные звёзды
+// ниже ITEM_STAR_MAX. Основная получает +1 звезду и сохраняет свою заточку,
+// материал сгорает. Без броска — результат известен до нажатия.
+async function starUp(db, playerId, rowId, matRowId) {
+  const { hasColumn } = require('../index');
+  if (!await hasColumn('player_items', 'stars')) err('off', 'Звёзды экипировки ещё не включены на сервере');
+  const a = Math.floor(Number(rowId)), b = Math.floor(Number(matRowId));
+  if (!(a > 0) || !(b > 0)) err('bad_row', 'Предмет не найден');
+  if (a === b) err('same_row', 'Нужна вторая такая же вещь');
+
+  await items.lockPlayer(db, playerId);
+  const { rows } = await query(db, `
+    SELECT i.id, i.item_id, i.enhance, i.stars, i.container, i.slot, c.enhanceable, c.name
+      FROM player_items i JOIN item_catalog c ON c.item_id = i.item_id
+     WHERE i.id = ANY($1::bigint[]) AND i.player_id = $2
+     FOR UPDATE OF i`, [[a, b], playerId]);
+  const tgt = rows.find(r => Number(r.id) === a);
+  const mat = rows.find(r => Number(r.id) === b);
+  if (!tgt || !mat) err('not_found', 'Предмет не найден — список обновлён');
+  if (!tgt.enhanceable || !ENHANCEABLE_SLOTS.has(tgt.slot || _slotOf(tgt.item_id))) {
+    err('not_starable', 'Этой вещи нельзя добавить звезду');
+  }
+  if (tgt.container !== 'inventory' && tgt.container !== 'equipment') err('not_found', 'Предмет не найден');
+  if (mat.container !== 'inventory') err('mat_not_inv', 'Вторая вещь должна лежать в сумке');
+  if (mat.item_id !== tgt.item_id) err('not_same', 'Нужна точно такая же вещь');
+  const st = Number(tgt.stars) || 0;
+  if (st >= ITEM_STAR_MAX) err('maxed', `У вещи уже ${ITEM_STAR_MAX} звёзд`);
+  if ((Number(mat.stars) || 0) !== st) err('stars_differ', `Нужна такая же вещь с ${st} ★`);
+  if (tgt.enhance < ITEM_STAR_MIN_ENHANCE || mat.enhance < ITEM_STAR_MIN_ENHANCE) {
+    err('low_enhance', `Обе вещи должны быть заточены не ниже +${ITEM_STAR_MIN_ENHANCE}`);
+  }
+  // Материал сгорает — руны из него сначала вынуть, и рыночная ссылка не
+  // должна откатить всю транзакцию (assertDestroyable, как у заточки).
+  await items.assertDestroyable(db, b);
+
+  const { rows: eaten } = await query(db,
+    'DELETE FROM player_items WHERE id = $1 AND player_id = $2 RETURNING item_id, qty', [b, playerId]);
+  if (!eaten.length) err('not_found', 'Предмет не найден');
+  await items.ledger(db, playerId, eaten[0].item_id, -Number(eaten[0].qty),
+    { rowId: b, reason: 'star_merge', refType: 'star', refId: String(a) });
+  await query(db, 'UPDATE player_items SET stars = stars + 1 WHERE id = $1', [a]);
+  if (tgt.container === 'equipment') await require('./stats').refreshBm(db, playerId);
+  return { rowId: a, itemId: tgt.item_id, name: tgt.name, stars: st + 1, enhance: tgt.enhance, consumed: b };
 }
 
 function _slotOf(itemId) {
@@ -720,6 +768,7 @@ async function sellItem(db, playerId, rowId, qty = 1) {
 }
 
 module.exports = {
+  starUp,
   enhance, enhanceRate, craft, craftAdvSkillBook, openBox,
   craftPet, craftBuffPotion, upgradeMat, craftClassGear, craftBox, gearRecipeByItemId,
   sellItem, recipeOf, rand, CraftError,

@@ -101,6 +101,8 @@ function _row(r) {
   // Помощник (миграция 049): уровень и опыт ЭТОЙ строки. У прочих предметов
   // колонки NULL и в пакет не попадают.
   if (r.hl_level != null) { out.hlLevel = Number(r.hl_level); out.hlXp = Number(r.hl_xp) || 0; }
+  // Звёзды экипировки (миграция 057) — только когда они есть.
+  if (r.stars) out.stars = Number(r.stars);
   return out;
 }
 
@@ -109,7 +111,7 @@ function _row(r) {
 // to answer one question is three chances for them to disagree.
 async function inventoryOf(db, playerId) {
   const { rows } = await query(db, `
-    SELECT id, container, slot, item_id, enhance, qty${await _runeCols(db)}${await _helperCols(db)}
+    SELECT id, container, slot, item_id, enhance, qty${await _runeCols(db)}${await _helperCols(db)}${await _starCols(db)}
       FROM player_items
      WHERE player_id = $1
      ORDER BY sort_seq`, [playerId]);
@@ -427,7 +429,7 @@ async function removeQty(db, playerId, itemId, qty = 1, { enhance = null, minEnh
     WITH pool AS (
       SELECT id, qty, enhance FROM player_items pi
        WHERE player_id = $1 AND container = 'inventory' AND item_id = $2
-         ${await _noSocket(db)}
+         ${await _noSocket(db)} ${await _noStars(db)}
          AND ($4::int IS NULL OR enhance = $4::int)
          AND ($5::int IS NULL OR enhance >= $5::int)
          AND ($6::bool = false OR NOT EXISTS (
@@ -494,7 +496,7 @@ async function consumeMatching(db, playerId, n, { itemIds = null, rarity = null,
         FROM player_items pi
         JOIN item_catalog c ON c.item_id = pi.item_id
        WHERE pi.player_id = $1 AND pi.container = 'inventory'
-         ${await _noSocket(db, 'pi.')}
+         ${await _noSocket(db, 'pi.')} ${await _noStars(db, 'pi.')}
          AND ($3::text[] IS NULL OR pi.item_id = ANY($3::text[]))
          AND ($4::text   IS NULL OR c.rarity = $4::text)
          AND ($5::bool   IS NULL OR c.stackable = $5::bool)
@@ -644,7 +646,7 @@ async function countMatching(db, playerId, { itemIds = null, rarity = null, stac
       FROM player_items pi
       JOIN item_catalog c ON c.item_id = pi.item_id
      WHERE pi.player_id = $1 AND pi.container = 'inventory'
-       ${await _noSocket(db, 'pi.')}
+       ${await _noSocket(db, 'pi.')} ${await _noStars(db, 'pi.')}
        AND ($2::text[] IS NULL OR pi.item_id = ANY($2::text[]))
        AND ($3::text   IS NULL OR c.rarity = $3::text)
        AND ($4::bool   IS NULL OR c.stackable = $4::bool)`,
@@ -723,6 +725,15 @@ async function _hasSocketCols() { return hasColumn('player_items', 'socket_of');
 // Уровень и опыт помощника (миграция 049) — тем же приёмом, что руны: до
 // миграции колонок нет, и фрагмент пустой.
 async function _hasHelperCols() { return hasColumn('player_items', 'hl_level'); }
+
+// Звёзды экипировки (миграция 057). Вещь со звёздами НИКОГДА не уходит в
+// рецепт «любые N таких предметов» (removeQty / consumeMatching /
+// countMatching): звезда — это две вещи, вложенные в одну, и сжечь её
+// безымянным материалом — то, чего игрок не прощает. Потратить такую вещь
+// можно только явно: продать, разобрать или скрестить дальше.
+async function _hasStarCols() { return hasColumn('player_items', 'stars'); }
+async function _starCols(db, a = '') { return await _hasStarCols(db) ? `, ${a}stars` : ''; }
+async function _noStars(db, a = '') { return await _hasStarCols(db) ? `AND ${a}stars = 0` : ''; }
 async function _helperCols(db, a = '') {
   return await _hasHelperCols(db) ? `, ${a}hl_level, ${a}hl_xp` : '';
 }

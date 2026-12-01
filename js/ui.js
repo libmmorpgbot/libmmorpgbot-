@@ -92,6 +92,7 @@ function updateInvUI() {
       style="${pos};--rc:${rc}">
       ${_itemIcon(it, 32)}
       ${it.enhance ? `<span class="eq-rslot-enh">+${it.enhance}</span>` : ''}
+      ${it.stars ? `<span class="eq-rslot-enh" style="top:auto;bottom:-4px;color:#ffcf4a">★${it.stars}</span>` : ''}
       ${it.slot === 'helper' ? `<span class="eq-rslot-enh">${it.hlLevel || 1}</span>` : ''}
     </div>`;
   }).join('');
@@ -137,7 +138,8 @@ function updateInvUI() {
     const rc = RARITY_COLOR[it.rarity] || '#aea599';
     const enh = it.enhance ? `<span style="position:absolute;top:1px;right:2px;font-size:7px;color:#e69419;font-weight:bold">+${it.enhance}</span>`
       : it.slot === 'helper' ? `<span style="position:absolute;top:1px;right:2px;font-size:7px;color:#9fdcff;font-weight:bold">ур.${it.hlLevel || 1}</span>` : '';
-    const cntBadge = count ? `<span style="position:absolute;bottom:1px;right:2px;font-size:7px;color:#cfc0ad;font-weight:bold">×${count}</span>` : '';
+    const cntBadge = count ? `<span style="position:absolute;bottom:1px;right:2px;font-size:7px;color:#cfc0ad;font-weight:bold">×${count}</span>`
+      : it.stars ? `<span style="position:absolute;bottom:0;left:2px;font-size:7px;color:#ffcf4a;font-weight:bold">★${it.stars}</span>` : '';
     const clickable = idx !== undefined;
     return `<div class="inv-cell filled" onclick="${clickable ? `openInvItemModal(${idx})` : ''}"
       title="${it.name + (it.enhance ? ' +' + it.enhance : '') + ' — ' + statStr(it)}"
@@ -6272,25 +6274,31 @@ const _RARITY_NAMES = { common:'Обычный', uncommon:'Необычный', 
 function _itemStatRows(it, eb) {
   eb = eb || {};
   const rows = [];
+  // Звёзды: +20% за каждую к атаке/защите/HP (с заточкой) и к процентам —
+  // ровно как считают сервер и recompute() (itemStarMult). Звёздная прибавка
+  // — золотым в скобках, рядом с оранжевой заточкой.
+  const sm = typeof itemStarMult === 'function' ? itemStarMult(it.stars) : 1;
   const withEnh = (label, base, add) => {
-    const total = (base || 0) + (add || 0);
+    const raw = (base || 0) + (add || 0);
+    const total = Math.floor(raw * sm);
     if (!total) return;
-    rows.push(`${label} <b>+${total}</b>${add ? ` <span style="color:#e69419">(+${add})</span>` : ''}`);
+    const star = total - raw;
+    rows.push(`${label} <b>+${total}</b>${add ? ` <span style="color:#e69419">(+${add})</span>` : ''}${star ? ` <span style="color:#ffcf4a">(★+${star})</span>` : ''}`);
   };
   withEnh('ATK', it.atk, eb.atk);
   withEnh('DEF', it.def, eb.def);
   withEnh('HP', it.hp, eb.hp);
-  const pct = (v) => (v * 100).toFixed(0);
-  if (it.critChance) rows.push(`${t('statCritInline')} <b>${pct(it.critChance)}%</b>`);
+  const pct = (v) => (Math.round(v * 1000) / 10).toString();
+  if (it.critChance) rows.push(`${t('statCritInline')} <b>${pct(it.critChance * sm)}%</b>`);
   if (it.atkSpeed)   rows.push(`${t('statSpeedInline')} <b>${pct(it.atkSpeed)}%</b>`);
-  if (it.hpPct)      rows.push(`HP% <b>+${pct(it.hpPct)}%</b>`);
-  if (it.skillPct)   rows.push(`${t('statSkillPowerInline')} <b>+${pct(it.skillPct)}%</b>`);
+  if (it.hpPct)      rows.push(`HP% <b>+${pct(it.hpPct * sm)}%</b>`);
+  if (it.skillPct)   rows.push(`${t('statSkillPowerInline')} <b>+${pct(it.skillPct * sm)}%</b>`);
   // Ниже — то, чего в карточке не было вовсе.
   if (it.speedPct)   rows.push(`Скорость бега <b>+${pct(it.speedPct)}%</b>`);
-  if (it.atkPct)     rows.push(`ATK <b>+${pct(it.atkPct)}%</b>`);
-  if (it.critPower)  rows.push(`Сила крита <b>+${pct(it.critPower)}%</b>`);
-  if (it.xpPct)      rows.push(`Опыт <b>+${pct(it.xpPct)}%</b>`);
-  if (it.dropPct)    rows.push(`Шанс дропа <b>+${pct(it.dropPct)}%</b>`);
+  if (it.atkPct)     rows.push(`ATK <b>+${pct(it.atkPct * sm)}%</b>`);
+  if (it.critPower)  rows.push(`Сила крита <b>+${pct(it.critPower * sm)}%</b>`);
+  if (it.xpPct)      rows.push(`Опыт <b>+${pct(it.xpPct * sm)}%</b>`);
+  if (it.dropPct)    rows.push(`Шанс дропа <b>+${pct(it.dropPct * sm)}%</b>`);
   // Навык питомца — последней строкой и с картинкой: он не прибавка к
   // характеристике, а отдельное действие, и читается как отдельная строка.
   // Текст берётся из PET_SKILLS (shared/definitions.js) — там же, откуда его
@@ -6749,7 +6757,7 @@ function openInvItemModal(idx) {
     <div class="imod-hdr">
       <span class="imod-big-icon">${_itemIcon(it, 52)}</span>
       <div class="imod-title-block">
-        <div class="imod-name" style="color:${rc}">${it.name}${enh ? ` <span style="color:#e69419">+${enh}</span>` : ''}</div>
+        <div class="imod-name" style="color:${rc}">${it.name}${enh ? ` <span style="color:#e69419">+${enh}</span>` : ''}${_starBadge(it)}</div>
         <div class="imod-sub"><span style="color:${rc}">${_RARITY_NAMES[it.rarity]||it.rarity}</span> · ${_SLOT_NAMES[it.slot]||it.slot}</div>
       </div>
       <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
@@ -6759,6 +6767,7 @@ function openInvItemModal(idx) {
       <button class="imod-btn imod-equip" onclick="equipFromModal(${idx})">${t('equipBtn')}</button>
       <button class="imod-btn imod-enhance-btn" onclick="openEnhancePanel('inv',${idx})">${iconHTML('hammer',16,'currentColor')} ${t('enhanceBtnLbl')}</button>
     </div>
+    ${_starBtnHtml(it, 'inv', idx)}
     <div class="imod-btns">
       ${it.rarity === 'common' ? `<button class="imod-btn imod-sell" onclick="sellCommonItem(${idx})">${t('sellForFmt')}${iconHTML('coin',12,'#e3941d')}</button>` : ''}
     </div>
@@ -7211,7 +7220,7 @@ function openEqItemModal(slot) {
     <div class="imod-hdr">
       <span class="imod-big-icon">${_itemIcon(it, 52)}</span>
       <div class="imod-title-block">
-        <div class="imod-name" style="color:${rc}">${it.name}${enh ? ` <span style="color:#e69419">+${enh}</span>` : ''}</div>
+        <div class="imod-name" style="color:${rc}">${it.name}${enh ? ` <span style="color:#e69419">+${enh}</span>` : ''}${_starBadge(it)}</div>
         <div class="imod-sub"><span style="color:${rc}">${_RARITY_NAMES[it.rarity]||it.rarity}</span> · ${_SLOT_NAMES[it.slot]||it.slot} · <span style="color:#eec276">${t('equippedLbl')}</span></div>
       </div>
       <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
@@ -7221,6 +7230,7 @@ function openEqItemModal(slot) {
       <button class="imod-btn imod-equip" style="background:linear-gradient(135deg,#381c1f,#672d34);color:#f28a96" onclick="unequipFromModal('${slot}')">${t('unequipBtn')}</button>
       <button class="imod-btn imod-enhance-btn" onclick="openEnhancePanel('eq','${slot}')">${iconHTML('hammer',16,'currentColor')} ${t('enhanceBtnLbl')}</button>
     </div>
+    ${_starBtnHtml(it, 'eq', slot)}
   </div>`;
   document.getElementById('app').appendChild(ov);
 }
@@ -10815,7 +10825,7 @@ function _marketRowHtml(l, mode) {
   return `<div class="market-row">
     <div class="market-row-icon">${_itemIcon(it, 28)}</div>
     <div class="market-row-info">
-      <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${qtySuffix}</div>
+      <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${qtySuffix}${_starBadge(it)}</div>
       <div class="market-row-sub">${sub}</div>
       <div class="market-row-actions">${action}${shareBtn}${compareBtn}</div>
     </div>
@@ -14669,4 +14679,121 @@ function onFriendEventError(msg) {
   _friendBusy = false;
   if (document.getElementById('friend-ov')) _friendErr(msg || t('genericErrorLbl'));
   else if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ЗВЁЗДЫ ЭКИПИРОВКИ
+// ═══════════════════════════════════════════════════════════════════════════
+// Две одинаковые вещи (тот же id), обе не ниже +5 и с равными звёздами:
+// основная получает +1 звезду (до 5), вторая сгорает. Каждая звезда +20% к
+// статам вещи. Всё проверяет и делает сервер (craft.starUp, 'itemStarUp');
+// здесь — карточка с выбором второй вещи и предпросмотром.
+function _starBadge(it) {
+  return it && it.stars ? ` <span style="color:#ffcf4a;white-space:nowrap">${'★'.repeat(it.stars)}</span>` : '';
+}
+function _canHaveStars(it) {
+  return !!it && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot) && !_isStackable(it);
+}
+function _starBtnHtml(it, kind, key) {
+  if (!_canHaveStars(it)) return '';
+  const st = it.stars || 0;
+  const keyLit = kind === 'inv' ? String(key) : `'${key}'`;
+  const max = typeof ITEM_STAR_MAX === 'number' ? ITEM_STAR_MAX : 5;
+  return `<div class="imod-btns"><button class="imod-btn" style="background:linear-gradient(135deg,#3a2c0c,#6b4e14);color:#ffd46a"
+    onclick="openStarPanel('${kind}',${keyLit})">★ ${st >= max ? t('itemStarMaxed') : t('itemStarBtn')}</button></div>`;
+}
+let _starPick = null;      // rowId выбранной второй вещи
+let _starFor = null;       // kind:key открытой карточки
+let _starBusy = false;
+function _starCandidates(it) {
+  const minE = typeof ITEM_STAR_MIN_ENHANCE === 'number' ? ITEM_STAR_MIN_ENHANCE : 5;
+  return (player.inventory || []).map((x, idx) => ({ x, idx })).filter(({ x }) =>
+    x && x !== it && x.rowId !== it.rowId && x.id === it.id
+    && (x.enhance || 0) >= minE && (x.stars || 0) === (it.stars || 0));
+}
+function openStarPanel(kind, key) {
+  if (!player) return;
+  const it = kind === 'inv' ? player.inventory[key] : player.equipment[key];
+  const ov = document.getElementById('inv-item-modal-ov');
+  const box = ov && ov.querySelector('.imod-box');
+  if (!it || !box) return;
+  const forKey = kind + ':' + key;
+  if (_starFor !== forKey) { _starPick = null; _starFor = forKey; }
+  const rc = RARITY_COLOR[it.rarity] || '#aea599';
+  const st = it.stars || 0;
+  const max = typeof ITEM_STAR_MAX === 'number' ? ITEM_STAR_MAX : 5;
+  const minE = typeof ITEM_STAR_MIN_ENHANCE === 'number' ? ITEM_STAR_MIN_ENHANCE : 5;
+  const backFn = kind === 'inv' ? `openInvItemModal(${key})` : `openEqItemModal('${key}')`;
+  const keyLit = kind === 'inv' ? String(key) : `'${key}'`;
+  const stars = n => '★'.repeat(n) + `<span style="opacity:.25">${'★'.repeat(Math.max(0, max - n))}</span>`;
+  let body;
+  if (st >= max) {
+    body = `<div class="imod-enh-block"><div class="imod-enh-title" style="color:#ffcf4a">${stars(st)}</div>
+      <div class="imod-enh-chance">${t('itemStarMaxed')}</div></div>`;
+  } else {
+    const cand = _starCandidates(it);
+    if (_starPick != null && !cand.some(c => c.x.rowId === _starPick)) _starPick = null;
+    const lowOwn = (it.enhance || 0) < minE;
+    const next = { ...it, stars: st + 1 };
+    const nowRows = _itemStatRows(it, _enhBonus(it));
+    const nextRows = _itemStatRows(next, _enhBonus(next));
+    const list = cand.length ? cand.map(({ x }) => {
+      const on = _starPick === x.rowId;
+      return `<div onclick="_starPick=${x.rowId};openStarPanel('${kind}',${keyLit})" style="display:flex;align-items:center;gap:10px;padding:8px;border-radius:9px;margin-bottom:6px;cursor:pointer;
+        border:1px solid ${on ? '#ffcf4a' : 'rgba(209,204,197,.12)'};background:${on ? 'rgba(255,207,74,.10)' : 'rgba(209,204,197,.04)'}">
+        ${_itemIcon(x, 30)}
+        <div style="flex:1;min-width:0"><div style="color:${rc};font-weight:700;font-size:12.5px">${x.name} <span style="color:#e69419">+${x.enhance || 0}</span>${_starBadge(x)}</div></div>
+        <span style="font-size:16px;color:${on ? '#ffcf4a' : '#5d5446'}">${on ? '●' : '○'}</span>
+      </div>`;
+    }).join('') : `<div style="font-size:12px;color:#a3957c;padding:6px 2px">${tVars('itemStarNoneFmt', { n: minE, s: st })}</div>`;
+    const can = !lowOwn && _starPick != null && !_starBusy;
+    body = `
+      <div class="imod-enh-block">
+        <div class="imod-enh-title" style="color:#ffcf4a;font-size:18px">${stars(st)} → ${stars(st + 1)}</div>
+        <div class="imod-enh-chance" style="line-height:1.45">${tVars('itemStarRuleFmt', { n: minE })}</div>
+      </div>
+      <div style="display:flex;gap:8px;font-size:11.5px;margin:6px 0 10px">
+        <div style="flex:1;padding:8px;border-radius:9px;background:rgba(209,204,197,.04)"><div style="color:#a3957c;margin-bottom:4px">${t('itemStarNow')}</div>${nowRows.join('<br>') || '—'}</div>
+        <div style="flex:1;padding:8px;border-radius:9px;background:rgba(255,207,74,.07);border:1px solid rgba(255,207,74,.25)"><div style="color:#ffcf4a;margin-bottom:4px">${t('itemStarAfter')}</div>${nextRows.join('<br>') || '—'}</div>
+      </div>
+      ${lowOwn ? `<div style="font-size:12px;color:#eb4e61;margin-bottom:8px">${tVars('itemStarLowFmt', { n: minE })}</div>` : ''}
+      <div style="font-size:11px;color:#a3957c;margin-bottom:6px">${t('itemStarPickLbl')}</div>
+      ${list}
+      <button class="imod-btn" style="width:100%;margin-top:8px;background:linear-gradient(135deg,#7a5320,#b07a24);color:#fff3cf;${can ? '' : 'opacity:.45;pointer-events:none'}"
+        onclick="confirmStarUp('${kind}',${keyLit})">★ ${t('itemStarDo')}</button>`;
+  }
+  box.innerHTML = `
+    <div class="imod-hdr">
+      <button class="npc-close" onclick="${backFn}" style="touch-action:manipulation">←</button>
+      <span class="imod-big-icon">${_itemIcon(it, 44)}</span>
+      <div class="imod-title-block">
+        <div class="imod-name" style="color:${rc}">${it.name}${it.enhance ? ` <span style="color:#e69419">+${it.enhance}</span>` : ''}${_starBadge(it)}</div>
+      </div>
+      <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
+    </div>
+    ${body}`;
+}
+function confirmStarUp(kind, key) {
+  if (!player || _starBusy || _starPick == null) return;
+  const it = kind === 'inv' ? player.inventory[key] : player.equipment[key];
+  if (!it || it.rowId == null) return;
+  _starBusy = true;
+  if (typeof netItemStarUp === 'function') netItemStarUp(it.rowId, _starPick);
+}
+function onItemStarResult(res) {
+  _starBusy = false;
+  _starPick = null;
+  if (!res || !player) return;
+  if (typeof Sound !== 'undefined' && Sound.loot) Sound.loot();
+  if (typeof _marketToast === 'function') _marketToast(tVars('itemStarDoneFmt', { name: res.name || '', n: res.stars }), 'ok');
+  // Карточка остаётся на той же вещи: она могла сменить индекс в сумке.
+  const eqSlot = Object.keys(player.equipment || {}).find(s => player.equipment[s] && player.equipment[s].rowId === res.rowId);
+  const idx = (player.inventory || []).findIndex(x => x && x.rowId === res.rowId);
+  if (eqSlot) { _starFor = null; openEqItemModal(eqSlot); openStarPanel('eq', eqSlot); }
+  else if (idx >= 0) { _starFor = null; openInvItemModal(idx); openStarPanel('inv', idx); }
+}
+function onItemStarError(msg) {
+  _starBusy = false;
+  if (msg && typeof _marketToast === 'function') _marketToast(msg, 'err');
 }

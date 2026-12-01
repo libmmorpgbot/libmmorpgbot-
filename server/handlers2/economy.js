@@ -434,6 +434,17 @@ module.exports = function registerEconomy(s, safeOn, deps) {
     from: r.from, to: r.to, rate: r.rate, boost: r.boost || 0,
   }));
 
+  // ── звёзды экипировки ────────────────────────────────────────────────────
+  // rowId — основная вещь (в сумке или надета), matRowId — такая же из сумки.
+  safeOn('itemStarUp', ({ rowId: r1, matRowId } = {}) => s.act('itemStarUp', 'itemStarError', async (t, pid) => {
+    const a = rowId(r1), b = rowId(matRowId);
+    if (!a || !b) fail('Предмет не найден', 'bad_row');
+    const res = await craft.starUp(t, pid, a, b);
+    await s.pushItems(t); await s.pushStats(t);
+    s.socket.emit('itemStarResult', res);
+    return res;
+  }, r => r && { rowId: r.rowId, itemId: r.itemId, stars: r.stars, consumed: r.consumed }));
+
   // ── boxes ────────────────────────────────────────────────────────────────
   safeOn('openLootBox', ({ id } = {}) => s.act('openLootBox', 'openBoxError', async (t, pid) => {
     const res = await craft.openBox(t, pid, String(id || ''));

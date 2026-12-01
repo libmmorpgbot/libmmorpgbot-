@@ -43,7 +43,7 @@ const { query, hasColumn } = require('../index');
 const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
-  helperBonusAt, skinBonusFor,
+  helperBonusAt, skinBonusFor, itemStarMult,
 } = require('../../../shared/definitions');
 
 // Everything the computation needs, in ONE round trip. Three queries would be
@@ -176,11 +176,15 @@ async function load(db, playerId) {
   const upgOk = await hasColumn('player_progress', 'upg_cp');
   const helpersOk = await hasColumn('player_items', 'hl_level');
   const skinsOk = await hasColumn('player_progress', 'skin_active');
+  const starsOk = await hasColumn('player_items', 'stars');
   let sql = runesOk ? LOAD_SQL_WITH_RUNES : LOAD_SQL_NO_RUNES;
   if (!upgOk) sql = sql.replace(_UPG_NEW_COLS, _UPG_NEW_ZERO);
   if (helpersOk) sql = sql.replace('    COALESCE((\n      SELECT c.level FROM clan_members', _HELPER_FRAGMENT + '\n    COALESCE((\n      SELECT c.level FROM clan_members');
   // Надетый скин и его звёзды (миграция 056) — тем же приёмом, что руны:
   // до миграции колонки нет, и запрос, который её спрашивает, ронял бы вход.
+  // Звёзды надетых вещей (миграция 057) — тем же приёмом.
+  if (starsOk) sql = sql.replace(`'id', i.item_id, 'slot', i.slot, 'enhance', i.enhance,`,
+    `'id', i.item_id, 'slot', i.slot, 'enhance', i.enhance, 'stars', i.stars,`);
   if (skinsOk) sql = sql.replace('pr.codex, pr.buffs,', `pr.codex, pr.buffs, pr.skin_active,
     (SELECT ps.stars FROM player_skins ps
       WHERE ps.player_id = pr.player_id AND ps.skin_id = pr.skin_active) AS skin_stars,`);
@@ -294,18 +298,22 @@ function compute(row) {
     // Вещь целиком с её заточкой — ровно то, что передаёт клиент (recompute).
     gearSetBySlot[it.slot] = { ...base, enhance: it.enhance || 0 };
     const eb = enhanceBonus(base, it.enhance || 0);
-    a += (base.atk || 0) + (eb.atk || 0);
-    d += (base.def || 0) + (eb.def || 0);
-    h += (base.hp  || 0) + (eb.hp  || 0);
-    if (base.critChance) extraCrit += base.critChance;
+    // Звёзды: +20% за каждую к атаке/защите/HP вместе с заточкой и к
+    // процентам. Скорость бега и плоская скорость атаки не множатся
+    // (ITEM_STAR_PCT_FIELDS, shared/definitions.js). recompute() — шаг в шаг.
+    const sm = itemStarMult(it.stars);
+    a += Math.floor(((base.atk || 0) + (eb.atk || 0)) * sm);
+    d += Math.floor(((base.def || 0) + (eb.def || 0)) * sm);
+    h += Math.floor(((base.hp  || 0) + (eb.hp  || 0)) * sm);
+    if (base.critChance) extraCrit += base.critChance * sm;
     if (base.atkSpeed)   extraAS   += base.atkSpeed;
-    if (base.hpPct)      hpPct     += base.hpPct;
-    if (base.skillPct)   skillPct  += base.skillPct;
-    if (base.atkPct)     atkPct    += base.atkPct;
+    if (base.hpPct)      hpPct     += base.hpPct * sm;
+    if (base.skillPct)   skillPct  += base.skillPct * sm;
+    if (base.atkPct)     atkPct    += base.atkPct * sm;
     if (base.speedPct)   speedPct  += base.speedPct;
-    if (base.critPower)  critPowerAdd += base.critPower;
-    if (base.xpPct)      xpPct     += base.xpPct;
-    if (base.dropPct)    dropPct   += base.dropPct;
+    if (base.critPower)  critPowerAdd += base.critPower * sm;
+    if (base.xpPct)      xpPct     += base.xpPct * sm;
+    if (base.dropPct)    dropPct   += base.dropPct * sm;
     if (base.uniqueSet)  uniqueSetCount++;
   }
   // Помощник — те же поля, что у снаряжения, и туда же: плоские к плоским,

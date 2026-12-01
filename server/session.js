@@ -94,6 +94,8 @@ const WRITE_ACTIONS = new Set([
   'helperCraft', 'helperFeed',
   // Скины: крутка тратит Liberty/GRAM — «что мне выпало и куда делись деньги».
   'gachaRoll', 'skinEquip',
+  // Звезда экипировки сжигает вторую вещь — «куда делся мой меч».
+  'itemStarUp',
   // Войны кланов: кто кому объявил, принял, закончил.
   'clanWarDeclare', 'clanWarAccept', 'clanWarDecline', 'clanWarEnd',
 ]);

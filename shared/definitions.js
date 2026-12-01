@@ -3160,6 +3160,21 @@ const GACHA_BANNERS = {
     pity: { rarity: 'legendary', n: 60 }, tenGuarantee: 'epic' },
 };
 
+// ── Звёзды экипировки ───────────────────────────────────────────────────────
+// Две одинаковые вещи (тот же id), обе не ниже +ITEM_STAR_MIN_ENHANCE и с
+// равным числом звёзд, скрещиваются: основная +1 звезда, вторая сгорает.
+// Каждая звезда +ITEM_STAR_STEP к статам вещи: атака/защита/HP (вместе с
+// заточкой) и процентные бонусы. Скорость бега и плоская скорость атаки НЕ
+// множатся: у них свои потолки (anticheat), и звезда не должна их пробивать.
+const ITEM_STAR_MAX = 5;
+const ITEM_STAR_STEP = 0.20;
+const ITEM_STAR_MIN_ENHANCE = 5;
+const ITEM_STAR_PCT_FIELDS = ['critChance', 'hpPct', 'skillPct', 'atkPct', 'critPower', 'xpPct', 'dropPct'];
+function itemStars(it) { return Math.max(0, Math.min(ITEM_STAR_MAX, Math.floor(Number(it && it.stars) || 0))); }
+function itemStarMult(stars) {
+  return 1 + Math.max(0, Math.min(ITEM_STAR_MAX, Math.floor(Number(stars) || 0))) * ITEM_STAR_STEP;
+}
+
 // Items that stack into one inventory slot by id, tracked with a qty
 // counter (mirrors _isStackable in player.js)
 function isStackableItem(it) { return it.slot === 'material' || it.slot === 'recipe' || it.slot === 'buff_potion' || it.slot === 'box'; }
@@ -5404,6 +5419,7 @@ if (typeof module !== 'undefined') module.exports = {
   runeSocketsOf, runeKindForSlot,
   CODEX_SETS, codexSetById, codexItemMeetsReq, codexTotalBonus, CODEX_MILESTONES,
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
+  ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,

@@ -974,6 +974,8 @@ function netConnect(onReady) {
     if (op) op.skin = skin || null;
   });
   socket.on('selfSkin', ({ skin, skinStars } = {}) => _applySelfSkin(skin, skinStars));
+  socket.on('itemStarResult', res => { if (typeof onItemStarResult === 'function') onItemStarResult(res); });
+  socket.on('itemStarError', ({ msg } = {}) => { if (typeof onItemStarError === 'function') onItemStarError(msg); });
   socket.on('skinsState', st => { if (typeof onSkinsState === 'function') onSkinsState(st); });
   socket.on('gachaResult', res => { if (typeof onGachaResult === 'function') onGachaResult(res); });
   socket.on('skinError', ({ msg } = {}) => { if (typeof onSkinError === 'function') onSkinError(msg); });
@@ -4820,6 +4822,7 @@ function _applySelfSkin(skin, stars) {
   }
   if (typeof recompute === 'function') recompute();
 }
+function netItemStarUp(rowId, matRowId) { if (socket?.connected) socket.emit('itemStarUp', { rowId, matRowId }); }
 function netSkinsSync() { if (socket?.connected) socket.emit('skinsSync'); }
 function netGachaRoll(banner, count) { if (socket?.connected) socket.emit('gachaRoll', { banner, count }); }
 function netSkinEquip(skinId) { if (socket?.connected) socket.emit('skinEquip', { skinId: skinId || null }); }

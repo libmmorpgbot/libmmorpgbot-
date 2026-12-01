@@ -327,22 +327,24 @@ function recompute() {
   Object.values(player.equipment).forEach(it => {
     if (!it) return;
     const eb = _enhBonus(it);
-    a += (it.atk || 0) + (eb.atk || 0);
-    d += (it.def || 0) + (eb.def || 0);
-    h += (it.hp  || 0) + (eb.hp  || 0);
-    if (it.critChance) extraCrit += it.critChance;
+    // Звёзды — как в compute() на сервере (itemStarMult).
+    const sm = typeof itemStarMult === 'function' ? itemStarMult(it.stars) : 1;
+    a += Math.floor(((it.atk || 0) + (eb.atk || 0)) * sm);
+    d += Math.floor(((it.def || 0) + (eb.def || 0)) * sm);
+    h += Math.floor(((it.hp  || 0) + (eb.hp  || 0)) * sm);
+    if (it.critChance) extraCrit += it.critChance * sm;
     if (it.atkSpeed)   extraAS   += it.atkSpeed;
-    if (it.hpPct)      hpPct     += it.hpPct;
+    if (it.hpPct)      hpPct     += it.hpPct * sm;
     // Сила навыков — only the unique weapons carry it today, but it is summed
     // over every slot like any other stat so a future item can grant it too.
-    if (it.skillPct)   skillPct  += it.skillPct;
+    if (it.skillPct)   skillPct  += it.skillPct * sm;
     // ── и то, чего здесь не было ──────────────────────────────────────────
     // Ровно те же поля, что читает сервер (server/db/repos/stats.js). Пока их
     // тут не было, крылья не ускоряли бег НИ НА СКОЛЬКО: скорость собирается
     // ниже, из базовой и пассивок, и бегает по ней именно клиент.
     if (it.speedPct)   speedPct  += it.speedPct;
-    if (it.atkPct)     atkPct    += it.atkPct;
-    if (it.critPower)  critPowerAdd += it.critPower;
+    if (it.atkPct)     atkPct    += it.atkPct * sm;
+    if (it.critPower)  critPowerAdd += it.critPower * sm;
     if (it.uniqueSet)  uniqueSetCount++;
   });
   // Помощник — то же слагаемое и на том же месте, что в compute() на
@@ -1684,6 +1686,8 @@ function _rebuildFromCatalog(it) {
   // приезжала бы с сервера полной и становилась пустой оболочкой на экране.
   if (it.rune) item.rune = it.rune;
   if (it.runes) item.runes = it.runes;
+  // Звёзды экипировки (миграция 057) — свои у каждой строки.
+  if (it.stars) item.stars = it.stars;
   // Помощник (миграция 049): уровень и опыт ЭТОЙ строки. Уровень — сразу в
   // имени, чтобы он был виден везде, где видно имя: в сумке, в выборе для
   // рынка, в подсказках.
