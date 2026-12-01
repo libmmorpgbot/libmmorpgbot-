@@ -179,7 +179,11 @@ async function load(db, playerId) {
   if (!upgOk) sql = sql.replace(_UPG_NEW_COLS, _UPG_NEW_ZERO);
   if (helpersOk) sql = sql.replace('    COALESCE((\n      SELECT c.level FROM clan_members', _HELPER_FRAGMENT + '\n    COALESCE((\n      SELECT c.level FROM clan_members');
   const { rows } = await query(db, sql, [playerId]);
-  return rows.length ? rows[0] : null;
+  if (!rows.length) return null;
+  // Бонус за место в рейтинге кодекса — из первой десятки в памяти
+  // (server/codex-rank.js), а не запросом: это самый частый путь.
+  rows[0].codex_rank_pct = require('../../codex-rank').pctOf(playerId);
+  return rows[0];
 }
 
 // Pure, given the loaded row — so it can be tested against recompute() without
@@ -339,6 +343,12 @@ function compute(row) {
   // Улучшения «Бонус к опыту» и «Бонус к дропу» — в долях, как и всё здесь.
   xpPct        += (row.upg_xp   || 0) * UPGRADE_STEP.xp;
   dropPct      += (row.upg_drop || 0) * UPGRADE_STEP.drop;
+  // Рейтинг кодекса: топ-10 по закрытым наборам — +15/10/5/2% к опыту и к
+  // дропу (и к атаке ниже, отдельным множителем). Тем же путём, что руны и
+  // улучшения: gearXpPct/gearDropPct уезжают в награду за убийство.
+  const codexRankPct = Number(row.codex_rank_pct) || 0;
+  xpPct        += codexRankPct / 100;
+  dropPct      += codexRankPct / 100;
   atkPct       += rune('atkPct');
   extraCrit    += rune('critChancePct');
   // Скорость атаки — доля от БАЗОВОЙ скорости класса, как у пассивок и у
@@ -403,6 +413,9 @@ function compute(row) {
   extraAS += (cd.atkSpeed || 0) * (clanB.aspd / 100);
   critPowerAdd += clanB.crit / 100;
   if (clanPct > 0) a = Math.floor(a * (1 + clanPct / 100));
+  // Атака за место в рейтинге кодекса — последним множителем, как клан выше
+  // (recompute() в js/player.js делает то же в том же месте).
+  if (codexRankPct > 0) a = Math.floor(a * (1 + codexRankPct / 100));
 
   return {
     level, xp: Number(row.xp), xpNext: xpToNext(level),
@@ -446,6 +459,7 @@ function compute(row) {
     foreignSkill: row.foreign_skill || null,
     hp: Math.min(row.hp, h),
     clanAtkPct: clanPct,
+    codexRankPct,
   };
 }
 
@@ -484,7 +498,9 @@ async function refreshBm(db, playerId, { onlyIfChanged = false } = {}) {
   // This became worth writing down when the number stopped being refreshed
   // only on a level-up: nine paths now write it, so a buffed value no longer
   // gets quietly corrected by the next kill.
-  const st = compute({ ...row, buffs: {} });
+  // Бонус за место в рейтинге кодекса — тоже временный (пока держится
+  // место), и по той же причине, что зелья, в БМ не входит.
+  const st = compute({ ...row, buffs: {}, codex_rank_pct: 0 });
   const bm = battlePower(st, {
     critChance: row.upg_crit_chance, critPower: row.upg_crit_power,
     hpRegen: row.upg_hp_regen, atkSpeed: row.upg_atk_speed,

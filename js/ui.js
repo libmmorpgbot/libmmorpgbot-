@@ -8353,7 +8353,7 @@ function drawDead() {
 //  RATING PANEL
 // ─────────────────────────────────────────────────────────
 let _ratingTab = 'players';
-let _ratingData = { players: null, clans: null };
+let _ratingData = { players: null, clans: null, codex: null };
 
 // Турнир sits inline in the player plate's own NAME row, right-aligned to
 // the same pRight edge the HP/XP bars and currency chips use — the row has
@@ -8525,7 +8525,7 @@ function openRatingPanel() {
     return;
   }
   panel.style.display = 'flex';
-  _ratingData = { players: null, clans: null };
+  _ratingData = { players: null, clans: null, codex: null };
   switchRatingTab(_ratingTab);
 }
 
@@ -8587,12 +8587,44 @@ function _renderRatingBody() {
     el.innerHTML = `<div class="rating-loading">${t('questLoading')}</div>`;
     return;
   }
+  // Рейтинг кодекса: подсказка о наградах сверху — даже над пустой таблицей.
+  const _codexInfo = _ratingTab === 'codex'
+    ? `<div class="rating-sub" style="padding:6px 10px 8px;line-height:1.35;opacity:.85">${_escHtml(t('ratingCodexInfo'))}</div>`
+    : '';
   if (!rows.length) {
-    el.innerHTML = `<div class="rating-empty">${t('noDataLbl')}</div>`;
+    el.innerHTML = _codexInfo + `<div class="rating-empty">${t('noDataLbl')}</div>`;
     return;
   }
 
-  if (_ratingTab === 'players') {
+  if (_ratingTab === 'codex') {
+    const myUsername = typeof netUsername !== 'undefined' ? netUsername : '';
+    let html = _codexInfo;
+    rows.forEach((r, i) => {
+      if (r.gap) html += `<div class="rating-gap">• • •</div>`;
+      const rank = r.rank != null ? r.rank : (r.isSelf ? null : i + 1);
+      const rankCls = rank === 1 ? 'rating-rank-1' : rank === 2 ? 'rating-rank-2' : rank === 3 ? 'rating-rank-3' : '';
+      const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : (rank || '—');
+      const isMe = r.username === myUsername || r.isSelf;
+      const init = _escHtml((r.username || '?')[0].toUpperCase());
+      const uname = _escHtml(r.username || '');
+      const bonus = r.pct > 0
+        ? ` · <span style="color:#4fd67a">${_escHtml(tVars('ratingCodexBonus', { n: r.pct }))}</span>`
+        : '';
+      html += `<div class="rating-row${isMe ? ' rating-me' : ''}">
+        <div class="rating-rank ${rankCls}">${medal}</div>
+        <div class="rating-avatar">${init}</div>
+        <div style="flex:1;min-width:0">
+          <div class="rating-name">@${uname}${isMe ? ` <span style="font-size:10px;color:#ebaa49;opacity:.7">${t('youMarker')}</span>` : ''} ${classBadgeHTML(r.charClass, 18)}</div>
+          <div class="rating-sub">${t('levelAbbrev')} ${r.level || 1}${bonus}</div>
+        </div>
+        <div class="rating-bm">
+          <div class="rating-bm-val">${(Number(r.done) || 0).toLocaleString()}</div>
+          <div class="rating-bm-lbl">${t('ratingCodexSets')}</div>
+        </div>
+      </div>`;
+    });
+    el.innerHTML = html;
+  } else if (_ratingTab === 'players') {
     const myUsername = typeof netUsername !== 'undefined' ? netUsername : '';
     let html = '';
     rows.forEach((r, i) => {

@@ -2472,6 +2472,13 @@ function netConnect(onReady) {
     // bonusSkill roll equipped) — a truthy guard would apply a real null
     // only sometimes and silently keep a stale non-null value the rest of
     // the time. See the same split server-side, Room.js's setPlayerStats.
+    if ('codexRankPct' in st) {
+      const _crp = Number(st.codexRankPct) || 0;
+      if (_crp !== (player.codexRankPct || 0)) {
+        player.codexRankPct = _crp;
+        if (typeof recompute === 'function') recompute();
+      }
+    }
     if ('foreignSkill' in st) {
       player.foreignSkill = st.foreignSkill;
       if (typeof updateSkillsUI === 'function') updateSkillsUI();

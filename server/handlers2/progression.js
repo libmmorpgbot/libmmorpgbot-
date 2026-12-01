@@ -634,6 +634,19 @@ module.exports = function registerProgression(s, safeOn) {
   // придуманы заново: панель писалась под неё и не менялась.
   safeOn('getRating', ({ tab } = {}) => s.act('getRating', 'ratingError', async (t, pid) => {
     const { query } = require('../db');
+    if (tab === 'codex') {
+      // Рейтинг кодекса: по числу закрытых наборов, при равенстве — кто
+      // раньше дошёл. Первые десять получают бонус (CODEX_RANK_BONUS).
+      const codexRank = require('../codex-rank');
+      if (!await codexRank.ready()) return s.socket.emit('ratingData', { tab: 'codex', rows: [] });
+      const top = await codexRank.topRows(t, 50);
+      const rows = top.map(({ playerId: _pid, ...r }) => r);
+      if (!top.some(r => r.playerId === Number(pid))) {
+        const me = await codexRank.rankOf(t, pid);
+        if (me) rows.push({ ...me, isSelf: true, gap: true });
+      }
+      return s.socket.emit('ratingData', { tab: 'codex', rows });
+    }
     if (tab === 'clans') {
       // По СУММЕ БМ участников, как было раньше. Порт сортировал по clans.xp —
       // счётчику убийств клана, который не говорит о его силе ничего.

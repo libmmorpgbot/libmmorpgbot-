@@ -790,6 +790,8 @@ class Session {
         lvl: st.level, xp: st.xp, xpNext: st.xpNext,
         baseAtk: st.baseAtk, baseDef: st.baseDef, baseMaxHp: st.baseMaxHp,
         foreignSkill: st.foreignSkill,
+        // Место в рейтинге кодекса: процент к атаке (recompute) и для панели.
+        codexRankPct: st.codexRankPct || 0,
       });
       // The ROOM's copy waits for the commit too, and that is not tidiness. It
       // is what decides damage: an empower whose transaction is rolled back

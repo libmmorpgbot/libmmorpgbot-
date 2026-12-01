@@ -455,6 +455,9 @@ function recompute() {
     extraAS += (player.charDef.atkSpeed || 0) * ((clanBonus.aspd || 0) / 100);
     critPowerAdd += (clanBonus.crit || 0) / 100;
   }
+  // Место в рейтинге кодекса (топ-10 по закрытым наборам) — последним
+  // множителем, как в compute() на сервере. Число присылает сервер (xpSync).
+  if (player.codexRankPct > 0) a = Math.floor(a * (1 + player.codexRankPct / 100));
 
   // Active skill buffs (timers live in js/state.js, ticked in js/game.js).
   // Derived here rather than mutating player.atk/def at cast time: this

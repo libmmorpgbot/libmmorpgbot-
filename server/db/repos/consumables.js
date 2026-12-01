@@ -458,6 +458,12 @@ async function registerCodexItem(db, playerId, setId, slotIdx, rowId) {
 
   await query(db, 'UPDATE player_progress SET codex = $2, updated_at = now() WHERE player_id = $1',
     [playerId, JSON.stringify(codex)]);
+  // Рейтинг кодекса — число закрытых наборов (server/codex-rank.js).
+  const codexRank = require('../../codex-rank');
+  if (codex[setId].every(Boolean)) {
+    await codexRank.storeDone(db, playerId, codex);
+    codexRank.requestRefresh();
+  }
 
   // The codex adds FLAT atk/def/hp (codexTotalBonus, repos/stats.js), so this
   // is one of the inputs the stored battle rating is built from. It is also

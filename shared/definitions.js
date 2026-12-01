@@ -3283,6 +3283,24 @@ const CODEX_MILESTONES = [
   { n: 1000, atk: 300, def: 300, hp: 10000, atkSpeedPct: 0.20 },
 ];
 
+// ── Рейтинг кодекса ─────────────────────────────────────────────────────────
+// Места по числу ЗАКРЫТЫХ наборов (codexTotalBonus(...).completed). Бонус в
+// процентах, одним числом сразу к трём: атаке, опыту и шансу дропа. Временный,
+// пока держится место, — поэтому в БМ не входит (как зелья).
+const CODEX_RANK_BONUS = [
+  { from: 1, to: 1,  pct: 15 },
+  { from: 2, to: 2,  pct: 10 },
+  { from: 3, to: 3,  pct: 5 },
+  { from: 4, to: 10, pct: 2 },
+];
+const CODEX_RANK_TOP = 10;
+function codexRankPct(rank) {
+  const r = Math.floor(Number(rank));
+  if (!(r >= 1)) return 0;
+  const row = CODEX_RANK_BONUS.find(b => r >= b.from && r <= b.to);
+  return row ? row.pct : 0;
+}
+
 // ── Кодекс самоцветов ───────────────────────────────────────────────────────
 // Самоцветы из Фарм-зоны сдаются в кодекс поштучно (сдача уничтожает их), у
 // каждого вида свой счётчик и своя лесенка. Пороги накопительные, как
@@ -5293,6 +5311,7 @@ if (typeof module !== 'undefined') module.exports = {
   rollRuneQuality, rollRuneStats, rerollRuneLine, runeBonusTotals, runeIconOf,
   runeSocketsOf, runeKindForSlot,
   CODEX_SETS, codexSetById, codexItemMeetsReq, codexTotalBonus, CODEX_MILESTONES,
+  CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,

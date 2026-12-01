@@ -1749,6 +1749,19 @@ async function boot() {
   });
   console.log(`workers: deposit scan every ${w.deposits}ms`);
 
+  // Рейтинг кодекса: бонус за место в первой десятке. Когда место игрока
+  // меняется, его характеристики уходят заново — и в комнату, и на экран.
+  require('./codex-rank').start({
+    onChange: async (playerIds) => {
+      const ids = new Set(playerIds.map(Number));
+      for (const sk of io.sockets.sockets.values()) {
+        if (!sk.data || !ids.has(Number(sk.data.playerId))) continue;
+        const sess = sk.data.session;
+        if (sess && sess.authed) await sess.pushStats().catch(() => {});
+      }
+    },
+  }).catch(err => console.error('[codex-rank] start:', err.message));
+
   // Муты и баны чата, пережившие перезапуск (server/chat-mod.js).
   await require('./chat-mod').load();
 
