@@ -43,7 +43,7 @@ const { query, hasColumn } = require('../index');
 const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
-  helperBonusAt,
+  helperBonusAt, skinBonusFor,
 } = require('../../../shared/definitions');
 
 // Everything the computation needs, in ONE round trip. Three queries would be
@@ -175,9 +175,15 @@ async function load(db, playerId) {
   const runesOk = await hasColumn('player_items', 'socket_of');
   const upgOk = await hasColumn('player_progress', 'upg_cp');
   const helpersOk = await hasColumn('player_items', 'hl_level');
+  const skinsOk = await hasColumn('player_progress', 'skin_active');
   let sql = runesOk ? LOAD_SQL_WITH_RUNES : LOAD_SQL_NO_RUNES;
   if (!upgOk) sql = sql.replace(_UPG_NEW_COLS, _UPG_NEW_ZERO);
   if (helpersOk) sql = sql.replace('    COALESCE((\n      SELECT c.level FROM clan_members', _HELPER_FRAGMENT + '\n    COALESCE((\n      SELECT c.level FROM clan_members');
+  // Надетый скин и его звёзды (миграция 056) — тем же приёмом, что руны:
+  // до миграции колонки нет, и запрос, который её спрашивает, ронял бы вход.
+  if (skinsOk) sql = sql.replace('pr.codex, pr.buffs,', `pr.codex, pr.buffs, pr.skin_active,
+    (SELECT ps.stars FROM player_skins ps
+      WHERE ps.player_id = pr.player_id AND ps.skin_id = pr.skin_active) AS skin_stars,`);
   const { rows } = await query(db, sql, [playerId]);
   if (!rows.length) return null;
   // Бонус за место в рейтинге кодекса — из первой десятки в памяти
@@ -256,6 +262,11 @@ function compute(row) {
   // the clamp misbehaved.
   const cx = codexTotalBonus(row.codex || {});
   a += cx.atk || 0; d += cx.def || 0; h += cx.hp || 0;
+  // Скин — плоские atk/def/hp сюда же, проценты ниже к своим (skinBonusFor).
+  // Скин без строки в player_skins (продан? удалён админом) не дает ничего.
+  const skinId = row.skin_active && row.skin_stars ? row.skin_active : null;
+  const sk = skinBonusFor(skinId, row.skin_stars);
+  a += sk.atk; d += sk.def; h += sk.hp;
 
   let extraCrit = 0, extraAS = 0, hpPct = 0, skillPct = 0;
   // Кодекс за число наборов (CODEX_MILESTONES): скорость атаки — доля от
@@ -266,10 +277,10 @@ function compute(row) {
   // скорость бега (крылья), critPowerAdd — силу крита (Грут). Складываются
   // как проценты и применяются ПОСЛЕ всех плоских прибавок, иначе порядок
   // слагаемых решал бы, сколько получится.
-  let atkPct = 0, speedPct = 0, critPowerAdd = cx.critPowerPct || 0;
+  let atkPct = sk.atkPct, speedPct = 0, critPowerAdd = (cx.critPowerPct || 0) + sk.critPower;
   // Не сила, а добыча: в атаку и защиту не идут, но считаются здесь — иначе
   // путь награды лез бы в инвентарь заново на каждое убийство.
-  let xpPct = 0, dropPct = 0;
+  let xpPct = sk.xpPct, dropPct = sk.dropPct;
   // Уникальные сеты — сколько предметов сета сейчас надето. Один персонаж
   // всегда одного класса, так что считать по id сета незачем: достаточно
   // плоского счётчика штук с меткой `uniqueSet` (см. UNIQUE_SET_ITEMS,
@@ -460,6 +471,9 @@ function compute(row) {
     hp: Math.min(row.hp, h),
     clanAtkPct: clanPct,
     codexRankPct,
+    // Надетый скин — облик для комнаты/других игроков и звёзды для панели.
+    skin: skinId,
+    skinStars: skinId ? Number(row.skin_stars) : 0,
   };
 }
 

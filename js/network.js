@@ -945,6 +945,7 @@ function netConnect(onReady) {
 
   socket.on('playerLeft', ({ id }) => {
     otherPlayers.delete(id);
+    if (window._otherSkins) window._otherSkins.delete(id);
     otherPets.delete(id);
     if (typeof pixiRemoveOtherPlayer === 'function') pixiRemoveOtherPlayer(id);
   });
@@ -957,6 +958,26 @@ function netConnect(onReady) {
 
   // Equipped pets of everyone already on the floor, sent as we join. A full
   // roster, so it replaces the map outright and prunes anyone who has left.
+  // ── скины других игроков ─────────────────────────────────────────────────
+  // Хранятся отдельно от записи игрока: снимок приходит при входе на этаж,
+  // иногда раньше, чем сами игроки (их записи создаёт поток позиций), — и
+  // переносятся в запись, как только она появится (см. players.forEach ниже).
+  socket.on('playerSkins', ({ skins } = {}) => {
+    window._otherSkins = new Map();
+    (skins || []).forEach(({ id, skin }) => { if (skin) window._otherSkins.set(id, skin); });
+    otherPlayers.forEach((op, id) => { op.skin = window._otherSkins.get(id) || null; });
+  });
+  socket.on('playerSkin', ({ id, skin } = {}) => {
+    if (!window._otherSkins) window._otherSkins = new Map();
+    if (skin) window._otherSkins.set(id, skin); else window._otherSkins.delete(id);
+    const op = otherPlayers.get(id);
+    if (op) op.skin = skin || null;
+  });
+  socket.on('selfSkin', ({ skin, skinStars } = {}) => _applySelfSkin(skin, skinStars));
+  socket.on('skinsState', st => { if (typeof onSkinsState === 'function') onSkinsState(st); });
+  socket.on('gachaResult', res => { if (typeof onGachaResult === 'function') onGachaResult(res); });
+  socket.on('skinError', ({ msg } = {}) => { if (typeof onSkinError === 'function') onSkinError(msg); });
+
   socket.on('playerPets', ({ pets } = {}) => {
     otherPets = new Map();
     (pets || []).forEach(({ id, petId }) => {
@@ -1528,7 +1549,8 @@ function netConnect(onReady) {
       players.forEach(p => {
         if (p.id === myId) return;
         if (!otherPlayers.has(p.id)) {
-          otherPlayers.set(p.id, { ...p, targetX: p.x, targetY: p.y,
+          otherPlayers.set(p.id, { ...p, skin: (window._otherSkins && window._otherSkins.get(p.id)) || null,
+            targetX: p.x, targetY: p.y,
             _buf: [{ x: p.x, y: p.y, t }],
             animFrame: 0, animTimer: 0, moving: !!p.moving });
           // Sheets load when first drawn — see loadSpriteSheet (js/sprites.js).
@@ -2472,6 +2494,7 @@ function netConnect(onReady) {
     // bonusSkill roll equipped) — a truthy guard would apply a real null
     // only sometimes and silently keep a stale non-null value the rest of
     // the time. See the same split server-side, Room.js's setPlayerStats.
+    if ('skin' in st) _applySelfSkin(st.skin, st.skinStars);
     if ('codexRankPct' in st) {
       const _crp = Number(st.codexRankPct) || 0;
       if (_crp !== (player.codexRankPct || 0)) {
@@ -4399,6 +4422,7 @@ function _finishOnlineStart() {
   // Достижения: кнопка и — сразу — счётчики, чтобы точка «есть что забрать»
   // горела, не дожидаясь, пока окно откроют.
   if (typeof showAchBtn === 'function') showAchBtn();
+  if (typeof showSkinsBtn === 'function') showSkinsBtn();
   netAchSync();
   netClanWarSync();
   // Итог оффлайн-фарма пришёл сразу после authOk, когда показывать его было
@@ -4783,6 +4807,23 @@ function netCraftGear(itemId) {
 }
 
 // boost — шаги звёздными осколками к шансу безопасной заточки (0 — без них).
+// Свой скин: облик меняется только когда его листы готовы — иначе персонаж
+// на миг пропал бы с экрана. Бонус скина (recompute) — сразу.
+function _applySelfSkin(skin, stars) {
+  if (!player) return;
+  const sk = skin || null;
+  player.skinStars = Number(stars) || 0;
+  player._skinWanted = sk;
+  if (!sk) player.skin = null;
+  else if (player.skin !== sk && typeof loadSprites === 'function' && SPRITE_DEF[sk]) {
+    loadSprites(sk, () => { if (player && player._skinWanted === sk) player.skin = sk; });
+  }
+  if (typeof recompute === 'function') recompute();
+}
+function netSkinsSync() { if (socket?.connected) socket.emit('skinsSync'); }
+function netGachaRoll(banner, count) { if (socket?.connected) socket.emit('gachaRoll', { banner, count }); }
+function netSkinEquip(skinId) { if (socket?.connected) socket.emit('skinEquip', { skinId: skinId || null }); }
+
 function netEnhanceItem(id, enhance, stoneType, slot, rowId, boost) {
   if (socket?.connected) {
     // id/enhance still travel: they are the fallback when a rowId has gone

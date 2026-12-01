@@ -3075,6 +3075,91 @@ function enhanceBonus(it, levels) {
   if (it.hp)  b.hp  = Math.max(15, Math.ceil(it.hp * ENHANCE_STAT_PCT)) * levels;
   return b;
 }
+// ═══════════════════════════════════════════════════════════════════════════
+//  СКИНЫ И ГАЧА
+// ═══════════════════════════════════════════════════════════════════════════
+// Скин — внешний вид персонажа поверх класса (спрайты images/skins/<id>/,
+// собраны из пака «400+ Items» SKYZ0R, CC-BY 4.0 — автор указан в «Об игре»).
+// Скин дает статы по своей редкости (SKIN_STATS); действует только НАДЕТЫЙ.
+// Повторный скин из гачи — +1 звезда (до SKIN_STAR_MAX), каждая звезда сверх
+// первой +SKIN_STAR_STEP к статам скина. Сверх максимума повтор
+// возвращается Liberty (SKIN_DUP_REFUND).
+const SKINS = [
+  { id:'sk_peasant', name:'Крестьянин', rarity:'common' },
+  { id:'sk_wanderer', name:'Путник', rarity:'common' },
+  { id:'sk_sailor', name:'Моряк', rarity:'common' },
+  { id:'sk_monk', name:'Монах', rarity:'common' },
+  { id:'sk_leather', name:'Кожаный воин', rarity:'common' },
+  { id:'sk_elf', name:'Эльф-стрелок', rarity:'uncommon' },
+  { id:'sk_chain', name:'Кольчужник', rarity:'uncommon' },
+  { id:'sk_wolf', name:'Варвар-волк', rarity:'uncommon' },
+  { id:'sk_noble', name:'Знать', rarity:'uncommon' },
+  { id:'sk_skel1', name:'Скелет-воин I', rarity:'uncommon' },
+  { id:'sk_skel2', name:'Скелет-воин II', rarity:'uncommon' },
+  { id:'sk_skel3', name:'Скелет-воин III', rarity:'uncommon' },
+  { id:'sk_skel4', name:'Скелет-воин IV', rarity:'uncommon' },
+  { id:'sk_silver', name:'Серебряный страж', rarity:'rare' },
+  { id:'sk_gold', name:'Золотой страж', rarity:'rare' },
+  { id:'sk_mithras', name:'Митрас', rarity:'rare' },
+  { id:'sk_ahoul', name:'Ахул-воин', rarity:'rare' },
+  { id:'sk_whitemage', name:'Белый маг', rarity:'rare' },
+  { id:'sk_sapphire', name:'Сапфировый маг', rarity:'rare' },
+  { id:'sk_skelmage', name:'Скелет-маг', rarity:'rare' },
+  { id:'sk_fireshaman', name:'Шаман огня', rarity:'rare' },
+  { id:'sk_stormshaman', name:'Шаман бури', rarity:'rare' },
+  { id:'sk_darkknight', name:'Тёмный рыцарь', rarity:'epic' },
+  { id:'sk_paladin', name:'Белый паладин', rarity:'epic' },
+  { id:'sk_ruby', name:'Рубиновый рыцарь', rarity:'epic' },
+  { id:'sk_mystic', name:'Мистик', rarity:'epic' },
+  { id:'sk_darkmage', name:'Тёмный маг', rarity:'epic' },
+  { id:'sk_redmage', name:'Красный маг', rarity:'epic' },
+  { id:'sk_lich', name:'Лич', rarity:'epic' },
+  { id:'sk_king', name:'Король', rarity:'legendary' },
+  { id:'sk_eleythia', name:'Рыцарь Элейтеи', rarity:'legendary' },
+  { id:'sk_royal', name:'Знатный рыцарь', rarity:'legendary' },
+  { id:'sk_pyro', name:'Пиромант', rarity:'legendary' },
+  { id:'sk_ruin', name:'Маг руин', rarity:'legendary' },
+];
+const _SKINS_BY_ID = new Map(SKINS.map(s => [s.id, s]));
+function skinById(id) { return (id && _SKINS_BY_ID.get(id)) || null; }
+const SKIN_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+// Плоские atk/def/hp — к базе (как кодекс); проценты — в доли (0.05 = 5%).
+const SKIN_STATS = {
+  common:    { atk: 5,   def: 5,   hp: 100 },
+  uncommon:  { atk: 12,  def: 12,  hp: 250 },
+  rare:      { atk: 25,  def: 25,  hp: 500,  xpPct: 0.03 },
+  epic:      { atk: 60,  def: 60,  hp: 1000, atkPct: 0.03, xpPct: 0.05, dropPct: 0.03 },
+  legendary: { atk: 120, def: 120, hp: 2000, atkPct: 0.06, xpPct: 0.10, dropPct: 0.05, critPower: 0.10 },
+};
+const SKIN_STAR_MAX = 5;
+const SKIN_STAR_STEP = 0.20;
+const SKIN_DUP_REFUND = { common: 1000, uncommon: 2000, rare: 4000, epic: 10000, legendary: 25000 };
+// Статы скина на этой звезде. Плоские округляются вниз, проценты — до 0.1%.
+function skinBonusFor(skinId, stars) {
+  const s = skinById(skinId);
+  const out = { atk: 0, def: 0, hp: 0, atkPct: 0, xpPct: 0, dropPct: 0, critPower: 0 };
+  if (!s) return out;
+  const base = SKIN_STATS[s.rarity] || {};
+  const st = Math.max(1, Math.min(SKIN_STAR_MAX, Math.floor(Number(stars) || 1)));
+  const m = 1 + (st - 1) * SKIN_STAR_STEP;
+  for (const k of Object.keys(out)) {
+    const v = (base[k] || 0) * m;
+    out[k] = (k === 'atk' || k === 'def' || k === 'hp') ? Math.floor(v) : Math.round(v * 1000) / 1000;
+  }
+  return out;
+}
+// Баннеры. odds — проценты по редкостям (сумма 100). pity — гарант: на
+// pity.n-й крутке без выпадения pity.rarity (или выше) она выпадает точно.
+// Крутка ×10 стоит ×10 и гарантирует хотя бы одну tenGuarantee или выше.
+const GACHA_BANNERS = {
+  liberty: { id: 'liberty', name: 'Обычный призыв', currency: 'nexum', cost: 10000,
+    odds: { common: 75, uncommon: 22, rare: 3 },
+    pity: { rarity: 'rare', n: 40 }, tenGuarantee: 'uncommon' },
+  gram: { id: 'gram', name: 'Героический призыв', currency: 'gram', cost: 10,
+    odds: { rare: 85, epic: 13.5, legendary: 1.5 },
+    pity: { rarity: 'legendary', n: 60 }, tenGuarantee: 'epic' },
+};
+
 // Items that stack into one inventory slot by id, tracked with a qty
 // counter (mirrors _isStackable in player.js)
 function isStackableItem(it) { return it.slot === 'material' || it.slot === 'recipe' || it.slot === 'buff_potion' || it.slot === 'box'; }
@@ -5319,6 +5404,7 @@ if (typeof module !== 'undefined') module.exports = {
   runeSocketsOf, runeKindForSlot,
   CODEX_SETS, codexSetById, codexItemMeetsReq, codexTotalBonus, CODEX_MILESTONES,
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
+  SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,

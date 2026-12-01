@@ -4138,6 +4138,22 @@ class Room {
     return true;
   }
 
+  // Скин (облик) — как питомец: хранится в записи, рассылает сессия
+  // (Session.syncSkin). Возвращает, поменялся ли он.
+  setPlayerSkin(socketId, skinId) {
+    const p = this.players.get(socketId);
+    if (!p) return false;
+    const id = skinId || null;
+    if ((p.skin || null) === id) return false;
+    p.skin = id;
+    return true;
+  }
+  skinSnapshot() {
+    const out = [];
+    this.players.forEach(p => { if (p.skin) out.push({ id: p.socketId, skin: p.skin }); });
+    return out;
+  }
+
   // socketId -> equipped pet id, for everyone in the room who has one. Sent
   // to a player as they join so they see the pets that are already out,
   // instead of only ones equipped after they arrived.

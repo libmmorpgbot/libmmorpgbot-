@@ -2914,17 +2914,24 @@ function _updateOtherPlayers(pulse, ts) {
     // Sprite — always updated, the texture/frame changes with the walk/idle
     // animation every frame regardless of whether the Graphics layer redraws.
     const want     = getOtherPlayerAnimKey(p);
-    const got      = p.type ? _fallbackTextures(_playerTextures,
-      typeof loadSpriteSheet === 'function' ? loadSpriteSheet : null, p.type, want) : null;
+    // Скин: его листы, а пока они грузятся — листы класса (чтобы игрок не
+    // пропадал с экрана на время загрузки).
+    const _ld      = typeof loadSpriteSheet === 'function' ? loadSpriteSheet : null;
+    let   _sk      = spriteKeyOf(p);
+    let   got      = p.type ? _fallbackTextures(_playerTextures, _ld, _sk, want) : null;
+    if (!got && _sk !== p.type && p.type) {
+      _sk = p.type;
+      got = _fallbackTextures(_playerTextures, _ld, _sk, SPRITE_DEF[_sk] && SPRITE_DEF[_sk].anims[want] ? want : 'front-idle');
+    }
     const key      = got ? got.key : want;
     const textures = got && got.tex;
-    if (got) _seen('p|' + p.type + '|' + key);
-    const def      = SPRITE_DEF[p.type];
+    if (got) _seen('p|' + _sk + '|' + key);
+    const def      = SPRITE_DEF[_sk];
     let usedSprite = false;
     if (textures && def) {
       const ad = def.anims[key];
       const fi = Math.min(Math.floor(p.animFrame || 0), (ad?.n || 1) - 1);
-      const cache = spriteCache[p.type];
+      const cache = spriteCache[_sk];
       const img   = cache?.[key];
       const fw    = img?.frameW || def.frameW || 64;
       const fh    = img?.frameH || def.frameH || 64;
@@ -3049,13 +3056,14 @@ function _updatePlayer(dt, ts) {
   if (_selfAura) _drawAura(_plAura, player.x, player.y, ts, _selfAura);
 
   const key      = getSpriteAnimKey(player);
-  const textures = _playerTextures(player.type, key);
-  const def      = SPRITE_DEF[player.type];
+  const _psk     = spriteKeyOf(player);
+  const textures = _playerTextures(_psk, key);
+  const def      = SPRITE_DEF[_psk];
   let usedSprite = false;
   if (textures && def) {
     const ad = def.anims[key];
     const fi = Math.min(Math.floor(player.animFrame), (ad?.n || 1) - 1);
-    const cache = spriteCache[player.type];
+    const cache = spriteCache[_psk];
     const img   = cache?.[key];
     const fw    = img?.frameW || def.frameW || 64;
     const fh    = img?.frameH || def.frameH || 64;

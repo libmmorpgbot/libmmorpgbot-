@@ -1,0 +1,44 @@
+'use strict';
+// ── Скины и гача ────────────────────────────────────────────────────────────
+// skinsSync — коллекция, надетый скин и гарант (окно «Скины»).
+// gachaRoll — крутка баннера ×1/×10 (repos/skins.js), после неё свежие
+//             балансы, а если поднялась звезда надетого скина — и статы.
+// skinEquip — надеть скин из коллекции или снять (skinId = null).
+const skins = require('../db/repos/skins');
+const { skinById } = require('../../shared/definitions');
+
+const fail = (msg, code) => { throw Object.assign(new Error(code || msg), { userMessage: msg, code }); };
+
+module.exports = function registerSkins(s, safeOn, deps) {
+  safeOn('skinsSync', () => s.act('skinsSync', 'skinError', async (t, pid) => {
+    s.socket.emit('skinsState', await skins.stateOf(t, pid));
+  }));
+
+  safeOn('gachaRoll', ({ banner, count } = {}) => s.act('gachaRoll', 'skinError', async (t, pid) => {
+    if (typeof banner !== 'string') fail('Не выбран призыв', 'bad_banner');
+    const res = await skins.roll(t, pid, banner, Number(count) === 10 ? 10 : 1);
+    await s.pushBalances(t);
+    if (res.touchedActive) await s.pushStats(t);
+    s.socket.emit('gachaResult', { ...res, state: await skins.stateOf(t, pid) });
+    // Легендарка — на весь сервер, как GRAM с элитного монстра.
+    const legend = res.results.find(r => r.rarity === 'legendary');
+    if (legend && deps.io) {
+      const sk = skinById(legend.skinId);
+      deps.io.emit('chatMsg', {
+        username: 'СОБЫТИЕ',
+        text: `🌟 ${s.username || '?'} получил легендарный скин «${sk ? sk.name : legend.skinId}»!`,
+        time: new Date().toISOString(),
+      });
+    }
+    return res;
+  }, r => r && { banner: r.banner, count: r.count, cost: r.cost, refund: r.refund,
+    got: r.results.map(x => x.skinId + (x.isNew ? '*' : '') + ':' + x.rarity).join(',') }));
+
+  safeOn('skinEquip', ({ skinId } = {}) => s.act('skinEquip', 'skinError', async (t, pid) => {
+    if (skinId != null && typeof skinId !== 'string') fail('Неизвестный скин', 'bad_skin');
+    const res = await skins.equip(t, pid, skinId || null);
+    await s.pushStats(t);
+    s.socket.emit('skinsState', await skins.stateOf(t, pid));
+    return res;
+  }, r => r && { active: r.active }));
+};

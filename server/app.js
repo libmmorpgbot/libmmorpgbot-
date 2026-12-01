@@ -448,6 +448,7 @@ const HEAVY = new Set([
   'craftGear', 'craftClassGear', 'craftBox', 'craftPet', 'craftBuffPotion', 'craftMatUpgrade', 'craftAdvSkillBook',
   'craftRune', 'runeSocket', 'runeUnsocket', 'runeReroll', 'runeRerollAll',
   'helperCraft', 'helperFeed',
+  'skinsSync', 'gachaRoll', 'skinEquip',
   'enhanceItem', 'openLootBox', 'buyPotion', 'buyCpPotion', 'sellItem',
   'buyTeleportStone', 'useTeleportStone',
   'equipItem', 'unequipItem', 'storageDeposit', 'storageWithdraw',
@@ -524,6 +525,7 @@ for (const [channel, events] of Object.entries({
   petCraftError: ['craftPet'],
   guildBossError: ['guildBossSync', 'guildBossSummon', 'guildBossEnter', 'guildBossLeave'],
   helperError: ['helperCraft', 'helperFeed'],
+  skinError: ['skinsSync', 'gachaRoll', 'skinEquip'],
   clanWarError: ['clanWarSync', 'clanWarDeclare', 'clanWarAccept', 'clanWarDecline', 'clanWarEnd'],
   runeCraftError: ['craftRune'],
   runeError: ['runeSocket', 'runeUnsocket', 'runeReroll', 'runeRerollAll'],
@@ -1468,6 +1470,7 @@ io.on('connection', (socket) => {
   require('./handlers2/coop')(s, safeOn, deps);
   require('./handlers2/trial')(s, safeOn, deps);
   require('./handlers2/offline')(s, safeOn, deps);
+  require('./handlers2/skins')(s, safeOn, deps);
 
   // Preferences: the ONLY place a client value reaches the database. Six
   // fields, none of which touches combat or the economy.

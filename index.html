@@ -229,6 +229,25 @@
   <i class="upd-dot"></i>
 </button>
 
+<!-- Skins button (below Achievements) — skins and the gacha (js/skins.js). -->
+<button id="skins-btn" onclick="openSkinsPanel()" style="display:none">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+  <span data-i18n="skinsBtn">Скины</span>
+</button>
+
+<!-- Skins overlay panel: summon banners + collection (js/skins.js). -->
+<div id="skins-panel" style="display:none">
+  <div class="vip-header">
+    <div class="vip-title" style="color:#ffcf6a"><span data-i18n="skinsBtn">Скины</span></div>
+    <button class="vip-close" onclick="closeSkinsPanel()">✕</button>
+  </div>
+  <div class="rating-tabs">
+    <button class="rating-tab active" id="skintab-gacha" onclick="switchSkinsTab('gacha')" data-i18n="skinsTabGacha">Призыв</button>
+    <button class="rating-tab" id="skintab-collection" onclick="switchSkinsTab('collection')" data-i18n="skinsTabCollection">Коллекция</button>
+  </div>
+  <div id="skins-panel-body" class="vip-body"></div>
+</div>
+
 <!-- Achievements overlay panel: category tabs + goals (js/ui.js, _renderAchPanel). -->
 <div id="ach-panel" style="display:none">
   <div class="vip-header">

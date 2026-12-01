@@ -308,10 +308,13 @@ function recompute() {
   // rather than the per-slot equipment loop below.
   const cx = player.codexBonus || null;
   if (cx) { a += cx.atk || 0; d += cx.def || 0; h += cx.hp || 0; }
+  // Надетый скин — как в compute() на сервере: плоские сюда, проценты ниже.
+  const _skB = typeof skinBonusFor === 'function' ? skinBonusFor(player._skinWanted, player.skinStars) : null;
+  if (_skB) { a += _skB.atk; d += _skB.def; h += _skB.hp; }
   let extraCrit = 0, extraAS = 0, hpPct = 0, skillPct = 0;
   // Проценты с предметов. Считаются так же, как на сервере, и применяются
   // после всех плоских прибавок — иначе порядок слагаемых решал бы результат.
-  let speedPct = 0, atkPct = 0, critPowerAdd = 0;
+  let speedPct = 0, atkPct = _skB ? _skB.atkPct : 0, critPowerAdd = _skB ? _skB.critPower : 0;
   let _runeDefPct = 0;
   // Кодекс за число наборов — то же, что в compute() на сервере.
   if (cx) {

@@ -4336,7 +4336,7 @@ canvas { display:block; width:100%; height:100%; }
    column is laid out top-down from _positionHudMenuBtn (js/ui.js), which
    chains each button off the one above it in steps of that height. */
 #hud-menu-btn, #rating-btn, #vip-btn, #market-btn,
-#gram-shop-btn, #events-btn, #season-btn, #codex-btn, #ach-btn, #helpers-btn {
+#gram-shop-btn, #events-btn, #season-btn, #codex-btn, #ach-btn, #helpers-btn, #skins-btn {
   border-radius: 9px;
   background: linear-gradient(180deg, rgba(52,35,53,.93), rgba(24,16,25,.95));
   border-top: 1px solid rgba(230,189,107,.34);
@@ -4346,7 +4346,7 @@ canvas { display:block; width:100%; height:100%; }
   letter-spacing: .3px;
 }
 #hud-menu-btn:active, #rating-btn:active, #vip-btn:active, #market-btn:active,
-#gram-shop-btn:active, #events-btn:active, #season-btn:active, #codex-btn:active, #ach-btn:active, #helpers-btn:active {
+#gram-shop-btn:active, #events-btn:active, #season-btn:active, #codex-btn:active, #ach-btn:active, #helpers-btn:active, #skins-btn:active {
   background: linear-gradient(180deg, rgba(88,60,90,.95), rgba(38,26,39,.96));
 }
 /* Ползунок прозрачности джойстика (Профиль → Звук). Дорожка тёмная, а
@@ -5838,3 +5838,82 @@ canvas { display:block; width:100%; height:100%; }
   background: linear-gradient(180deg, rgba(44,30,66,.97), rgba(21,13,32,.99));
   box-shadow: 0 0 10px rgba(165,143,196,.35);
 }
+
+/* ── Скины и гача (js/skins.js) ─────────────────────────────────────────────── */
+#skins-btn {
+  position: absolute; display: none; align-items: center; justify-content: center; gap: 4px;
+  height: 28px; border-left: 3px solid #ffb83a; color: #ffd98a;
+  font-size: 10.5px; font-weight: 700; cursor: pointer; z-index: 50;
+}
+#skins-panel { position: absolute; inset: 0; z-index: 120; background: rgba(15,11,16,.97); overflow: hidden; }
+#skins-panel, #skins-panel * { touch-action: pan-y; pointer-events: auto; }
+#skins-panel .rating-tabs { position: absolute; top: 52px; left: 0; right: 0; padding: 0 12px; }
+#skins-panel .vip-body { top: 96px; }
+.skn-info { font-size: 11.5px; color: #bfa98a; line-height: 1.45; margin-bottom: 12px; }
+.skn-banner {
+  border-radius: 12px; padding: 14px; margin-bottom: 14px;
+  background: linear-gradient(160deg, rgba(60,44,30,.55), rgba(20,15,20,.9));
+  border: 1px solid rgba(230,189,107,.25);
+}
+.skn-banner.gram { background: linear-gradient(160deg, rgba(90,52,20,.65), rgba(28,14,30,.92)); border-color: rgba(255,170,60,.45); }
+.skn-banner-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.skn-banner-name { font-size: 15px; font-weight: 800; color: #ffe2a8; }
+.skn-banner-cost { font-size: 12px; font-weight: 700; color: #d8cfbe; }
+.skn-showcase { display: flex; gap: 4px; justify-content: center; margin: 6px 0 10px; overflow: hidden; }
+.skn-odds { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11.5px; margin-bottom: 6px; color: #cfc4ad; }
+.skn-odds b { font-weight: 800; }
+.skn-sub { font-size: 11px; color: #a3957c; margin-bottom: 10px; }
+.skn-btns { display: flex; gap: 8px; }
+.skn-btn {
+  flex: 1; padding: 10px 6px; border-radius: 9px; border: 1px solid rgba(230,189,107,.4);
+  background: linear-gradient(180deg, #7a5320, #4a2f12); color: #ffe7b8; font-weight: 800; font-size: 12.5px; line-height: 1.25;
+}
+.skn-btn small { display: block; font-size: 10.5px; font-weight: 600; opacity: .85; }
+.skn-btn.disabled, .skn-btn:disabled { opacity: .45; filter: grayscale(.4); }
+.skn-pv {
+  flex: none; background-repeat: no-repeat; image-rendering: auto;
+  border-radius: 10px; background-color: rgba(0,0,0,.25);
+}
+.skn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.skn-card {
+  position: relative; border-radius: 10px; padding: 6px 6px 8px; text-align: center;
+  background: rgba(209,204,197,.04); border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent);
+}
+.skn-card.locked .skn-pv { filter: grayscale(1) brightness(.35); }
+.skn-card.active { box-shadow: 0 0 0 2px var(--rc), 0 0 14px color-mix(in srgb, var(--rc) 50%, transparent); }
+.skn-card .skn-pv { margin: 0 auto 4px; }
+.skn-name { font-size: 11px; font-weight: 800; color: var(--rc); line-height: 1.2; min-height: 26px; }
+.skn-stars { font-size: 11px; color: #ffcf4a; letter-spacing: 1px; }
+.skn-stats { font-size: 9.5px; color: #b9ad98; line-height: 1.35; margin: 3px 0 6px; min-height: 26px; }
+.skn-card button {
+  width: 100%; padding: 6px 2px; border-radius: 7px; border: 1px solid rgba(230,189,107,.35);
+  background: rgba(230,189,107,.12); color: #ffd98a; font-size: 11px; font-weight: 700;
+}
+.skn-card button.on { background: rgba(80,175,149,.18); border-color: rgba(80,175,149,.5); color: #8fe0c4; }
+.skn-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.skn-filter button {
+  padding: 5px 9px; border-radius: 14px; font-size: 11px; font-weight: 700;
+  border: 1px solid rgba(209,204,197,.15); background: rgba(209,204,197,.05); color: #cfc4ad;
+}
+.skn-filter button.active { border-color: #e6bd6b; color: #ffd98a; background: rgba(230,189,107,.12); }
+.skn-credit { font-size: 10px; color: #6f6455; text-align: center; margin: 14px 0 4px; }
+/* итог призыва */
+#skn-result-ov {
+  position: absolute; inset: 0; z-index: 200; background: rgba(5,3,8,.88);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px;
+}
+.skn-res-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; }
+.skn-res {
+  position: relative; width: 96px; border-radius: 10px; padding: 4px 4px 6px; text-align: center;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--rc) 35%, transparent), rgba(15,11,16,.95) 70%);
+  border: 1px solid var(--rc); opacity: 0; transform: scale(.6) rotateY(90deg);
+  animation: sknFlip .45s ease forwards;
+}
+.skn-res.legendary, .skn-res.epic { box-shadow: 0 0 18px var(--rc); }
+.skn-res-badge {
+  position: absolute; top: 4px; left: 4px; font-size: 9px; font-weight: 900; padding: 1px 5px; border-radius: 5px;
+  background: #e5484d; color: #fff;
+}
+.skn-res-ref { font-size: 9px; color: #ffe9a8; }
+@keyframes sknFlip { to { opacity: 1; transform: scale(1) rotateY(0); } }
+#skn-result-ov .skn-btn { flex: none; margin-top: 16px; min-width: 160px; }

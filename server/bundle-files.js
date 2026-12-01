@@ -30,6 +30,7 @@ module.exports = [
   'js/combat.js',
   'js/input.js',
   'js/ui.js',
+  'js/skins.js',
   'js/charselect.js',
   'js/network.js',
   'js/quests.js',

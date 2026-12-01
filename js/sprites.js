@@ -20,6 +20,29 @@ function _classAnims(dir, hasAttack2) {
   return anims;
 }
 
+// ── скины (облик поверх класса) ─────────────────────────────────────────────
+// images/skins/<id>/<Facing> - <Idle|Running|Attacking|Cast>.png и Dying.png,
+// кадр 128×128 (собраны из пака SKYZ0R, CC-BY 4.0). Своих анимаций на каждый
+// навык у них нет — все четыре навыка играют один каст; второго замаха тоже
+// нет (castAnimKey тогда играет обычную атаку). Число кадров — по паку.
+function _skinAnims(id) {
+  const acts = [['idle', 'Idle', 4, 6, true], ['run', 'Running', 10, 15, true], ['attack', 'Attacking', 10, 14, false],
+    ['skillq', 'Cast', 9, 14, false], ['skillw', 'Cast', 9, 14, false], ['skille', 'Cast', 9, 14, false], ['skillr', 'Cast', 9, 14, false]];
+  const anims = {};
+  for (const [fk, fn] of _FACINGS) {
+    for (const [ak, an, n, fps, loop] of acts) {
+      anims[`${fk}-${ak}`] = { src: `images/skins/${id}/${fn} - ${an}.png?v=1`, cols: n, rows: 1, n, fps, loop };
+    }
+  }
+  anims['die'] = { src: `images/skins/${id}/Dying.png?v=1`, cols: 8, rows: 1, n: 8, fps: 10, loop: false };
+  return anims;
+}
+// Ключ листов, которыми рисуется персонаж: скин, если он надет и известен,
+// иначе класс. p.type остаётся классом везде, где решает механика.
+function spriteKeyOf(p) {
+  return (p && p.skin && SPRITE_DEF[p.skin]) ? p.skin : (p && p.type);
+}
+
 const SPRITE_DEF = {
   deathknight: {
     frameW: 128, frameH: 128,
@@ -153,6 +176,10 @@ const SPRITE_DEF = {
 // consistently different foot line). Used the same way player rendering uses
 // its fixed 0.62 (js/pixi-world.js _updatePlayer/_updatePet): position the
 // sprite box so this fraction lines up with the pet's world (x,y).
+if (typeof SKINS !== 'undefined') {
+  for (const s of SKINS) SPRITE_DEF[s.id] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, anims: _skinAnims(s.id) };
+}
+
 const PET_SPRITE_DEF = {
   pet_aztec:   { frameW:320, frameH:274, dispScale:1, anchorY:0.66 },
   pet_maya:    { frameW:320, frameH:274, dispScale:1, anchorY:0.66 },
@@ -314,6 +341,9 @@ function preloadAllSprites() {
   _preloadStarted = true;
   const rest = [];
   Object.keys(SPRITE_DEF).forEach(type => {
+    // Скины не грузятся заранее: их 34, и каждый виден только на тех, кто его
+    // надел, — листы подтянутся при первой отрисовке (loadSpriteSheet).
+    if (SPRITE_DEF[type].skin) return;
     Object.keys(SPRITE_DEF[type].anims).forEach(key => {
       if (key.endsWith('-idle')) { _pinnedSheets.add(type + '|' + key); loadSpriteSheet(type, key); }
       else rest.push(SPRITE_DEF[type].anims[key].src);
@@ -752,13 +782,14 @@ function _isCastExtra(key) { return /-(skill[qwer]|attack2)$/.test(key); }
 // чужой — как все чужие листы (loadSpriteSheet).
 function castAnimKey(p, dir, own) {
   const base = `${dir}-attack`;
-  const def = SPRITE_DEF[p.type];
+  const sk = spriteKeyOf(p);
+  const def = SPRITE_DEF[sk];
   if (!def) return base;
   const want = p._skillAnim ? `${dir}-${p._skillAnim}` : (p._atkAlt ? `${dir}-attack2` : base);
   if (want === base || !def.anims[want]) return base;
-  if (_sheetReady(spriteCache[p.type] && spriteCache[p.type][want])) return want;
-  if (own) _loadOneSheet(spriteCache, p.type, def, want);
-  else loadSpriteSheet(p.type, want);
+  if (_sheetReady(spriteCache[sk] && spriteCache[sk][want])) return want;
+  if (own) _loadOneSheet(spriteCache, sk, def, want);
+  else loadSpriteSheet(sk, want);
   return base;
 }
 

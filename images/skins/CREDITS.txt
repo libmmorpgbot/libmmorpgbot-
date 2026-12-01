@@ -1,0 +1,8 @@
+Спрайты скинов (images/skins/*) собраны из пака
+«400+ Items (BaseHumanMale, Orc, Skeleton)» автора SKYZ0R:
+https://opengameart.org/content/400-items-basehumanmale-orc-skeleton
+Лицензия: CC-BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+
+Изменения: слои предметов совмещены в готовые образы, кадры уменьшены до
+128×128, добавлена тень, палитра сокращена до 256 цветов. Автор указан в
+окне «Скины» в игре.

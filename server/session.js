@@ -92,6 +92,8 @@ const WRITE_ACTIONS = new Set([
   'achClaim',
   // Помощники: крафт и кормление съедают осколки — «куда делись осколки».
   'helperCraft', 'helperFeed',
+  // Скины: крутка тратит Liberty/GRAM — «что мне выпало и куда делись деньги».
+  'gachaRoll', 'skinEquip',
   // Войны кланов: кто кому объявил, принял, закончил.
   'clanWarDeclare', 'clanWarAccept', 'clanWarDecline', 'clanWarEnd',
 ]);
@@ -792,6 +794,8 @@ class Session {
         foreignSkill: st.foreignSkill,
         // Место в рейтинге кодекса: процент к атаке (recompute) и для панели.
         codexRankPct: st.codexRankPct || 0,
+        // Надетый скин: облик своего персонажа и бонус в recompute().
+        skin: st.skin || null, skinStars: st.skinStars || 0,
       });
       // The ROOM's copy waits for the commit too, and that is not tidiness. It
       // is what decides damage: an empower whose transaction is rolled back
@@ -815,7 +819,17 @@ class Session {
     if (!st) return null;
     this._roomStats = st;
     if (room) room.setPlayerStats(this.socket.id, st);
+    if (room) this.syncSkin(st.skin || null, room);
     return st;
+  }
+
+  // Скин виден всем на этаже — как питомец (syncPet): рассылка только при
+  // смене. Новая запись в комнате рождается без скина, так что вход на этаж
+  // с надетым скином тоже его разошлёт.
+  syncSkin(skinId, room = this.room) {
+    if (!room || typeof room.setPlayerSkin !== 'function') return;
+    if (!room.setPlayerSkin(this.socket.id, skinId)) return;
+    this.socket.to(`floor_${room.floor}`).emit('playerSkin', { id: this.socket.id, skin: skinId });
   }
 
   async pushProgress(db = null) {

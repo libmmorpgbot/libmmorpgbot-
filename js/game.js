@@ -833,7 +833,8 @@ function update(dt, realDt) {
 
   // Advance sprite animation frame
   smoothFacing8(player, dt, player.atkAnimTimer > 0);
-  if (SPRITE_DEF[player.type]) {
+  const _psk = spriteKeyOf(player);
+  if (SPRITE_DEF[_psk]) {
     const ak = getSpriteAnimKey(player);
     // Только действие, без направления: 'frontright-attack' → 'attack'.
     // У 'die' дефиса нет, indexOf вернёт -1, slice(0) отдаст 'die' целиком —
@@ -843,7 +844,7 @@ function update(dt, realDt) {
       ? player._lastAnimKey.slice(player._lastAnimKey.indexOf('-') + 1) : null;
     if (_act !== _prevAct) { player.animFrame = 0; player.animTimer = 0; }
     player._lastAnimKey = ak;
-    const ad = SPRITE_DEF[player.type].anims[ak];
+    const ad = SPRITE_DEF[_psk].anims[ak];
     const _v = animMoveSpeed(player, dt);
     if (ad) {
       player.animTimer += dt;
@@ -851,7 +852,7 @@ function update(dt, realDt) {
       // Spread attack frames evenly across the full cast duration
       const step = (!ad.loop && player.atkAnimTimer > 0 && player.castDuration > 0)
         ? player.castDuration / maxF
-        : 1 / (ak.endsWith('-run') ? runAnimFps(player.type, Math.max(_v, player.speed * 0.5)) : ad.fps);
+        : 1 / (ak.endsWith('-run') ? runAnimFps(_psk, Math.max(_v, player.speed * 0.5)) : ad.fps);
       while (player.animTimer >= step) {
         player.animTimer -= step;
         if (ad.loop) { player.animFrame = (player.animFrame + 1) % maxF; }
@@ -1421,7 +1422,8 @@ function update(dt, realDt) {
     if ((op.stunTimer || 0) > 0) op.stunTimer -= dt;
     if ((op.slowTimer || 0) > 0) op.slowTimer -= dt;
     smoothFacing8(op, dt, (op.atkAnimTimer || 0) > 0);
-    if (op.type && SPRITE_DEF[op.type]) {
+    const _osk = spriteKeyOf(op);
+    if (op.type && SPRITE_DEF[_osk]) {
       if (op.animFrame === undefined) { op.animFrame = 0; op.animTimer = 0; }
       const ak = getOtherPlayerAnimKey(op);
       // То же правило, что и у своего персонажа выше: сброс на смене действия,
@@ -1431,7 +1433,7 @@ function update(dt, realDt) {
       const _oPrev = op._prevAnimKey ? op._prevAnimKey.slice(op._prevAnimKey.indexOf('-') + 1) : null;
       if (_oAct !== _oPrev) { op.animFrame = 0; op.animTimer = 0; }
       op._prevAnimKey = ak;
-      const ad = SPRITE_DEF[op.type].anims[ak];
+      const ad = SPRITE_DEF[_osk].anims[ak];
       const _ov = animMoveSpeed(op, dt);
       if (ad) {
         op.animTimer = (op.animTimer || 0) + dt;
@@ -1443,7 +1445,7 @@ function update(dt, realDt) {
         const _base = (CHAR_DEF[op.type] && CHAR_DEF[op.type].speed) || 150;
         const step = (!ad.loop && (op.atkAnimTimer || 0) > 0 && op.castDuration > 0)
           ? op.castDuration / maxF
-          : 1 / (ak.endsWith('-run') ? runAnimFps(op.type, Math.max(_ov, _base * 0.5)) : ad.fps);
+          : 1 / (ak.endsWith('-run') ? runAnimFps(_osk, Math.max(_ov, _base * 0.5)) : ad.fps);
         while (op.animTimer >= step) {
           op.animTimer -= step;
           if (ad.loop) { op.animFrame = (op.animFrame + 1) % maxF; }

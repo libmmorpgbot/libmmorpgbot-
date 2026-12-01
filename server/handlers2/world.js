@@ -428,6 +428,12 @@ module.exports = function registerWorld(s, safeOn, deps) {
         liveHp != null ? Math.min(liveHp, state.stats.maxHp) : state.stats.hp);
     }
     s.socket.emit('gameStart', { ...state, ...s.worldPayload(floor) });
+    // Свой скин: себе (облик и бонус в recompute) и всем на этаже. На входе
+    // pushStats не зовётся — статы легли в комнату строкой выше напрямую.
+    if (state.stats) {
+      s.socket.emit('selfSkin', { skin: state.stats.skin || null, skinStars: state.stats.skinStars || 0 });
+      s.syncSkin(state.stats.skin || null);
+    }
     // Карма — после gameStart: клиент сбрасывает ПК на входе, а карма его
     // включает обратно и не даёт выключить (server/karma.js).
     await karma.onEnter(t, s);
@@ -437,6 +443,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // re-equip it before anybody sees it.
     if (s.room && s.room.petSnapshot) {
       s.socket.emit('playerPets', { pets: s.room.petSnapshot() });
+    }
+    // Скины тех, кто уже на этаже (свой разошлёт syncSkin при pushStats).
+    if (s.room && s.room.skinSnapshot) {
+      s.socket.emit('playerSkins', { skins: s.room.skinSnapshot() });
     }
     s.syncPet(state.items && state.items.equipment);
     return floor;
