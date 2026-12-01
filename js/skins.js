@@ -27,9 +27,11 @@ function _skinPreviewHtml(id, w, h) {
   return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:url('images/skins/${id}/Front - Idle.png?v=1');background-size:${bw}px ${bh}px;background-position:${x}px ${y}px"></div>`;
 }
 
-function _skinStatsText(id, stars) {
+function _skinStatsText(id, stars, mult = 1) {
   if (typeof skinBonusFor !== 'function') return '';
-  const b = skinBonusFor(id, stars || 1);
+  const raw = skinBonusFor(id, stars || 1);
+  const b = {};
+  for (const k of Object.keys(raw)) b[k] = (k === 'atk' || k === 'def' || k === 'hp') ? Math.floor(raw[k] * mult) : raw[k] * mult;
   const p = [];
   if (b.atk) p.push(`ATK +${b.atk}`);
   if (b.def) p.push(`DEF +${b.def}`);
@@ -141,19 +143,30 @@ function _collectionHtml() {
       <button class="${none ? 'on' : ''}" ${none ? 'disabled' : ''} onclick="skinEquip(null)">${none ? t('skinsEquipped') : t('skinsEquip')}</button>
     </div>`;
   }
+  // Свой класс — первыми: только их можно надеть. Чужие дают бонус из
+  // коллекции за SKIN_OTHER_CLASS_PCT (skinTotalBonus, сервер).
+  const myCls = player && player.type;
+  const half = typeof SKIN_OTHER_CLASS_PCT === 'number' ? SKIN_OTHER_CLASS_PCT : 0.5;
   const list = SKINS.filter(s => _skinsFilter === 'all' || s.rarity === _skinsFilter)
-    .slice().sort((a, b) => (owned[b.id] ? 1 : 0) - (owned[a.id] ? 1 : 0) || SKIN_RARITIES.indexOf(b.rarity) - SKIN_RARITIES.indexOf(a.rarity));
+    .slice().sort((a, b) => ((b.cls === myCls) - (a.cls === myCls))
+      || (owned[b.id] ? 1 : 0) - (owned[a.id] ? 1 : 0) || SKIN_RARITIES.indexOf(b.rarity) - SKIN_RARITIES.indexOf(a.rarity));
   for (const s of list) {
     const o = owned[s.id];
-    const on = _skinsState.active === s.id;
+    const own = s.cls === myCls;
+    const on = own && _skinsState.active === s.id;
     const rc = _skinColor(s.rarity);
+    const clsName = (typeof CHAR_DEF !== 'undefined' && CHAR_DEF[s.cls] && CHAR_DEF[s.cls].name) || s.cls;
+    const btn = !o ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
+      : own ? `<button class="${on ? 'on' : ''}" onclick="skinEquip(${on ? 'null' : `'${s.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`
+      : `<button disabled style="opacity:.85;color:#9fd8b8;border-color:rgba(80,175,149,.35);background:rgba(80,175,149,.08)">${tVars('skinsHalfFmt', { n: Math.round(half * 100) })}</button>`;
     html += `<div class="skn-card${o ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${rc}">
+      <div style="position:absolute;top:5px;left:6px;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;
+        background:${own ? 'rgba(255,207,74,.18)' : 'rgba(209,204,197,.08)'};color:${own ? '#ffd98a' : '#9d917f'}">${_escHtml(clsName)}</div>
       ${_skinPreviewHtml(s.id, 80, 112)}
       <div class="skn-name">${_escHtml(s.name)}</div>
       <div class="skn-stars">${o ? _skinStars(o.stars) : _skinRarName(s.rarity)}</div>
-      <div class="skn-stats">${_escHtml(_skinStatsText(s.id, o ? o.stars : 1))}</div>
-      ${o ? `<button class="${on ? 'on' : ''}" onclick="skinEquip(${on ? 'null' : `'${s.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`
-          : `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`}
+      <div class="skn-stats">${_escHtml(_skinStatsText(s.id, o ? o.stars : 1, own ? 1 : half))}</div>
+      ${btn}
     </div>`;
   }
   html += '</div>';

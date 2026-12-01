@@ -431,7 +431,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Свой скин: себе (облик и бонус в recompute) и всем на этаже. На входе
     // pushStats не зовётся — статы легли в комнату строкой выше напрямую.
     if (state.stats) {
-      s.socket.emit('selfSkin', { skin: state.stats.skin || null, skinStars: state.stats.skinStars || 0 });
+      s.socket.emit('selfSkin', { skin: state.stats.skin || null, skinStars: state.stats.skinStars || 0, skinBonus: state.stats.skinBonus || null });
       s.syncSkin(state.stats.skin || null);
     }
     // Карма — после gameStart: клиент сбрасывает ПК на входе, а карма его

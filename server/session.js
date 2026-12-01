@@ -797,7 +797,7 @@ class Session {
         // Место в рейтинге кодекса: процент к атаке (recompute) и для панели.
         codexRankPct: st.codexRankPct || 0,
         // Надетый скин: облик своего персонажа и бонус в recompute().
-        skin: st.skin || null, skinStars: st.skinStars || 0,
+        skin: st.skin || null, skinStars: st.skinStars || 0, skinBonus: st.skinBonus || null,
       });
       // The ROOM's copy waits for the commit too, and that is not tidiness. It
       // is what decides damage: an empower whose transaction is rolled back

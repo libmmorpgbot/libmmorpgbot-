@@ -18,7 +18,7 @@ module.exports = function registerSkins(s, safeOn, deps) {
     if (typeof banner !== 'string') fail('Не выбран призыв', 'bad_banner');
     const res = await skins.roll(t, pid, banner, Number(count) === 10 ? 10 : 1);
     await s.pushBalances(t);
-    if (res.touchedActive) await s.pushStats(t);
+    await s.pushStats(t);
     s.socket.emit('gachaResult', { ...res, state: await skins.stateOf(t, pid) });
     // Легендарка — на весь сервер, как GRAM с элитного монстра.
     const legend = res.results.find(r => r.rarity === 'legendary');

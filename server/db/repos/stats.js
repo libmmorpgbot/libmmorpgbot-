@@ -43,7 +43,7 @@ const { query, hasColumn } = require('../index');
 const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
-  helperBonusAt, skinBonusFor, itemStarMult,
+  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult,
 } = require('../../../shared/definitions');
 
 // Everything the computation needs, in ONE round trip. Three queries would be
@@ -187,7 +187,9 @@ async function load(db, playerId) {
     `'id', i.item_id, 'slot', i.slot, 'enhance', i.enhance, 'stars', i.stars,`);
   if (skinsOk) sql = sql.replace('pr.codex, pr.buffs,', `pr.codex, pr.buffs, pr.skin_active,
     (SELECT ps.stars FROM player_skins ps
-      WHERE ps.player_id = pr.player_id AND ps.skin_id = pr.skin_active) AS skin_stars,`);
+      WHERE ps.player_id = pr.player_id AND ps.skin_id = pr.skin_active) AS skin_stars,
+    COALESCE((SELECT json_object_agg(ps.skin_id, ps.stars) FROM player_skins ps
+      WHERE ps.player_id = pr.player_id), '{}'::json) AS skins_owned,`);
   const { rows } = await query(db, sql, [playerId]);
   if (!rows.length) return null;
   // Бонус за место в рейтинге кодекса — из первой десятки в памяти
@@ -266,10 +268,13 @@ function compute(row) {
   // the clamp misbehaved.
   const cx = codexTotalBonus(row.codex || {});
   a += cx.atk || 0; d += cx.def || 0; h += cx.hp || 0;
-  // Скин — плоские atk/def/hp сюда же, проценты ниже к своим (skinBonusFor).
-  // Скин без строки в player_skins (продан? удалён админом) не дает ничего.
-  const skinId = row.skin_active && row.skin_stars ? row.skin_active : null;
-  const sk = skinBonusFor(skinId, row.skin_stars);
+  // Скины (skinTotalBonus): надетый скин СВОЕГО класса — целиком, скины
+  // чужих классов из коллекции — по SKIN_OTHER_CLASS_PCT. Надетый скин
+  // чужого класса (надели до разделения по классам) не носится вовсе — ни
+  // облика, ни полного бонуса, только как чужой из коллекции.
+  const _skAct = skinById(row.skin_active);
+  const skinId = row.skin_active && row.skin_stars && _skAct && _skAct.cls === charClass ? row.skin_active : null;
+  const sk = skinTotalBonus(row.skins_owned || {}, skinId, charClass);
   a += sk.atk; d += sk.def; h += sk.hp;
 
   let extraCrit = 0, extraAS = 0, hpPct = 0, skillPct = 0;
@@ -489,6 +494,8 @@ function compute(row) {
     // Надетый скин — облик для комнаты/других игроков и звёзды для панели.
     skin: skinId,
     skinStars: skinId ? Number(row.skin_stars) : 0,
+    // Сумма бонусов скинов — клиент кладёт её в recompute() как есть.
+    skinBonus: sk,
   };
 }
 

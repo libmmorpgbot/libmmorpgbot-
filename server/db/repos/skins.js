@@ -69,7 +69,10 @@ async function equip(db, playerId, skinId) {
   if (!await ready()) err('off', 'Скины ещё не включены на сервере');
   let id = null;
   if (skinId) {
-    if (!skinById(skinId)) err('bad_skin', 'Неизвестный скин');
+    const sk = skinById(skinId);
+    if (!sk) err('bad_skin', 'Неизвестный скин');
+    const { rows: pc } = await query(db, 'SELECT char_class FROM player_progress WHERE player_id = $1', [playerId]);
+    if (!pc[0] || sk.cls !== pc[0].char_class) err('wrong_class', 'Этот скин другого класса — он даёт бонус из коллекции, но надеть его нельзя');
     const { rows } = await query(db,
       'SELECT 1 FROM player_skins WHERE player_id = $1 AND skin_id = $2', [playerId, skinId]);
     if (!rows.length) err('not_owned', 'Этого скина у вас нет');
@@ -173,7 +176,9 @@ async function roll(db, playerId, bannerId, count) {
     'SELECT skin_active FROM player_progress WHERE player_id = $1', [playerId]);
   const active = act[0] && act[0].skin_active;
   const touchedActive = !!active && results.some(r => r.skinId === active && !r.isNew && !r.refund);
-  if (touchedActive) await require('./stats').refreshBm(db, playerId);
+  // Скины чужих классов дают бонус прямо из коллекции, так что статы и БМ
+  // меняет почти любая крутка — пересчёт всегда (handler шлёт pushStats).
+  await require('./stats').refreshBm(db, playerId);
 
   return { banner: banner.id, count: n, cost, results, refund, pity, touchedActive };
 }

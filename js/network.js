@@ -973,7 +973,7 @@ function netConnect(onReady) {
     const op = otherPlayers.get(id);
     if (op) op.skin = skin || null;
   });
-  socket.on('selfSkin', ({ skin, skinStars } = {}) => _applySelfSkin(skin, skinStars));
+  socket.on('selfSkin', ({ skin, skinStars, skinBonus } = {}) => _applySelfSkin(skin, skinStars, skinBonus));
   socket.on('itemStarResult', res => { if (typeof onItemStarResult === 'function') onItemStarResult(res); });
   socket.on('itemStarError', ({ msg } = {}) => { if (typeof onItemStarError === 'function') onItemStarError(msg); });
   socket.on('skinsState', st => { if (typeof onSkinsState === 'function') onSkinsState(st); });
@@ -2496,7 +2496,7 @@ function netConnect(onReady) {
     // bonusSkill roll equipped) — a truthy guard would apply a real null
     // only sometimes and silently keep a stale non-null value the rest of
     // the time. See the same split server-side, Room.js's setPlayerStats.
-    if ('skin' in st) _applySelfSkin(st.skin, st.skinStars);
+    if ('skin' in st) _applySelfSkin(st.skin, st.skinStars, st.skinBonus);
     if ('codexRankPct' in st) {
       const _crp = Number(st.codexRankPct) || 0;
       if (_crp !== (player.codexRankPct || 0)) {
@@ -4811,10 +4811,12 @@ function netCraftGear(itemId) {
 // boost — шаги звёздными осколками к шансу безопасной заточки (0 — без них).
 // Свой скин: облик меняется только когда его листы готовы — иначе персонаж
 // на миг пропал бы с экрана. Бонус скина (recompute) — сразу.
-function _applySelfSkin(skin, stars) {
+function _applySelfSkin(skin, stars, bonus) {
   if (!player) return;
   const sk = skin || null;
   player.skinStars = Number(stars) || 0;
+  // Сумма бонусов всех скинов (надетый + чужие из коллекции) — сервер.
+  player.skinBonus = bonus || null;
   player._skinWanted = sk;
   if (!sk) player.skin = null;
   else if (player.skin !== sk && typeof loadSprites === 'function' && SPRITE_DEF[sk]) {

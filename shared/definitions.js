@@ -3125,40 +3125,40 @@ function enhanceBonus(it, levels) {
 // первой +SKIN_STAR_STEP к статам скина. Сверх максимума повтор
 // возвращается Liberty (SKIN_DUP_REFUND).
 const SKINS = [
-  { id:'sk_peasant', name:'Крестьянин', rarity:'common' },
-  { id:'sk_wanderer', name:'Путник', rarity:'common' },
-  { id:'sk_sailor', name:'Моряк', rarity:'common' },
-  { id:'sk_monk', name:'Монах', rarity:'common' },
-  { id:'sk_leather', name:'Кожаный воин', rarity:'common' },
-  { id:'sk_elf', name:'Эльф-стрелок', rarity:'uncommon' },
-  { id:'sk_chain', name:'Кольчужник', rarity:'uncommon' },
-  { id:'sk_wolf', name:'Варвар-волк', rarity:'uncommon' },
-  { id:'sk_noble', name:'Знать', rarity:'uncommon' },
-  { id:'sk_skel1', name:'Скелет-воин I', rarity:'uncommon' },
-  { id:'sk_skel2', name:'Скелет-воин II', rarity:'uncommon' },
-  { id:'sk_skel3', name:'Скелет-воин III', rarity:'uncommon' },
-  { id:'sk_skel4', name:'Скелет-воин IV', rarity:'uncommon' },
-  { id:'sk_silver', name:'Серебряный страж', rarity:'rare' },
-  { id:'sk_gold', name:'Золотой страж', rarity:'rare' },
-  { id:'sk_mithras', name:'Митрас', rarity:'rare' },
-  { id:'sk_ahoul', name:'Ахул-воин', rarity:'rare' },
-  { id:'sk_whitemage', name:'Белый маг', rarity:'rare' },
-  { id:'sk_sapphire', name:'Сапфировый маг', rarity:'rare' },
-  { id:'sk_skelmage', name:'Скелет-маг', rarity:'rare' },
-  { id:'sk_fireshaman', name:'Шаман огня', rarity:'rare' },
-  { id:'sk_stormshaman', name:'Шаман бури', rarity:'rare' },
-  { id:'sk_darkknight', name:'Тёмный рыцарь', rarity:'epic' },
-  { id:'sk_paladin', name:'Белый паладин', rarity:'epic' },
-  { id:'sk_ruby', name:'Рубиновый рыцарь', rarity:'epic' },
-  { id:'sk_mystic', name:'Мистик', rarity:'epic' },
-  { id:'sk_darkmage', name:'Тёмный маг', rarity:'epic' },
-  { id:'sk_redmage', name:'Красный маг', rarity:'epic' },
-  { id:'sk_lich', name:'Лич', rarity:'epic' },
-  { id:'sk_king', name:'Король', rarity:'legendary' },
-  { id:'sk_eleythia', name:'Рыцарь Элейтеи', rarity:'legendary' },
-  { id:'sk_royal', name:'Знатный рыцарь', rarity:'legendary' },
-  { id:'sk_pyro', name:'Пиромант', rarity:'legendary' },
-  { id:'sk_ruin', name:'Маг руин', rarity:'legendary' },
+  { id:'sk_peasant', name:'Крестьянин', rarity:'common', cls:'assassin' },
+  { id:'sk_wanderer', name:'Путник', rarity:'common', cls:'ranger' },
+  { id:'sk_sailor', name:'Моряк', rarity:'common', cls:'assassin' },
+  { id:'sk_monk', name:'Монах', rarity:'common', cls:'warlock' },
+  { id:'sk_leather', name:'Кожаный воин', rarity:'common', cls:'lev' },
+  { id:'sk_elf', name:'Эльф-стрелок', rarity:'uncommon', cls:'ranger' },
+  { id:'sk_chain', name:'Кольчужник', rarity:'uncommon', cls:'lev' },
+  { id:'sk_wolf', name:'Варвар-волк', rarity:'uncommon', cls:'ranger' },
+  { id:'sk_noble', name:'Знать', rarity:'uncommon', cls:'mage' },
+  { id:'sk_skel1', name:'Скелет-воин I', rarity:'uncommon', cls:'deathknight' },
+  { id:'sk_skel2', name:'Скелет-воин II', rarity:'uncommon', cls:'deathknight' },
+  { id:'sk_skel3', name:'Скелет-воин III', rarity:'uncommon', cls:'runefighter' },
+  { id:'sk_skel4', name:'Скелет-воин IV', rarity:'uncommon', cls:'assassin' },
+  { id:'sk_silver', name:'Серебряный страж', rarity:'rare', cls:'lev' },
+  { id:'sk_gold', name:'Золотой страж', rarity:'rare', cls:'runefighter' },
+  { id:'sk_mithras', name:'Митрас', rarity:'rare', cls:'ranger' },
+  { id:'sk_ahoul', name:'Ахул-воин', rarity:'rare', cls:'deathknight' },
+  { id:'sk_whitemage', name:'Белый маг', rarity:'rare', cls:'warlock' },
+  { id:'sk_sapphire', name:'Сапфировый маг', rarity:'rare', cls:'mage' },
+  { id:'sk_skelmage', name:'Скелет-маг', rarity:'rare', cls:'mage' },
+  { id:'sk_fireshaman', name:'Шаман огня', rarity:'rare', cls:'warlock' },
+  { id:'sk_stormshaman', name:'Шаман бури', rarity:'rare', cls:'ranger' },
+  { id:'sk_darkknight', name:'Тёмный рыцарь', rarity:'epic', cls:'deathknight' },
+  { id:'sk_paladin', name:'Белый паладин', rarity:'epic', cls:'lev' },
+  { id:'sk_ruby', name:'Рубиновый рыцарь', rarity:'epic', cls:'runefighter' },
+  { id:'sk_mystic', name:'Мистик', rarity:'epic', cls:'warlock' },
+  { id:'sk_darkmage', name:'Тёмный маг', rarity:'epic', cls:'assassin' },
+  { id:'sk_redmage', name:'Красный маг', rarity:'epic', cls:'mage' },
+  { id:'sk_lich', name:'Лич', rarity:'epic', cls:'assassin' },
+  { id:'sk_king', name:'Король', rarity:'legendary', cls:'lev' },
+  { id:'sk_eleythia', name:'Рыцарь Элейтеи', rarity:'legendary', cls:'deathknight' },
+  { id:'sk_royal', name:'Знатный рыцарь', rarity:'legendary', cls:'runefighter' },
+  { id:'sk_pyro', name:'Пиромант', rarity:'legendary', cls:'mage' },
+  { id:'sk_ruin', name:'Маг руин', rarity:'legendary', cls:'warlock' },
 ];
 const _SKINS_BY_ID = new Map(SKINS.map(s => [s.id, s]));
 function skinById(id) { return (id && _SKINS_BY_ID.get(id)) || null; }
@@ -3175,6 +3175,25 @@ const SKIN_STAR_MAX = 5;
 const SKIN_STAR_STEP = 0.20;
 const SKIN_DUP_REFUND = { common: 1000, uncommon: 2000, rare: 4000, epic: 10000, legendary: 25000 };
 // Статы скина на этой звезде. Плоские округляются вниз, проценты — до 0.1%.
+// Чужой класс: скин нельзя надеть, но он даёт SKIN_OTHER_CLASS_PCT своего
+// бонуса просто из коллекции. Надеть можно только скин СВОЕГО класса — он
+// меняет облик и даёт бонус целиком; ненадетые скины своего класса — ничего.
+const SKIN_OTHER_CLASS_PCT = 0.5;
+function skinTotalBonus(owned, activeId, cls) {
+  const out = { atk: 0, def: 0, hp: 0, atkPct: 0, xpPct: 0, dropPct: 0, critPower: 0 };
+  const add = (b, m) => { for (const k of Object.keys(out)) out[k] += b[k] * m; };
+  const act = skinById(activeId);
+  if (act && act.cls === cls && owned && owned[activeId]) add(skinBonusFor(activeId, owned[activeId]), 1);
+  for (const id of Object.keys(owned || {})) {
+    const s = skinById(id);
+    if (!s || s.cls === cls) continue;
+    add(skinBonusFor(id, owned[id]), SKIN_OTHER_CLASS_PCT);
+  }
+  for (const k of Object.keys(out)) {
+    out[k] = (k === 'atk' || k === 'def' || k === 'hp') ? Math.floor(out[k]) : Math.round(out[k] * 1000) / 1000;
+  }
+  return out;
+}
 function skinBonusFor(skinId, stars) {
   const s = skinById(skinId);
   const out = { atk: 0, def: 0, hp: 0, atkPct: 0, xpPct: 0, dropPct: 0, critPower: 0 };
@@ -5460,7 +5479,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_SETS, codexSetById, codexItemMeetsReq, codexTotalBonus, CODEX_MILESTONES,
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
-  SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS,
+  SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,
