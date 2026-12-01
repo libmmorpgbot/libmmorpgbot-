@@ -38,7 +38,10 @@ const MARKET_MIN_PRICE_EPIC_GEAR   = 8;    // rarity:'epic' weapon/armor/wings/p
 const MARKET_MIN_PRICE_RARE_GEAR   = 3;    // rarity:'rare' weapon/armor, flat
 const MARKET_MIN_PRICE_UNCOMMON_GEAR = 0.3; // rarity:'uncommon' armor/weapon, flat
 const MARKET_MIN_PRICE_RARE_PET_WING_ARTIFACT = 20; // rarity:'rare' pet/wings/artifact, flat
-const MARKET_MIN_PRICE_CLOAK_ARTIFACT = 2; // slot:'cloak'/'artifact', flat, any rarity below 'rare'
+const MARKET_MIN_PRICE_CLOAK_ARTIFACT = 2;
+// Эпические плащ/артефакт — не дешевле материалов: 30 редких (×3) + 10
+// эпических (×8) GRAM, Liberty сверху не считается.
+const MARKET_MIN_PRICE_EPIC_CLOAK_ARTIFACT = 30 * 3 + 10 * 8; // 170 // slot:'cloak'/'artifact', flat, any rarity below 'rare'
 const MARKET_MIN_PRICE_SKILL_BOOK  = 0.4;  // book_<cls>_<key> (has skillKey), flat, per book
 const MARKET_MIN_PRICE_ADV_SKILL_BOOK = 3;  // (было 10) book_adv_<cls>_<key> ("вторая профессия", has advSkillKey), flat, per book
 const MARKET_MIN_PRICE_BUFF_POTION = 0.3;  // slot:'buff_potion', per potion
@@ -164,6 +167,7 @@ function _marketMinPriceRaw(item) {
   // it has to win over the rarity-based gear checks below rather than the
   // other way around — otherwise an uncommon cloak (cloak_u_<class>) would
   // fall through to the cheaper uncommon-gear floor instead.
+  if ((item.slot === 'cloak' || item.slot === 'artifact') && item.rarity === 'epic') return MARKET_MIN_PRICE_EPIC_CLOAK_ARTIFACT;
   if (item.slot === 'cloak' || item.slot === 'artifact') return MARKET_MIN_PRICE_CLOAK_ARTIFACT;
   // Skill/passive books — "вторая профессия" (advSkillKey) has its own,
   // higher floor and must be checked before the regular floor below, which

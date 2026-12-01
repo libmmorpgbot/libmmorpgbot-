@@ -285,6 +285,9 @@ function compute(row) {
   // Не сила, а добыча: в атаку и защиту не идут, но считаются здесь — иначе
   // путь награды лез бы в инвентарь заново на каждое убийство.
   let xpPct = sk.xpPct, dropPct = sk.dropPct;
+  // PvP-бонусы (эпические плащи/артефакты): к атаке по игрокам и к защите от
+  // них. В обычные atk/def не входят — их читает только Room в PvP-ударе.
+  let pvpAtkPct = 0, pvpDefPct = 0;
   // Уникальные сеты — сколько предметов сета сейчас надето. Один персонаж
   // всегда одного класса, так что считать по id сета незачем: достаточно
   // плоского счётчика штук с меткой `uniqueSet` (см. UNIQUE_SET_ITEMS,
@@ -314,6 +317,8 @@ function compute(row) {
     if (base.critPower)  critPowerAdd += base.critPower * sm;
     if (base.xpPct)      xpPct     += base.xpPct * sm;
     if (base.dropPct)    dropPct   += base.dropPct * sm;
+    if (base.pvpAtkPct)  pvpAtkPct += base.pvpAtkPct;
+    if (base.pvpDefPct)  pvpDefPct += base.pvpDefPct;
     if (base.uniqueSet)  uniqueSetCount++;
   }
   // Помощник — те же поля, что у снаряжения, и туда же: плоские к плоским,
@@ -479,6 +484,8 @@ function compute(row) {
     hp: Math.min(row.hp, h),
     clanAtkPct: clanPct,
     codexRankPct,
+    pvpAtkPct: Math.round(pvpAtkPct * 1000) / 1000,
+    pvpDefPct: Math.round(pvpDefPct * 1000) / 1000,
     // Надетый скин — облик для комнаты/других игроков и звёзды для панели.
     skin: skinId,
     skinStars: skinId ? Number(row.skin_stars) : 0,

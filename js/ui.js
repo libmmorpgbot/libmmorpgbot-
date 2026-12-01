@@ -6300,6 +6300,8 @@ function _itemStatRows(it, eb) {
   if (it.critPower)  rows.push(`Сила крита <b>+${pct(it.critPower * sm)}%</b>`);
   if (it.xpPct)      rows.push(`Опыт <b>+${pct(it.xpPct * sm)}%</b>`);
   if (it.dropPct)    rows.push(`Шанс дропа <b>+${pct(it.dropPct * sm)}%</b>`);
+  if (it.pvpAtkPct)  rows.push(`${t('statPvpAtkLbl')} <b style="color:#ff8a7a">+${pct(it.pvpAtkPct)}%</b>`);
+  if (it.pvpDefPct)  rows.push(`${t('statPvpDefLbl')} <b style="color:#7ac8ff">+${pct(it.pvpDefPct)}%</b>`);
   // Навык питомца — последней строкой и с картинкой: он не прибавка к
   // характеристике, а отдельное действие, и читается как отдельная строка.
   // Текст берётся из PET_SKILLS (shared/definitions.js) — там же, откуда его
@@ -8933,6 +8935,7 @@ function _marketMinPriceForRaw(it, qty) {
   // artifact (rare artifact is carved out above) keep this flat floor — has
   // to win over the rarity-based gear checks below, or an uncommon cloak
   // (cloak_u_<class>) would fall through to the cheaper floor.
+  if ((it.slot === 'cloak' || it.slot === 'artifact') && it.rarity === 'epic') return 170;   // MARKET_MIN_PRICE_EPIC_CLOAK_ARTIFACT
   if (it.slot === 'cloak' || it.slot === 'artifact') return 2;
   // Skill/passive books — "вторая профессия" (advSkillKey) has its own,
   // higher floor and must be checked before the regular floor below, which
@@ -11374,6 +11377,8 @@ const _ITEM_STAT_FIELDS = [
   { key: 'critPower',  label: () => t('statCritPower'),        fmt: v => '+' + (v * 100).toFixed(0) + '%' },
   { key: 'xpPct',      label: () => t('statXpPctLbl'),         fmt: v => '+' + (v * 100).toFixed(0) + '%' },
   { key: 'dropPct',    label: () => t('statDropPctLbl'),       fmt: v => '+' + (v * 100).toFixed(0) + '%' },
+  { key: 'pvpAtkPct',  label: () => t('statPvpAtkLbl'),        fmt: v => '+' + (v * 100).toFixed(0) + '%' },
+  { key: 'pvpDefPct',  label: () => t('statPvpDefLbl'),        fmt: v => '+' + (v * 100).toFixed(0) + '%' },
 ];
 
 // One item's card inside the compare modal. Each stat row is colored

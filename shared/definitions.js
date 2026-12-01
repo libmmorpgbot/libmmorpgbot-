@@ -1598,6 +1598,24 @@ const ITEM_DEF = [
   { id:'artifact_r_warlock',     name:'Артефакт целителя',      slot:'artifact', classItem:true, forClass:['warlock'],     img:'/images/artifact/warlock_r.png',     hp:450, atk:39, def:60, xpPct:0.20, dropPct:0.20, rarity:'rare' },
   { id:'artifact_r_runefighter', name:'Артефакт рунного бойца', slot:'artifact', classItem:true, forClass:['runefighter'], img:'/images/artifact/runefighter_r.png', hp:450, atk:39, def:60, xpPct:0.20, dropPct:0.20, rarity:'rare' },
   { id:'artifact_r_assassin',    name:'Артефакт ассасина',      slot:'artifact', classItem:true, forClass:['assassin'],    img:'/images/artifact/assassin_r.png',    hp:450, atk:39, def:60, xpPct:0.20, dropPct:0.20, rarity:'rare' },
+  // ── Эпические плащи и артефакты (по одному на класс) ──────────────────
+  // Вдвое сильнее редких (hp/atk/def, опыт и дроп) и с PvP-бонусами:
+  // pvpAtkPct — к атаке по игрокам, pvpDefPct — к защите от игроков
+  // (Room._pvpAtkOf/_pvpDefOf). Крафт — CLASS_GEAR_SALVAGE_RECIPES, ownClass.
+  { id:'cloak_e_lev', name:'Плащ танка', slot:'cloak', classItem:true, forClass:['lev'], img:'/images/cloak/lev_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'cloak_e_deathknight', name:'Плащ рыцаря смерти', slot:'cloak', classItem:true, forClass:['deathknight'], img:'/images/cloak/deathknight_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'cloak_e_ranger', name:'Плащ лучника', slot:'cloak', classItem:true, forClass:['ranger'], img:'/images/cloak/ranger_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'cloak_e_mage', name:'Плащ мага', slot:'cloak', classItem:true, forClass:['mage'], img:'/images/cloak/mage_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'cloak_e_warlock', name:'Плащ целителя', slot:'cloak', classItem:true, forClass:['warlock'], img:'/images/cloak/warlock_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'cloak_e_runefighter', name:'Плащ рунного бойца', slot:'cloak', classItem:true, forClass:['runefighter'], img:'/images/cloak/runefighter_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'cloak_e_assassin', name:'Плащ ассасина', slot:'cloak', classItem:true, forClass:['assassin'], img:'/images/cloak/assassin_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_lev', name:'Артефакт танка', slot:'artifact', classItem:true, forClass:['lev'], img:'/images/artifact/lev_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_deathknight', name:'Артефакт рыцаря смерти', slot:'artifact', classItem:true, forClass:['deathknight'], img:'/images/artifact/deathknight_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_ranger', name:'Артефакт лучника', slot:'artifact', classItem:true, forClass:['ranger'], img:'/images/artifact/ranger_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_mage', name:'Артефакт мага', slot:'artifact', classItem:true, forClass:['mage'], img:'/images/artifact/mage_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_warlock', name:'Артефакт целителя', slot:'artifact', classItem:true, forClass:['warlock'], img:'/images/artifact/warlock_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_runefighter', name:'Артефакт рунного бойца', slot:'artifact', classItem:true, forClass:['runefighter'], img:'/images/artifact/runefighter_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
+  { id:'artifact_e_assassin', name:'Артефакт ассасина', slot:'artifact', classItem:true, forClass:['assassin'], img:'/images/artifact/assassin_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
   // ── Pets ─────────────────────────────────────────────────
   // Own equip slot (EQ_SLOTS 'pet', js/definitions.js), crafted at the forge
   // for Liberty/Nexum (PET_CRAFT_RECIPES below) — not a mob/box drop. Base
@@ -3022,6 +3040,12 @@ const CLASS_GEAR_SALVAGE_RECIPES = [
     extra: { rarity:'rare', count:5 } },
   { resultSlot:'artifact', resultRarity:'rare',     costRarity:'uncommon', costCount:50, nexumCost:7000,
     extra: { rarity:'rare', count:5 } },
+  // Эпические: 30 редких + 10 эпических + 30 000 Liberty. ownClass — выдаётся
+  // вещь СВОЕГО класса (у прежних ярусов — случайного из всех классов).
+  { resultSlot:'cloak',    resultRarity:'epic',     costRarity:'rare',     costCount:30, nexumCost:30000,
+    extra: { rarity:'epic', count:10 }, ownClass: true },
+  { resultSlot:'artifact', resultRarity:'epic',     costRarity:'rare',     costCount:30, nexumCost:30000,
+    extra: { rarity:'epic', count:10 }, ownClass: true },
 ];
 
 // Clan membership cap. Enforced server-side in clanApprove; the client

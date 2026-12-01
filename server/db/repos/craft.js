@@ -609,8 +609,11 @@ async function craftClassGear(db, playerId, slot, rarity) {
   const rec = CLASS_GEAR_SALVAGE_RECIPES.find(r => r.resultSlot === slot && r.resultRarity === rarity);
   if (!rec) err('bad_recipe', 'Неизвестный рецепт');
 
+  // ownClass (эпические) — только вещь класса самого игрока.
+  const myClass = rec.ownClass ? await _classOf(db, playerId) : null;
   const candidates = ITEM_DEF.filter(d =>
-    d.classItem && d.slot === rec.resultSlot && d.rarity === rec.resultRarity);
+    d.classItem && d.slot === rec.resultSlot && d.rarity === rec.resultRarity
+    && (!myClass || (Array.isArray(d.forClass) ? d.forClass.includes(myClass) : d.forClass === myClass)));
   if (!candidates.length) err('bad_recipe', 'Предметы этой редкости не найдены');
 
   // ── цена, посчитанная ДО того, как что-то потрачено ──────────────────────

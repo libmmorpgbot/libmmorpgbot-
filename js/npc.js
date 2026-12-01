@@ -839,7 +839,8 @@ function _craftsmanMatsTab() {
     const nexumBal = window._nexumBalance || 0;
     html += `<div class="craft-group-hdr" style="color:#c98a4b">${typeof t === 'function' ? t('craftClassGearHdr') : 'Плащи и артефакты классов'}</div><div class="craft-items-grid">`;
     CLASS_GEAR_SALVAGE_RECIPES.forEach((rec, idx) => {
-      const pool = _classGearOfRarity(rec.resultSlot, rec.resultRarity);
+      const pool = _classGearOfRarity(rec.resultSlot, rec.resultRarity)
+        .filter(d => !rec.ownClass || (Array.isArray(d.forClass) ? d.forClass.includes(player.type) : d.forClass === player.type));
       if (!pool.length) return;
       const rc = RARITY_COLOR[rec.resultRarity] || '#aea599';
       // Оба яруса, а не первый: у редких рецептов есть `extra` («ещё 5
@@ -956,7 +957,9 @@ function craftWings(itemId) {
 function openClassGearCraftModal(idx) {
   const rec = CLASS_GEAR_SALVAGE_RECIPES[idx];
   if (!rec || !player) return;
-  const pool = _classGearOfRarity(rec.resultSlot, rec.resultRarity);
+  // ownClass (эпические) — только вещь своего класса, как и выдаст сервер.
+  const pool = _classGearOfRarity(rec.resultSlot, rec.resultRarity)
+    .filter(d => !rec.ownClass || (Array.isArray(d.forClass) ? d.forClass.includes(player.type) : d.forClass === player.type));
   if (!pool.length) return;
   const rc = RARITY_COLOR[rec.resultRarity] || '#aea599';
   const have = _salvageMatCount(rec.costRarity);
@@ -1000,7 +1003,8 @@ function openClassGearCraftModal(idx) {
   </div>`;
 
   const canCraft = !pending && okMats && okExtra && okNexum;
-  const pickOneOfN = typeof tVars === 'function' ? tVars('craftPickOneOfN', { n: pool.length }) : `Один случайный из ${pool.length}`;
+  const pickOneOfN = rec.ownClass ? (typeof t === 'function' ? t('craftOwnClassItem') : 'Предмет вашего класса')
+    : (typeof tVars === 'function' ? tVars('craftPickOneOfN', { n: pool.length }) : `Один случайный из ${pool.length}`);
 
   document.getElementById('npc-body').innerHTML = `
     <button class="craft-back-btn" onclick="_setCraftsmanTab('mats')">${typeof t === 'function' ? t('craftBackBtn') : '← Назад'}</button>
@@ -1023,6 +1027,7 @@ function craftClassGear(idx) {
   if (!rec || !player || _pendingClassGearCraftIdx !== null) return;
   if (!netIsLive()) { _shopMsg(typeof t === 'function' ? t('noServerConn') : 'Нет соединения с сервером'); return; }
   if (_salvageMatCount(rec.costRarity) < rec.costCount) { _shopMsg('Недостаточно предметов!'); return; }
+  if (rec.extra && _salvageMatCount(rec.extra.rarity) < rec.extra.count) { _shopMsg('Недостаточно предметов!'); return; }
   if ((window._nexumBalance || 0) < (rec.nexumCost || 0)) { _shopMsg('Недостаточно Liberty!'); return; }
 
   _pendingClassGearCraftIdx = idx;

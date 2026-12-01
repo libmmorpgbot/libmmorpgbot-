@@ -3737,6 +3737,11 @@ class Room {
   }
 
   // Удар игрока по игроку: сперва CP, остаток — по здоровью.
+  // Атака и защита В PvP: обычные плюс проценты эпических плащей/артефактов
+  // (pvpAtkPct/pvpDefPct, setPlayerStats). По монстрам не действуют.
+  _pvpAtkOf(p) { return this._atkOf(p) * (1 + (p.pvpAtkPct || 0)); }
+  _pvpDefOf(p) { return this._defOf(p) * (1 + (p.pvpDefPct || 0)); }
+
   _pvpHurt(target, dmg) {
     const max = this._maxCpOf(target);
     const cp = Number.isFinite(target.cp) ? Math.min(target.cp, max) : max;
@@ -3790,7 +3795,7 @@ class Room {
     if (this._inSafeZone(target.x, target.y)) return null;
     const dx = attacker.x - target.x, dy = attacker.y - target.y;
     if (dx * dx + dy * dy > 500 * 500) return null;
-    const base = _pvpBase(this._atkOf(attacker), this._defOf(target), 1, pvpDamageMult(attacker.lvl, target.lvl));
+    const base = _pvpBase(this._pvpAtkOf(attacker), this._pvpDefOf(target), 1, pvpDamageMult(attacker.lvl, target.lvl));
     const { dmg, isCrit } = _critDmg(base, this._critChanceOf(attacker), this._critPowerOf(attacker));
     attacker.lastAtkSeq = (attacker.lastAtkSeq || 0) + 1;
     // Apply the damage to the authoritative server-side HP right here — the
@@ -4016,8 +4021,8 @@ class Room {
     if (!this._skillCastGate(attacker, key, 'p:' + targetSocketId)) return null;
     // Same defense-ignore as skillAttackEnemy — see SKILL_DEF_IGNORE.
     const _defIgnore2 = skillDefIgnoreOf(_slotCls, _slotKey, _advActivePvp);
-    const _targetDef = _defIgnore2 > 0 ? Math.round(this._defOf(target) * (1 - _defIgnore2)) : this._defOf(target);
-    const base = _pvpBase(this._atkOf(attacker), _targetDef, mult, pvpDamageMult(attacker.lvl, target.lvl));
+    const _targetDef = _defIgnore2 > 0 ? Math.round(this._pvpDefOf(target) * (1 - _defIgnore2)) : this._pvpDefOf(target);
+    const base = _pvpBase(this._pvpAtkOf(attacker), _targetDef, mult, pvpDamageMult(attacker.lvl, target.lvl));
     const { dmg, isCrit } = _critDmg(base, this._critChanceOf(attacker), this._critPowerOf(attacker));
     attacker.lastAtkSeq = (attacker.lastAtkSeq || 0) + 1;
     (attacker._slotHitAt || (attacker._slotHitAt = {}))[key] = Date.now();
@@ -5396,6 +5401,9 @@ class Room {
     p.skillPct = st.skillPct || 0;
     // Только если пришло: Session.moveRoom передаёт неполный набор полей.
     if (Number.isFinite(st.cpFlat)) p.cpFlat = st.cpFlat;
+    // PvP-бонусы эпических плащей/артефактов (repos/stats.js).
+    if (Number.isFinite(st.pvpAtkPct)) p.pvpAtkPct = st.pvpAtkPct;
+    if (Number.isFinite(st.pvpDefPct)) p.pvpDefPct = st.pvpDefPct;
     // Skill levels and the advanced-skill flags, which decide whether a cast
     // does ANY damage at all (_skillMultFor). They used to be read off the
     // client-authored save blob, which this build stopped filling — see the

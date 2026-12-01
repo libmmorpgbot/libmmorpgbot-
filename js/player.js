@@ -315,6 +315,9 @@ function recompute() {
   // Проценты с предметов. Считаются так же, как на сервере, и применяются
   // после всех плоских прибавок — иначе порядок слагаемых решал бы результат.
   let speedPct = 0, atkPct = _skB ? _skB.atkPct : 0, critPowerAdd = _skB ? _skB.critPower : 0;
+  // PvP-бонусы (эпические плащи/артефакты) — только для показа: в PvP-ударе
+  // их применяет сервер (Room._pvpAtkOf/_pvpDefOf).
+  let pvpAtkPct = 0, pvpDefPct = 0;
   let _runeDefPct = 0;
   // Кодекс за число наборов — то же, что в compute() на сервере.
   if (cx) {
@@ -345,8 +348,11 @@ function recompute() {
     if (it.speedPct)   speedPct  += it.speedPct;
     if (it.atkPct)     atkPct    += it.atkPct * sm;
     if (it.critPower)  critPowerAdd += it.critPower * sm;
+    if (it.pvpAtkPct)  pvpAtkPct += it.pvpAtkPct;
+    if (it.pvpDefPct)  pvpDefPct += it.pvpDefPct;
     if (it.uniqueSet)  uniqueSetCount++;
   });
+  player.pvpAtkPct = pvpAtkPct; player.pvpDefPct = pvpDefPct;
   // Помощник — то же слагаемое и на том же месте, что в compute() на
   // сервере (server/db/repos/stats.js): плоские к плоским, проценты к
   // процентам. Помощник — предмет в слоте 'helper'; его уровень едет в строке.
@@ -1852,5 +1858,7 @@ function statStr(it) {
   if (it.critPower)  p.push('СилКрит+' + (it.critPower * 100).toFixed(0) + '%');
   if (it.xpPct)      p.push('Опыт+'  + (it.xpPct    * 100).toFixed(0) + '%');
   if (it.dropPct)    p.push('Дроп+'  + (it.dropPct  * 100).toFixed(0) + '%');
+  if (it.pvpAtkPct)  p.push('PvP атк+' + (it.pvpAtkPct * 100).toFixed(0) + '%');
+  if (it.pvpDefPct)  p.push('PvP защ+' + (it.pvpDefPct * 100).toFixed(0) + '%');
   return p.join('  ');
 }
