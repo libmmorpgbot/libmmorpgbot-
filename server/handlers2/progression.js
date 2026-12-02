@@ -29,7 +29,7 @@ const {
   SEASON_RATING_MIN_POINTS, PAST_SEASON, prizeSeasonShown, prizeSeasonClaimable,
   SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS,
   SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
-  SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
+  SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS, DISASSEMBLE_BATCH_MAX,
 } = require('../../shared/definitions');
 const shop = require('../shop');
 const ach = require('../achievements');
@@ -459,6 +459,28 @@ module.exports = function registerProgression(s, safeOn) {
     await s.pushStats(t);
     s.socket.emit('itemDisassembled', { liberty: res.liberty, itemId: res.itemId, rarity: res.rarity });
   }));
+
+  // Пачкой — по id строк (rowId из inventorySync). Чужая, надетая или
+  // вставленная в гнездо строка через resolveRow не пройдёт и просто
+  // пропустится в disassembleMany.
+  safeOn('itemDisassembleMany', ({ rowIds } = {}) => s.act('itemDisassembleMany', 'itemDisassembleError', async (t, pid) => {
+    if (!Array.isArray(rowIds) || !rowIds.length) fail('Ничего не выбрано', 'empty');
+    const uniq = [...new Set(rowIds.map(x => Math.floor(Number(x))).filter(x => Number.isSafeInteger(x) && x > 0))]
+      .slice(0, DISASSEMBLE_BATCH_MAX);
+    await items.lockPlayer(t, pid);
+    const rows = [];
+    for (const id of uniq) {
+      const row = await items.resolveRow(t, pid, { rowId: id }, 'inventory');
+      if (row === id) rows.push(row);
+    }
+    if (!rows.length) fail('Предметы не найдены — список обновлён', 'not_found');
+    const res = await progression.disassembleMany(t, pid, rows);
+    await s.pushItems(t);
+    await s.pushBalances(t);
+    await s.pushStats(t);
+    s.socket.emit('itemDisassembled', { liberty: res.liberty, count: res.disassembled, skipped: res.skipped });
+    return res;
+  }, r => r && { count: r.disassembled, liberty: r.liberty }));
 
   // ── the GRAM shop ────────────────────────────────────────────────────────
   safeOn('gramShopBuy', ({ pkgId, petId } = {}) => s.act('gramShopBuy', 'gramShopError', async (t, pid) => {

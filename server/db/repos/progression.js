@@ -18,6 +18,7 @@
 // because absence is what "not claimed" already means, and the primary key is
 // what makes a second claim impossible rather than merely checked-for.
 
+const crypto = require('crypto');
 const { query, tx, hasColumn } = require('../index');
 const items = require('./items');
 const money = require('./money');
@@ -26,7 +27,7 @@ const {
   SEASON_REF_POINTS, SEASON_REF_LEVEL, SEASON_END_AT, SEASON_RATING_MIN_POINTS,
   SEASON_EVENT_POINTS, SEASON_EVENT_WIN_POINTS,
   SEASON_PRIZES, PAST_SEASON, seasonPrizeGram, SEASON_NUMBER, SEASON_PRIZE_AUTO, SEASON_TOURNAMENT_FINAL_POINTS, SEASON_ENHANCE_POINTS, SEASON_ADV_BOOK_POINTS,
-  SEASON_BOOK_BURN_POINTS, SEASON_EMPOWER_POINTS, DISASSEMBLE_LIBERTY,
+  SEASON_BOOK_BURN_POINTS, SEASON_EMPOWER_POINTS, disassembleRangeOf,
   SEASON_SHOP_POINTS_PER_GRAM, SEASON_MARKET_BUY_POINTS_PER_GRAM, SEASON_MARKET_SELL_POINTS_PER_GRAM,
   SEASON_TOURNAMENT_WIN_POINTS, SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS,
   SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
@@ -766,10 +767,10 @@ async function disassembleValueOf(db, playerId, rowId) {
     [rowId, playerId]);
   if (!rows.length) return null;
   const r = rows[0];
-  // Помощник не разбирается: он стоит тысячи осколков, а разбор дал бы
-  // за него пару Liberty — продать его можно на рынке.
-  if (r.stackable || r.slot === 'helper') return null;
-  const range = DISASSEMBLE_LIBERTY[r.rarity];
+  // Цена — по слоту и редкости из каталога (disassembleRangeOf,
+  // shared/definitions.js): снаряжение, питомец (треть цены крафта) или руна.
+  // Помощник и стопки не разбираются.
+  const range = disassembleRangeOf({ slot: r.slot, rarity: r.rarity, stackable: r.stackable });
   if (!range) return null;
   return { itemId: r.item_id, rarity: r.rarity, range };
 }
@@ -785,7 +786,7 @@ async function disassembleItem(db, playerId, rowId) {
   await items.assertDestroyable(db, rowId);
 
   const [min, max] = v.range;
-  const liberty = min + Math.floor(Math.random() * (max - min + 1));
+  const liberty = min + crypto.randomInt(max - min + 1);
 
   // RETURNING, so the ledger is told what was destroyed by the statement that
   // destroyed it. One of the five paths that delete an item without going
@@ -800,6 +801,26 @@ async function disassembleItem(db, playerId, rowId) {
     { reason: 'disassemble', refType: 'disassemble', refId: v.rarity, idemKey: `disassemble:${rowId}` });
 
   return { disassembled: 1, liberty, itemId: v.itemId, rarity: v.rarity };
+}
+
+// «Разобрать выбранные»: несколько строк одной транзакцией. Строка, которой
+// уже нет (продана, надета в другой вкладке) или которую разобрать нельзя,
+// пропускается, а не валит всё: игрок выбрал пачку, и одна устаревшая строка
+// не должна отменять остальные. Каждая разбирается тем же disassembleItem.
+async function disassembleMany(db, playerId, rowIds) {
+  await items.lockPlayer(db, playerId);
+  let liberty = 0, count = 0, skipped = 0;
+  for (const rowId of rowIds) {
+    const v = await disassembleValueOf(db, playerId, rowId);
+    if (!v) { skipped++; continue; }
+    try {
+      await items.assertDestroyable(db, rowId);
+    } catch (e) { skipped++; continue; }
+    const res = await disassembleItem(db, playerId, rowId);
+    liberty += res.liberty; count++;
+  }
+  if (!count) err('not_found', 'Нечего разбирать — список обновлён');
+  return { disassembled: count, liberty, skipped };
 }
 
 // Books are stackable, so they are addressed by id and count rather than by
@@ -966,7 +987,7 @@ async function recordBossLairKill(db, playerId, level) {
 
 module.exports = {
   bossLairMax, recordBossLairKill,
-  disassembleItem, burnBooks, seasonState, buySeasonShop, seasonShopOf,
+  disassembleItem, disassembleMany, burnBooks, seasonState, buySeasonShop, seasonShopOf,
   claimSpecialQuest, claimedSpecialQuests,
   bumpQuest, questState, questOnKill, questOnEvent, questOnEnhance, claimQuest,
   addVipSpend, claimVip, vipOf, grantSeasonTicket,

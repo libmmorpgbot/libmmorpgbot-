@@ -2620,10 +2620,13 @@ function netConnect(onReady) {
   // Liberty balance arrives separately via 'nexumBalanceUpdate' (pushBalances)
   // — this event only carries what to show for the disassembly that just
   // happened.
-  socket.on('itemDisassembled', ({ liberty } = {}) => {
+  socket.on('itemDisassembled', ({ liberty, count } = {}) => {
     if (!player) return;
     if (liberty && typeof dmgNum === 'function') {
       dmgNum(player.x, player.y - 36, '+' + liberty, '#7ee0c0');
+    }
+    if (count > 1 && typeof _marketToast === 'function') {
+      _marketToast(tVars('disassembleDoneFmt', { n: count, liberty }), 'ok');
     }
   });
 
@@ -5880,6 +5883,7 @@ function netSeasonShopBuy(offerId) { if (socket?.connected) socket.emit('seasonS
 // Same identity check as netSellItem: a stale index could destroy the wrong
 // (possibly much more valuable) item.
 function netItemDisassemble(idx, id, enhance) { if (socket?.connected) socket.emit('itemDisassemble', { idx, id, enhance }); }
+function netItemDisassembleMany(rowIds) { if (socket?.connected) socket.emit('itemDisassembleMany', { rowIds }); }
 
 // ── every address the server sends is normalised HERE ───────────────────────
 // The rule for the whole wallet: an address is converted to the `UQ…`/`EQ…`

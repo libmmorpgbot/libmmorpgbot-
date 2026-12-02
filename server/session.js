@@ -83,7 +83,7 @@ const WRITE_ACTIONS = new Set([
   // player-log row at all.
   'pickupWorldDrop',
   'gramShopBuy', 'buyCpPotion', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim', 'friendEventClaim', 'dailyComboGuess', 'buyTeleportStone', 'useTeleportStone',
-  'seasonBurnBook', 'itemDisassemble',
+  'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
   'enterLocation',
   // Запуск оффлайн-фарма. Выдача (offlineFarmClaim) пишется своей строкой в
   // finishLogin, server/app.js: через этот список она легла бы на каждый вход.

@@ -668,7 +668,31 @@ const SEASON_BOOK_BURN_POINTS = 60;
 // a random amount of Liberty (nexum) from an inclusive [min, max] range that
 // depends only on rarity. Common and legendary are not listed — neither can
 // be disassembled, same as gear burning never covered them either.
-const DISASSEMBLE_LIBERTY = { uncommon: [1, 2], rare: [5, 10], epic: [10, 20] };
+const DISASSEMBLE_LIBERTY = { uncommon: [1, 2], rare: [5, 10], epic: [20, 30] };
+// Руны — своя шкала: они куются из руды и стоят заметно дороже снаряжения.
+const DISASSEMBLE_RUNE_LIBERTY = {
+  uncommon: [20, 30], rare: [100, 350], epic: [1000, 2000], legendary: [2000, 5000],
+};
+// Питомец — ровно треть Liberty, которую стоит его крафт (PET_CRAFT_RECIPES
+// ниже, по редкости). Считается лениво: таблица рецептов объявлена позже.
+function disassemblePetLiberty(rarity) {
+  const rec = PET_CRAFT_RECIPES.find(r => r.rarity === rarity);
+  if (!rec || !(rec.nexumCost > 0)) return null;
+  const v = Math.round(rec.nexumCost / 3);
+  return [v, v];
+}
+// Сколько даёт разбор этого предмета: [min, max] или null — «не разбирается».
+// Одна функция на сервер (repos/progression.js) и на панель (js/ui.js).
+// Помощник не разбирается (продаётся на рынке), стопки — тоже (книги,
+// материалы, скины).
+function disassembleRangeOf(it) {
+  if (!it || it.slot === 'helper' || it.stackable) return null;
+  if (it.slot === 'pet') return disassemblePetLiberty(it.rarity);
+  if (it.slot === 'rune') return DISASSEMBLE_RUNE_LIBERTY[it.rarity] || null;
+  return DISASSEMBLE_LIBERTY[it.rarity] || null;
+}
+// Сколько предметов можно разобрать одним нажатием «Разобрать выбранные».
+const DISASSEMBLE_BATCH_MAX = 100;
 
 // ── Приведи друга ─────────────────────────────────────────────────────────
 // Bringing in a player who then reaches SEASON_REF_LEVEL. Paid to the
@@ -5441,7 +5465,8 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_NUMBER, SEASON4_END_AT, SEASON5_END_AT, SEASON_END_AT, seasonActive, SHOP_PACKS_END_AT, shopPackOn, MAIL_BONUS_END_AT, mailBonusOn,
   SEASON_ENHANCE_POINTS,
   SEASON_ADV_BOOK_POINTS,
-  SEASON_BOOK_BURN_POINTS, DISASSEMBLE_LIBERTY,
+  SEASON_BOOK_BURN_POINTS, DISASSEMBLE_LIBERTY, DISASSEMBLE_RUNE_LIBERTY,
+  disassemblePetLiberty, disassembleRangeOf, DISASSEMBLE_BATCH_MAX,
   SEASON_EVENT_POINTS, SEASON_EVENT_WIN_POINTS,
   SEASON_REF_POINTS, SEASON_REF_LEVEL,
   SEASON_EMPOWER_POINTS,

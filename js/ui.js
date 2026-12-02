@@ -6882,38 +6882,125 @@ function sellCommonItem(idx) {
 // locally. DISASSEMBLE_LIBERTY (shared/definitions.js) is the single source
 // of truth for which rarities qualify and their [min, max] payout — mirrored
 // here only to decide what to show; the server re-checks it regardless.
+// Удобный разбор: фильтр по виду (снаряжение / питомцы / руны) и редкости,
+// выбор нескольких предметов касанием и одна кнопка «Разобрать выбранные» с
+// одним подтверждением. Выбор хранится по rowId (а не по месту в сумке):
+// после каждого inventorySync список перестраивается, и место предмета
+// могло сместиться, а rowId — нет.
+let _disKind = 'all';                 // all | gear | pet | rune
+const _disSel = new Set();            // rowId выбранных
+function _disRange(it) {
+  if (!it || typeof disassembleRangeOf !== 'function') return null;
+  const stack = typeof _isStackable === 'function' && _isStackable(it);
+  return disassembleRangeOf({ slot: it.slot, rarity: it.rarity, stackable: stack });
+}
+function _disKindOf(it) { return it.slot === 'pet' ? 'pet' : it.slot === 'rune' ? 'rune' : 'gear'; }
+function _disRows() {
+  return (player.inventory || []).map((it, idx) => ({ it, idx, range: _disRange(it) }))
+    .filter(r => r.it && r.range && r.it.rowId);
+}
 function updateDisassembleUI() {
   if (!player) return;
   const body = document.getElementById('disassemble-body');
   if (!body) return;
-  const ranges = (typeof DISASSEMBLE_LIBERTY !== 'undefined') ? DISASSEMBLE_LIBERTY : {};
-  const rows = (player.inventory || []).map((it, idx) => ({ it, idx }))
-    // Помощника не разобрать (сервер откажет): продаётся на рынке.
-    .filter(({ it }) => it && it.slot !== 'helper' && !(typeof _isStackable === 'function' && _isStackable(it)) && ranges[it.rarity])
-    .map(({ it, idx }) => {
-      const range = ranges[it.rarity];
-      const rc = RARITY_COLOR[it.rarity] || '#aea599';
-      const enh = it.enhance ? ` <span style="color:#e69419">+${it.enhance}</span>` : '';
-      return `<div class="season-book-row">
-        <div style="display:flex;align-items:center;justify-content:center">${_itemIcon(it, 24)}</div>
-        <span class="season-book-name" style="color:${rc}">${_esc(it.name)}${enh}</span>
-        <button class="imod-btn imod-sell" style="border-color:#50af95;color:#7ee0c0"
-                onclick="_disassembleConfirm(${idx})">${tVars('disassembleBtnFmt', { min: range[0], max: range[1] })}</button>
+  const all = _disRows();
+  // Выбор того, чего больше нет в сумке, — снимается.
+  const alive = new Set(all.map(r => r.it.rowId));
+  for (const id of [..._disSel]) if (!alive.has(id)) _disSel.delete(id);
+  const counts = { all: all.length, gear: 0, pet: 0, rune: 0 };
+  all.forEach(r => counts[_disKindOf(r.it)]++);
+  const shown = all.filter(r => _disKind === 'all' || _disKindOf(r.it) === _disKind);
+  const RORDER = ['uncommon', 'rare', 'epic', 'legendary'];
+  shown.sort((x, y) => RORDER.indexOf(x.it.rarity) - RORDER.indexOf(y.it.rarity)
+    || String(x.it.name).localeCompare(String(y.it.name)));
+
+  const tab = (k, lbl) => `<button class="dis-tab${_disKind === k ? ' on' : ''}" onclick="_disSetKind('${k}')">${lbl} <span>${counts[k]}</span></button>`;
+  const rarHere = RORDER.filter(r => shown.some(x => x.it.rarity === r));
+  const rarBtns = rarHere.map(r => {
+    const ids = shown.filter(x => x.it.rarity === r).map(x => x.it.rowId);
+    const on = ids.length && ids.every(id => _disSel.has(id));
+    return `<button class="dis-rar${on ? ' on' : ''}" style="--rc:${RARITY_COLOR[r] || '#aea599'}" onclick="_disToggleRarity('${r}')">${_RARITY_NAMES[r] || r} ×${ids.length}</button>`;
+  }).join('');
+
+  const rows = shown.map(({ it, idx, range }) => {
+    const rc = RARITY_COLOR[it.rarity] || '#aea599';
+    const enh = it.enhance ? ` <span style="color:#e69419">+${it.enhance}</span>` : '';
+    const st = it.stars ? ` <span style="color:#ffcf4a">★${it.stars}</span>` : '';
+    const sel = _disSel.has(it.rowId);
+    const val = range[0] === range[1] ? `${range[0]}` : `${range[0]}-${range[1]}`;
+    return `<div class="dis-row${sel ? ' sel' : ''}" onclick="_disToggle(${it.rowId})">
+        <span class="dis-chk">${sel ? '✓' : ''}</span>
+        <div style="display:flex;align-items:center;justify-content:center">${_itemIcon(it, 26)}</div>
+        <span class="dis-name" style="color:${rc}">${_esc(it.name)}${enh}${st}</span>
+        <span class="dis-val">${typeof _nexumIconHtml === 'function' ? _nexumIconHtml(13) : ''} ${val}</span>
+        <button class="dis-one" onclick="event.stopPropagation();_disassembleConfirm(${idx})">${t('disassembleOneBtn')}</button>
       </div>`;
-    }).join('');
+  }).join('');
+
+  let sMin = 0, sMax = 0, n = 0;
+  all.forEach(r => { if (_disSel.has(r.it.rowId)) { sMin += r.range[0]; sMax += r.range[1]; n++; } });
+  const sum = sMin === sMax ? `${sMin}` : `${sMin}-${sMax}`;
+  const allOn = shown.length && shown.every(r => _disSel.has(r.it.rowId));
+
+  const rl = (lbl, rg) => rg ? `<li>${lbl}: ${rg[0] === rg[1] ? rg[0] : rg[0] + '-' + rg[1]}</li>` : '';
+  const G = typeof DISASSEMBLE_LIBERTY !== 'undefined' ? DISASSEMBLE_LIBERTY : {};
+  const R = typeof DISASSEMBLE_RUNE_LIBERTY !== 'undefined' ? DISASSEMBLE_RUNE_LIBERTY : {};
+  const P = r => typeof disassemblePetLiberty === 'function' ? disassemblePetLiberty(r) : null;
+  const N = _RARITY_NAMES;
   body.innerHTML = `
-    <div style="padding:16px">
-      <div class="db-rules">
-        <b>${t('disassembleHdr')}</b>
-        <ul>
-          <li>${tVars('disassembleRangeFmt', { r: _RARITY_NAMES.uncommon, min: (ranges.uncommon||[1,2])[0], max: (ranges.uncommon||[1,2])[1] })}</li>
-          <li>${tVars('disassembleRangeFmt', { r: _RARITY_NAMES.rare, min: (ranges.rare||[5,10])[0], max: (ranges.rare||[5,10])[1] })}</li>
-          <li>${tVars('disassembleRangeFmt', { r: _RARITY_NAMES.epic, min: (ranges.epic||[10,20])[0], max: (ranges.epic||[10,20])[1] })}</li>
-        </ul>
+    <div class="dis-wrap">
+      <details class="db-rules dis-rules">
+        <summary><b>${t('disassembleHdr')}</b> <span style="color:#968a7a">${t('disassemblePricesLbl')}</span></summary>
+        <div class="dis-rules-cols">
+          <div><b>${t('disassembleGearLbl')}</b><ul>${rl(N.uncommon, G.uncommon)}${rl(N.rare, G.rare)}${rl(N.epic, G.epic)}</ul></div>
+          <div><b>${t('disassemblePetLbl')}</b><ul>${rl(N.common, P('common'))}${rl(N.uncommon, P('uncommon'))}${rl(N.rare, P('rare'))}${rl(N.epic, P('epic'))}</ul></div>
+          <div><b>${t('disassembleRuneLbl')}</b><ul>${rl(N.uncommon, R.uncommon)}${rl(N.rare, R.rare)}${rl(N.epic, R.epic)}${rl(N.legendary, R.legendary)}</ul></div>
+        </div>
         <div class="imod-enh-chance">${t('seasonBurnNote')}</div>
+      </details>
+      <div class="dis-tabs">${tab('all', t('disassembleAllLbl'))}${tab('gear', t('disassembleGearLbl'))}${tab('pet', t('disassemblePetLbl'))}${tab('rune', t('disassembleRuneLbl'))}</div>
+      ${shown.length ? `<div class="dis-rars">
+        <button class="dis-rar${allOn ? ' on' : ''}" style="--rc:#d8cfbe" onclick="_disToggleAll()">${allOn ? t('disassembleNoneLbl') : t('disassembleSelAllLbl')}</button>${rarBtns}</div>` : ''}
+      <div class="dis-list">${rows || `<div class="db-phase">${t('disassembleEmptyLbl')}</div>`}</div>
+      <div class="dis-bar">
+        <span>${tVars('disassembleSelFmt', { n })} · ${typeof _nexumIconHtml === 'function' ? _nexumIconHtml(14) : ''} <b style="color:#7ee0c0">${sum}</b></span>
+        <button class="dis-go" ${n ? '' : 'disabled'} onclick="_disassembleSelected()">${t('disassembleSelBtn')}</button>
       </div>
-      ${rows || `<div class="db-phase">${t('disassembleEmptyLbl')}</div>`}
     </div>`;
+}
+function _disSetKind(k) { _disKind = k; updateDisassembleUI(); }
+function _disToggle(rowId) { if (_disSel.has(rowId)) _disSel.delete(rowId); else _disSel.add(rowId); updateDisassembleUI(); }
+function _disShown() { return _disRows().filter(r => _disKind === 'all' || _disKindOf(r.it) === _disKind); }
+function _disToggleRarity(r) {
+  const ids = _disShown().filter(x => x.it.rarity === r).map(x => x.it.rowId);
+  const on = ids.every(id => _disSel.has(id));
+  ids.forEach(id => on ? _disSel.delete(id) : _disSel.add(id));
+  updateDisassembleUI();
+}
+function _disToggleAll() {
+  const ids = _disShown().map(x => x.it.rowId);
+  const on = ids.length && ids.every(id => _disSel.has(id));
+  ids.forEach(id => on ? _disSel.delete(id) : _disSel.add(id));
+  updateDisassembleUI();
+}
+function _disassembleSelected() {
+  if (!player) return;
+  const picked = _disRows().filter(r => _disSel.has(r.it.rowId));
+  if (!picked.length) return;
+  const max = typeof DISASSEMBLE_BATCH_MAX !== 'undefined' ? DISASSEMBLE_BATCH_MAX : 100;
+  const list = picked.slice(0, max);
+  let mn = 0, mx = 0;
+  list.forEach(r => { mn += r.range[0]; mx += r.range[1]; });
+  // Ценное (эпик+, питомцы, руны от редкой) — перечисляется в подтверждении
+  // поимённо, чтобы его не разобрали случайно вместе с пачкой зелёных.
+  const pricey = list.filter(r => ['epic', 'legendary'].includes(r.it.rarity) || r.it.slot === 'pet'
+    || (r.it.slot === 'rune' && r.it.rarity !== 'uncommon'));
+  const names = pricey.slice(0, 8).map(r => '• ' + r.it.name + (r.it.enhance ? ' +' + r.it.enhance : '')).join('\n');
+  const msg = tVars('disassembleManyConfirmFmt', { n: list.length, min: mn, max: mx })
+    + (pricey.length ? '\n\n' + t('disassembleValuableLbl') + '\n' + names + (pricey.length > 8 ? '\n…' : '') : '');
+  if (!confirm(msg)) return;
+  if (typeof netItemDisassembleMany === 'function') netItemDisassembleMany(list.map(r => r.it.rowId));
+  list.forEach(r => _disSel.delete(r.it.rowId));
 }
 
 // Disassembling is irreversible, so it asks first and says exactly what the
@@ -6922,8 +7009,7 @@ function _disassembleConfirm(idx) {
   if (!player) return;
   const it = player.inventory[idx];
   if (!it) return;
-  const ranges = (typeof DISASSEMBLE_LIBERTY !== 'undefined') ? DISASSEMBLE_LIBERTY : {};
-  const range = ranges[it.rarity];
+  const range = _disRange(it);
   if (!range) return;
   if (!confirm(tVars('disassembleConfirmFmt', { name: it.name, min: range[0], max: range[1] }))) return;
   if (typeof netItemDisassemble === 'function') netItemDisassemble(idx, it.id, it.enhance || 0);
