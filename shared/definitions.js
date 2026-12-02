@@ -4684,9 +4684,9 @@ function seasonTicketPeriodOn(now = Date.now()) { return !SEASON_TICKET_END_AT |
 // 15 → 7.5 GRAM (14 ноября): цена снижена по просьбе владельца. Баланс GRAM —
 // numeric(24,8), так что дробная цена списывается точно.
 const SEASON_TICKET_GRAM_PRICE = 7.5;
-const SEASON_TICKET_XP_PCT = 200;      // x3 experience (+200%) — с 5-го сезона
+const SEASON_TICKET_XP_PCT = 300;      // x4 experience (+300%) — с 6-го сезона (было x3)
 const SEASON_TICKET_DROP_PCT = 60;     // +60 to the bonus loot re-roll chance
-const SEASON_TICKET_LIBERTY_PCT = 100; // +100% (relative) to the Liberty drop chance — x2
+const SEASON_TICKET_LIBERTY_PCT = 200; // +200% (relative) to the Liberty drop chance — x3 (было x2)
 
 // ── Clan levels & cumulative bonuses ──────────────────────────
 // Each level's bonus is the CUMULATIVE total at that level (not the increment).

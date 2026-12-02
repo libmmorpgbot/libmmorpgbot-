@@ -12001,8 +12001,8 @@ function packPriceHtml(gram, color) {
 // проверка и выдача, здесь только карточка. Порядок на вкладке — по цене
 // (_renderGramShopPanel), сезонный билет — первым.
 const _GRAM_SHOP_PKGS_UI = [
-  // Сезонный билет 5-го сезона — не предметы, а флаг (x3 опыт, +60% дроп,
-  // x2 Liberty, сезонные комнаты). Бонусы — строками на карточке
+  // Сезонный билет 6-го сезона — не предметы, а флаг (x4 опыт, +60% дроп, x3 Liberty,
+  // сезонные комнаты). Бонусы — строками на карточке
   // (_shopExtraRewardRows), цена — та же константа, что берёт сервер.
   { id:'season_ticket', gram: SEASON_TICKET_GRAM_PRICE, get label() { return t('seasonTicketShopLbl'); }, color:'#ffcf56', seasonTicket:true },
   // 4 активные книги (по классу) + зелёное (uncommon) оружие — mirror of
@@ -12228,7 +12228,7 @@ function _seasonTicketBonusList() {
   return [
     { icon: '⭐', text: tVars('seasonTicketXpRowFmt', { m: 1 + SEASON_TICKET_XP_PCT / 100 }) },
     { icon: '🎁', text: tVars('seasonTicketDropRowFmt', { n: SEASON_TICKET_DROP_PCT }) },
-    { icon: '💰', text: tVars('seasonTicketLibertyRowFmt', { n: SEASON_TICKET_LIBERTY_PCT }) },
+    { icon: '💰', text: tVars('seasonTicketLibertyRowFmt', { m: 1 + SEASON_TICKET_LIBERTY_PCT / 100 }) },
     { icon: '🎟', text: t('seasonTicketRoomsRow') },
   ];
 }
@@ -12504,7 +12504,8 @@ function _gramShopPkgHtml(pkg, bal) {
 
   return `<div class="gram-shop-card" style="border-color:${pkg.color}44">
     <div class="gram-shop-card-head">
-      <div>
+      ${pkg.seasonTicket ? `<img src="/images/season_ticket.png?v=2" alt="" onclick="_openSeasonTicketInfo()" style="width:64px;height:auto;margin-right:10px;cursor:pointer;filter:drop-shadow(0 2px 6px rgba(255,207,86,.35))">` : ''}
+      <div${pkg.seasonTicket ? ' style="flex:1"' : ''}>
         <div class="gram-shop-title" style="color:${pkg.color}">${pkg.label}</div>
         <div class="gram-shop-price">${packPriceHtml(pkg.gram)}</div>
       </div>
