@@ -12058,7 +12058,7 @@ const _GRAM_SHOP_PKGS_UI = [
   { id:'shop_artifact_e',  gram:120, shopTab:'rare', stock:5, rareKind:'artifact', color:'#c084fc', get label() { return t('shopRareArtifactLbl'); } },
   { id:'shop_rune_w_e',    gram:60,  shopTab:'rare', stock:5, rareKind:'runeW',  color:'#ff8a5c', get label() { return t('shopRareRuneWLbl'); } },
   { id:'shop_rune_a_e',    gram:30,  shopTab:'rare', stock:5, rareKind:'runeA',  color:'#6fc7ff', get label() { return t('shopRareRuneALbl'); } },
-  { id:'shop_star_shards', gram:30,  shopTab:'rare', weekly:1, rareKind:'shards', color:'#7ee0c0', stones:{ star_shard:5000 }, get label() { return t('shopRareShardsLbl'); } },
+  { id:'shop_star_shards', gram:50,  shopTab:'rare', weekly:1, rareKind:'shards', color:'#7ee0c0', stones:{ star_shard:5000 }, get label() { return t('shopRareShardsLbl'); } },
   // Сезонный билет 6-го сезона — не предметы, а флаг (x4 опыт, +60% дроп, x3 Liberty,
   // сезонные комнаты). Бонусы — строками на карточке
   // (_shopExtraRewardRows), цена — та же константа, что берёт сервер.

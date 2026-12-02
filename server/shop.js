@@ -141,7 +141,7 @@ const _GRAM_SHOP_PKGS = [
   { id:'shop_artifact_e',  gram:120, classArtifact:'epic', stock:5 },
   { id:'shop_rune_w_e',    gram:60,  rune:'epic', runeKinds:['weapon'], stock:5 },
   { id:'shop_rune_a_e',    gram:30,  rune:'epic', runeKinds:['armor'],  stock:5 },
-  { id:'shop_star_shards', gram:30,  stones:{ star_shard:5000 }, weekly:1 },
+  { id:'shop_star_shards', gram:50,  stones:{ star_shard:5000 }, weekly:1 },
 ];
 
 // Weapon IDs per class and rarity for the shop (reuses ITEM_DEF entries)
