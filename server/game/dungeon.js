@@ -246,8 +246,6 @@ function generateHub() {
     worldEntry: { req: WORLD_ENTRY_LEVEL },
     // Бездна — та же карта, что у Мира, свой пункт списка телепорта.
     abyssEntry: { req: ABYSS_ENTRY_LEVEL },
-    // Сезонная элитная фарм-зона 2 — пункт того же списка, за билетом.
-    farmEliteSeasonEntry: { req: FARM2_SEASON_ENTRY_LEVEL, requiresTicket: true },
     // Подземелье — третий пункт того же списка, со своим гейтом. Сама зона
     // (пустой зал с 7 телепортами по классам) живёт на своём этаже
     // (generateDungeonHub, ниже), здесь только запись для пада.

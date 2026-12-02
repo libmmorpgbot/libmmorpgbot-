@@ -2254,15 +2254,8 @@ function _buildArmGates() {
       { target: 'abyss', req: abe.req || 0, label: typeof t === 'function' ? t('abyssLbl') : 'Бездна' }
     );
   }
-  // Сезонная элитная фарм-зона 2 — за сезонным билетом, гейт 30.
-  const fes = dungeon.farmEliteSeasonEntry;
-  if (fes) {
-    _portalDestinations.push(
-      { target: 'farmEliteSeason', req: fes.req || 0, requiresTicket: true,
-        requiresParty: typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2,
-        label: typeof t === 'function' ? t('farmEliteSeasonLbl') : 'Сезонная элитная фарм-зона 2' }
-    );
-  }
+  // Сезонная элитная фарм-зона 2 в телепорте не показывается — вход только
+  // из «Событий» (_farm2SeasonModel, js/ui.js).
   // Подземелье — свой пункт в том же списке, со своим гейтом. Сама зона
   // (пустой зал с 7 телепортами по классам) живёт на своём этаже —
   // generateDungeonHub, server/game/dungeon.js.
