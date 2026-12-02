@@ -91,7 +91,7 @@ async function _fixClans(c, chunk) {
   return clans.map(r => Number(r.clan_id));
 }
 
-async function run({ user, password, excludeIds = [] }) {
+async function run({ user, password, excludeIds = [], onProgress = null }) {
   if (!password) throw Object.assign(new Error('no password'), { userMessage: 'Введите пароль админа базы' });
   const c = _adminClient(user || 'doadmin', password);
   try {
@@ -102,6 +102,7 @@ async function run({ user, password, excludeIds = [] }) {
   let deleted = 0, clansFixed = 0, clansDisbanded = 0;
   try {
     const ids = await _inactiveIds((sql, a) => c.query(sql, a), excludeIds);
+    if (onProgress) onProgress({ deleted: 0, total: ids.length });
     for (let i = 0; i < ids.length; i += CHUNK) {
       const chunk = ids.slice(i, i + CHUNK);
       await c.query('BEGIN');
@@ -133,6 +134,7 @@ async function run({ user, password, excludeIds = [] }) {
           }
         }
         await c.query('COMMIT');
+        if (onProgress) onProgress({ deleted, total: ids.length });
       } catch (e) {
         await c.query('ROLLBACK').catch(() => {});
         throw Object.assign(e, { userMessage: `Удаление остановлено: ${e.message}. Удалено до ошибки: ${deleted}` });

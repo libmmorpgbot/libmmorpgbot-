@@ -1435,21 +1435,37 @@ module.exports = function registerAdminRoutes(app, deps) {
       res.status(500).json({ error: 'Не удалось посчитать' });
     }
   });
+  // Удаление идёт В ФОНЕ: тысячи аккаунтов с каскадами — это минуты, а
+  // прокси перед сервером рвёт запрос раньше, и админ видел «ничего не
+  // происходит». POST проверяет подключение и сразу отвечает, ход и итог
+  // панель спрашивает GET /admin/purge-inactive/status. Задача одна на
+  // процесс; пароль живёт только в замыкании задачи.
+  let _purgeJob = null;   // { by, startedAt, running, deleted, total, result, error }
+  app.get('/admin/purge-inactive/status', guard, (req, res) => res.json(_purgeJob || { idle: true }));
   app.post('/admin/purge-inactive', guard, csrf, async (req, res) => {
     const b = req.body || {};
     if (b.confirm !== 'УДАЛИТЬ') return deny(res, req, 400, 'Нужно подтверждение: УДАЛИТЬ');
+    if (_purgeJob && _purgeJob.running) return deny(res, req, 409, 'Удаление уже идёт');
     const user = typeof b.user === 'string' && /^[a-z_][a-z0-9_]{0,62}$/i.test(b.user) ? b.user : 'doadmin';
+    const password = typeof b.password === 'string' ? b.password : '';
+    if (!password) return deny(res, req, 400, 'Введите пароль админа базы');
+    const by = who(req);
+    const job = _purgeJob = { by, startedAt: Date.now(), running: true, deleted: 0, total: null, result: null, error: null };
+    res.json({ started: true });
     try {
       const r = await require('../db/repos/purge').run({
-        user, password: typeof b.password === 'string' ? b.password : '', excludeIds: await _purgeExclude(),
+        user, password, excludeIds: await _purgeExclude(),
+        onProgress: p => { job.deleted = p.deleted; job.total = p.total; },
       });
-      await adminAuth.audit(who(req), 'purge_inactive', { meta: { by: who(req), ...r } });
+      job.result = r; job.deleted = r.deleted;
+      await adminAuth.audit(by, 'purge_inactive', { meta: { by, ...r } });
       ops.alert('admin.purge', 'Удалены неактивные аккаунты', null,
-        { админ: who(req), удалено: r.deleted, дней: r.days }).catch(() => {});
-      res.json(r);
+        { админ: by, удалено: r.deleted, дней: r.days }).catch(() => {});
     } catch (e) {
       console.error('[admin] purge:', e.message);
-      res.status(400).json({ error: e.userMessage || 'Удаление не удалось' });
+      job.error = e.userMessage || 'Удаление не удалось';
+    } finally {
+      job.running = false;
     }
   });
 

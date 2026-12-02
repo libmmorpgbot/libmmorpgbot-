@@ -266,8 +266,10 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="purge-status">—</div>
         <div class="give-row">
           <input id="purge-pass" type="password" autocomplete="off" placeholder="Пароль doadmin">
+          <input id="purge-word" type="text" autocomplete="off" placeholder="Напишите УДАЛИТЬ">
         </div>
         <div style="margin-top:8px"><button class="btn btn-red" id="purge-btn" onclick="purgeInactive()">Удалить</button></div>
+        <div style="font-size:12px;margin-top:8px" id="purge-msg"></div>
         <div style="font-size:11px;color:var(--text2);margin-top:8px">
           Удаляются ЦЕЛИКОМ все, кто не заходил 3 дня: вещи, прогресс, GRAM, лоты, история платежей. Вернуть нельзя.
           Кто сейчас в игре и админы не трогаются. Нужен пароль админа базы (doadmin) — приложение само историю
@@ -772,6 +774,7 @@ let _purgeTotal = 0;
 async function loadPurgeInactive() {
   const el = document.getElementById('purge-status');
   if (!el) return;
+  if (!_purgePoll) _purgeWatch();
   try {
     const d = await (await api('/admin/purge-inactive')).json();
     if (d.error) { el.textContent = d.error; return; }
@@ -784,22 +787,53 @@ async function loadPurgeInactive() {
     if (btn) { btn.disabled = !d.total; btn.style.opacity = d.total ? '1' : '.5'; btn.textContent = d.total ? `Удалить ${d.total}` : 'Удалить'; }
   } catch (e) { el.textContent = 'Не удалось посчитать'; }
 }
+// Подтверждение — словом в поле карточки, а не prompt(): во встроенном
+// браузере Telegram и в части мобильных prompt/confirm не показываются, и
+// кнопка «ничего не делала». Само удаление идёт на сервере в фоне — ход и
+// итог видны здесь же (опрос /admin/purge-inactive/status).
+function _purgeMsg(text, color) {
+  const el = document.getElementById('purge-msg');
+  if (el) { el.textContent = text; el.style.color = color || 'var(--text2)'; }
+}
+let _purgePoll = null;
+async function _purgeWatch() {
+  clearTimeout(_purgePoll);
+  try {
+    const d = await (await api('/admin/purge-inactive/status')).json();
+    if (d.idle) return;
+    if (d.running) {
+      _purgeMsg(d.total == null ? '⏳ Подключаюсь к базе и считаю…' : `⏳ Удаляю: ${d.deleted} из ${d.total}…`, '#f5c542');
+      _purgePoll = setTimeout(_purgeWatch, 2000);
+      return;
+    }
+    const btn = document.getElementById('purge-btn');
+    if (btn) btn.disabled = false;
+    if (d.error) { _purgeMsg('❌ ' + d.error, '#ef4444'); toast(d.error, false); }
+    else if (d.result) {
+      const r = d.result;
+      const t = `✅ Удалено аккаунтов: ${r.deleted}` + (r.clansDisbanded ? `, распущено пустых кланов: ${r.clansDisbanded}` : '') + (r.clansFixed ? `, сменён лидер в ${r.clansFixed} кланах` : '');
+      _purgeMsg(t, '#22c55e'); toast(t);
+    }
+    loadPurgeInactive();
+  } catch (e) { _purgePoll = setTimeout(_purgeWatch, 4000); }
+}
 async function purgeInactive() {
   const pass = document.getElementById('purge-pass').value;
-  if (!pass) { toast('Введите пароль doadmin', false); return; }
-  if (!_purgeTotal) { toast('Удалять некого', false); return; }
-  const word = prompt(`Будет удалено ${_purgeTotal} аккаунтов вместе с GRAM, вещами и историей. Вернуть нельзя.\n\nНапишите УДАЛИТЬ, чтобы подтвердить:`);
-  if (word !== 'УДАЛИТЬ') { toast('Отменено', false); return; }
+  const word = (document.getElementById('purge-word').value || '').trim().toUpperCase();
+  if (!_purgeTotal) { _purgeMsg('Удалять некого', '#ef4444'); return; }
+  if (!pass) { _purgeMsg('Введите пароль doadmin', '#ef4444'); return; }
+  if (word !== 'УДАЛИТЬ') { _purgeMsg(`Чтобы удалить ${_purgeTotal} аккаунтов, напишите в поле слово УДАЛИТЬ`, '#ef4444'); return; }
   const btn = document.getElementById('purge-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Удаляю…'; }
+  if (btn) btn.disabled = true;
+  _purgeMsg('⏳ Запускаю…', '#f5c542');
   try {
     const r = await api('/admin/purge-inactive', { method:'POST', body: JSON.stringify({ password: pass, confirm: 'УДАЛИТЬ' }) });
-    const d = await r.json();
-    if (r.ok) toast(`Удалено аккаунтов: ${d.deleted}` + (d.clansDisbanded ? `, распущено пустых кланов: ${d.clansDisbanded}` : ''));
-    else toast(d.error || 'Ошибка', false);
-  } catch (e) { toast('Ошибка', false); }
-  document.getElementById('purge-pass').value = '';
-  loadPurgeInactive();
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { _purgeMsg('❌ ' + (d.error || ('Ошибка ' + r.status)), '#ef4444'); if (btn) btn.disabled = false; return; }
+    document.getElementById('purge-pass').value = '';
+    document.getElementById('purge-word').value = '';
+    _purgeWatch();
+  } catch (e) { _purgeMsg('❌ Нет связи с сервером', '#ef4444'); if (btn) btn.disabled = false; }
 }
 
 // ── Комбо на неделю ────────────────────────────────────────
