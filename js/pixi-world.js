@@ -1127,13 +1127,17 @@ function _sweepSheets(now) {
   if (typeof state !== 'undefined' && state !== 'playing' && state !== 'dead') return;
   if (typeof forgetSheet !== 'function') return;
   const ownType = player && player.type;
+  // Свой надетый скин — тоже свой: без этого его листы выгружались через
+  // минуту без показа (сторона, в которую давно не смотрел, атака), а свой
+  // персонаж их обратно не заказывал — и рисовался кружком.
+  const ownSkin = player && typeof spriteKeyOf === 'function' ? spriteKeyOf(player) : null;
   const ownPet  = player && player.equipment && player.equipment.pet && player.equipment.pet.id;
   // Adopt whatever is resident but was never drawn — a fallback idle that the
   // real sheet overtook, a char-select preview, a full set some other path
   // loaded — so it expires like everything else instead of staying forever.
   const pinned = (id, key) => typeof isPinnedSheet === 'function' && isPinnedSheet(id, key);
   const adopt = (kind, root, own) => Object.keys(root).forEach(id => {
-    if (id === own || !root[id]) return;
+    if (id === own || (kind === 'p' && id === ownSkin) || !root[id]) return;
     if (kind === 'e') { if (!_sheetSeen.has('e|' + id)) _sheetSeen.set('e|' + id, now); return; }
     Object.keys(root[id]).forEach(key => {
       if (pinned(id, key)) return;
@@ -1150,7 +1154,7 @@ function _sweepSheets(now) {
     // Стойки, загруженные при входе (preloadAllSprites), держатся всегда.
     if (kind !== 'e' && pinned(id, key)) { _sheetSeen.delete(tag); return; }
     if (kind === 'p') {
-      if (id === ownType) { _sheetSeen.delete(tag); return; }
+      if (id === ownType || id === ownSkin) { _sheetSeen.delete(tag); return; }
       _freeTexSet(_pTex[id + '|' + key]); delete _pTex[id + '|' + key];
     } else if (kind === 'pet') {
       if (id === ownPet) { _sheetSeen.delete(tag); return; }
@@ -3055,9 +3059,20 @@ function _updatePlayer(dt, ts) {
   _plAura.visible = !!_selfAura;
   if (_selfAura) _drawAura(_plAura, player.x, player.y, ts, _selfAura);
 
-  const key      = getSpriteAnimKey(player);
-  const _psk     = spriteKeyOf(player);
-  const textures = _playerTextures(_psk, key);
+  // Нужный лист ещё не готов (догружается) — та же сторона в стойке, потом
+  // стойка спереди, потом листы класса вместо скина: персонаж не должен
+  // превращаться в кружок ни на кадр. Недостающий лист заказывается в полном
+  // размере, как и весь свой набор.
+  const want     = getSpriteAnimKey(player);
+  const _ownLd   = (id, k) => { if (typeof _loadOneSheet === 'function') _loadOneSheet(spriteCache, id, SPRITE_DEF[id], k); };
+  let   _psk     = spriteKeyOf(player);
+  let   _pgot    = _fallbackTextures(_playerTextures, _ownLd, _psk, want);
+  if (!_pgot && _psk !== player.type && player.type) {
+    _psk = player.type;
+    _pgot = _fallbackTextures(_playerTextures, _ownLd, _psk, SPRITE_DEF[_psk] && SPRITE_DEF[_psk].anims[want] ? want : 'front-idle');
+  }
+  const key      = _pgot ? _pgot.key : want;
+  const textures = _pgot && _pgot.tex;
   const def      = SPRITE_DEF[_psk];
   let usedSprite = false;
   if (textures && def) {
