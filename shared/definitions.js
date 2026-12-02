@@ -2631,7 +2631,8 @@ const ADV_SKILL_BOOK_CRAFT = { count: 10, chance: 1.0 };
 // Обмен книг (вкладка «Обмен» у мастера): 5 выбранных обычных книг → одна
 // выбранная обычная книга своего класса (навык, пассивка класса или общая
 // пассивка). Легендарные (2 профессия) в обмен не идут и из него не выходят.
-const BOOK_EXCHANGE = { count: 5 };
+// count книг → 1 выбранная книга; кратно count: 10 → 2, 15 → 3 … до maxQty штук за раз.
+const BOOK_EXCHANGE = { count: 5, maxQty: 10 };
 function isExchangeBook(def) { return !!def && !def.advSkillKey && !!(def.skillKey || def.passiveId); }
 function bookExchangeTargets(cls) {
   return CRAFT_MATS.filter(m => isExchangeBook(m) && (!m.forClass || m.forClass === cls));

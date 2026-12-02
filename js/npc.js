@@ -1523,7 +1523,9 @@ function _bxStep(id, d) {
   const have = countMaterial(id);
   const cur = _bxGive[id] || 0;
   const next = Math.max(0, Math.min(have, cur + d));
-  if (d > 0 && _bxTotal() >= (ADV_SKILL_BOOK_CRAFT.count || 10)) return;
+  // Потолок — больший из двух обменов: кратный (5 × maxQty) или 10 → легендарная.
+  const cap = Math.max((ADV_SKILL_BOOK_CRAFT.count || 10), ((BOOK_EXCHANGE.count || 5) * (BOOK_EXCHANGE.maxQty || 1)));
+  if (d > 0 && _bxTotal() >= cap) return;
   if (next) _bxGive[id] = next; else delete _bxGive[id];
   _setCraftsmanTab('exchange');
 }
@@ -1557,7 +1559,9 @@ function _craftsmanExchangeTab() {
   const own = _bxOwnBooks();
   const targets = typeof bookExchangeTargets === 'function' ? bookExchangeTargets(cls) : [];
   const legends = typeof advBooksForClass === 'function' ? advBooksForClass(cls) : [];
-  const can5 = !_bxBusy && total === N5 && !!_bxTarget;
+  // Кратно N5: 5 → 1 книга, 10 → 2, …
+  const swapQty = total > 0 && total % N5 === 0 && total <= N5 * ((BOOK_EXCHANGE && BOOK_EXCHANGE.maxQty) || 1) ? total / N5 : 0;
+  const can5 = !_bxBusy && swapQty > 0 && !!_bxTarget;
   const can10 = !_bxBusy && total === N10;
   const cell = (def, on, onclick, extra = '') => `<div class="craft-item-cell${on ? ' craftable' : ''}" onclick="${onclick}" style="--rc:${RARITY_COLOR[def.rarity] || '#aea599'};${on ? 'box-shadow:0 0 0 2px #ffcf4a' : ''}">
       <div class="craft-item-cell-icon">${_itemIcon(def, 32)}</div>
@@ -1567,7 +1571,7 @@ function _craftsmanExchangeTab() {
   let html = `<div style="font-size:11.5px;color:#bfa98a;line-height:1.45;margin:4px 0 10px">${tVars('bxHintFmt', { a: N5, b: N10 })}</div>`;
   // 1. что отдаём
   html += `<div class="craft-group-hdr" style="display:flex;align-items:center;gap:8px">${tt('bxGiveHdr', 'Отдать книги')}
-    <span style="margin-left:auto;color:${total === N5 || total === N10 ? '#98e456' : '#e6ac19'}">${tVars('bxPickedFmt', { n: total })}</span></div>`;
+    <span style="margin-left:auto;color:${swapQty || total === N10 ? '#98e456' : '#e6ac19'}">${tVars('bxPickedFmt', { n: total })}</span></div>`;
   html += `<div style="display:flex;gap:6px;margin:0 0 8px">
     <button class="shop-btn" style="flex:1;padding:6px" onclick="_bxAuto(${N5})">${tVars('bxAutoFmt', { n: N5 })}</button>
     <button class="shop-btn" style="flex:1;padding:6px" onclick="_bxAuto(${N10})">${tVars('bxAutoFmt', { n: N10 })}</button>
@@ -1592,7 +1596,7 @@ function _craftsmanExchangeTab() {
   html += `<div class="craft-group-hdr">${tVars('bxSwapHdrFmt', { n: N5 })}</div>
     <div class="craft-items-grid">${targets.map(d => cell(d, _bxTarget === d.id, `_bxPickTarget('${d.id}')`)).join('')}</div>
     <button class="shop-btn craft-do-btn${can5 ? '' : ' disabled'}" style="margin:8px 0 14px" onclick="bookExchangeDo()">${
-      _bxTarget ? tVars('bxSwapBtnFmt', { n: N5, name: (CRAFT_MATS.find(m => m.id === _bxTarget) || {}).name || '' }) : tt('bxPickTarget', 'Выберите книгу выше')}</button>`;
+      _bxTarget ? tVars('bxSwapBtnFmt', { n: swapQty ? total : N5, name: ((swapQty > 1 ? swapQty + '× ' : '') + ((CRAFT_MATS.find(m => m.id === _bxTarget) || {}).name || '')) }) : tt('bxPickTarget', 'Выберите книгу выше')}</button>`;
   // 3. 10 → случайная легендарная
   html += `<div class="craft-group-hdr" style="color:#f5c542">${tVars('bxLegendHdrFmt', { n: N10 })}</div>
     <div class="craft-items-grid">${legends.map(d => cell(d, false, '')).join('')}</div>
@@ -1607,7 +1611,8 @@ function openAdvBookCraftModal() { _setCraftsmanTab('exchange'); }
 function bookExchangeDo() {
   if (!player || _bxBusy) return;
   const N5 = (typeof BOOK_EXCHANGE !== 'undefined' && BOOK_EXCHANGE.count) || 5;
-  if (_bxTotal() !== N5 || !_bxTarget) return;
+  const tot = _bxTotal();
+  if (!tot || tot % N5 !== 0 || !_bxTarget) return;
   _bxBusy = true;
   if (typeof netBookExchange === 'function') netBookExchange({ ..._bxGive }, _bxTarget);
 }
@@ -1618,7 +1623,7 @@ function craftAdvSkillBook() {
   _bxBusy = true;
   if (typeof netCraftAdvSkillBook === 'function') netCraftAdvSkillBook({ ..._bxGive });
 }
-function _bxDone(id, ok) {
+function _bxDone(id, ok, qty) {
   _bxBusy = false;
   _bxGive = {};
   const book = CRAFT_MATS.find(m => m.id === id);
@@ -1626,11 +1631,11 @@ function _bxDone(id, ok) {
   _setCraftsmanTab('exchange');
   showCraftResult({
     ok: !!ok, icon: book ? _itemIcon(book, 64) : iconHTML('book', 64, '#f5c542'),
-    name: book ? book.name : '', color: book ? RARITY_COLOR[book.rarity] : '#f5c542',
+    name: book ? book.name + (qty > 1 ? ` ×${qty}` : '') : '', color: book ? RARITY_COLOR[book.rarity] : '#f5c542',
   });
 }
 function onAdvSkillBookCrafted(success, id) { _bxDone(id, success); }
-function onBookExchanged(id) { if (id === _bxTarget) _bxTarget = null; _bxDone(id, true); }
+function onBookExchanged(id, qty) { if (id === _bxTarget) _bxTarget = null; _bxDone(id, true, qty); }
 function onAdvSkillBookCraftError(msg) { _bxBusy = false; _shopMsg(msg || t('genericErrorLbl')); _setCraftsmanTab('exchange'); }
 function onBookExchangeError(msg) { _bxBusy = false; _shopMsg(msg || t('genericErrorLbl')); _setCraftsmanTab('exchange'); }
 

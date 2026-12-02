@@ -410,6 +410,7 @@ async function craft(db, playerId, family, index) {
 // give — { bookId: qty } из сумки: только обычные книги (навыки и пассивки,
 // isExchangeBook), ровно `need` штук. Списываются по одному виду за раз; не
 // хватило любого — отказ, и вся транзакция откатывается.
+// need — ровно столько книг; либо { multipleOf, max } — кратно multipleOf, не больше max.
 async function _takeBooks(db, playerId, give, need, why) {
   if (!give || typeof give !== 'object' || Array.isArray(give)) err('bad_books', 'Выберите книги');
   const entries = Object.entries(give).map(([id, q]) => [String(id), Math.floor(Number(q))]).filter(([, q]) => q > 0);
@@ -419,7 +420,11 @@ async function _takeBooks(db, playerId, give, need, why) {
     if (!isExchangeBook(CRAFT_MATS.find(m => m.id === id))) err('bad_books', 'Эту книгу нельзя обменять');
     total += q;
   }
-  if (total !== need) err('bad_books', `Выберите ровно ${need} книг (выбрано ${total})`);
+  if (typeof need === 'object') {
+    if (!total || total % need.multipleOf !== 0 || total > need.max) {
+      err('bad_books', `Выберите ${need.multipleOf}, ${need.multipleOf * 2}… книг — кратно ${need.multipleOf} (выбрано ${total})`);
+    }
+  } else if (total !== need) err('bad_books', `Выберите ровно ${need} книг (выбрано ${total})`);
   for (const [id, q] of entries) {
     if (!await items.removeQty(db, playerId, id, q, { reason: why, refType: 'books' })) {
       const def = CRAFT_MATS.find(m => m.id === id);
@@ -461,10 +466,14 @@ async function exchangeBooks(db, playerId, give, targetId) {
   const cls = await _classOf(db, playerId);
   const target = bookExchangeTargets(cls).find(m => m.id === String(targetId));
   if (!target) err('bad_target', 'Эту книгу нельзя получить обменом для вашего класса');
-  await _takeBooks(db, playerId, give, BOOK_EXCHANGE.count, 'craft_mats');
-  const rowId = await items.add(db, playerId, target.id, { source: 'craft', sourceRef: 'bookswap:' + target.id });
+  // Кратно count: 5 книг → 1, 10 → 2, … (не больше maxQty за раз).
+  const N = BOOK_EXCHANGE.count;
+  const entries = await _takeBooks(db, playerId, give, { multipleOf: N, max: N * (BOOK_EXCHANGE.maxQty || 1) }, 'craft_mats');
+  const spent = entries.reduce((s, [, q]) => s + q, 0);
+  const qty = Math.floor(spent / N);
+  const rowId = await items.add(db, playerId, target.id, { qty, source: 'craft', sourceRef: 'bookswap:' + target.id });
   if (rowId === null) err('no_room', 'Инвентарь полон');
-  return { outcome: 'success', itemId: target.id, rowId, spent: BOOK_EXCHANGE.count };
+  return { outcome: 'success', itemId: target.id, rowId, spent, qty };
 }
 
 // ── pet ─────────────────────────────────────────────────────────────────────

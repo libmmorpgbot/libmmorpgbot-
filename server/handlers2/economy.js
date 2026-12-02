@@ -324,9 +324,9 @@ module.exports = function registerEconomy(s, safeOn, deps) {
       if (typeof target !== 'string') fail('Выберите книгу, которую хотите получить', 'bad_target');
       const res = await craft.exchangeBooks(t, pid, give || null, target);
       await pushAll(t);
-      s.socket.emit('bookExchanged', { id: res.itemId });
+      s.socket.emit('bookExchanged', { id: res.itemId, qty: res.qty });
       return res;
-    }, r => r && { itemId: r.itemId, spent: r.spent }));
+    }, r => r && { itemId: r.itemId, spent: r.spent, qty: r.qty }));
 
   // Enchant stones stopped being craftable before this port, and the refusal is
   // kept rather than dropped: the button is still in the shipped client, and a

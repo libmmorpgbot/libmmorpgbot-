@@ -6254,7 +6254,7 @@ function _initPetCraftHandlers(s) {
   s.on('craftAdvSkillBookError', ({ msg }) => {
     if (typeof onAdvSkillBookCraftError === 'function') onAdvSkillBookCraftError(msg);
   });
-  s.on('bookExchanged', ({ id }) => { if (typeof onBookExchanged === 'function') onBookExchanged(id); });
+  s.on('bookExchanged', ({ id, qty }) => { if (typeof onBookExchanged === 'function') onBookExchanged(id, qty); });
   s.on('bookExchangeError', ({ msg }) => { if (typeof onBookExchangeError === 'function') onBookExchangeError(msg); });
 
   // Loot box opening — same "inventorySync already landed" shape as the
