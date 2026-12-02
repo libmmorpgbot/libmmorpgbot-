@@ -177,7 +177,9 @@ const SPRITE_DEF = {
 // its fixed 0.62 (js/pixi-world.js _updatePlayer/_updatePet): position the
 // sprite box so this fraction lines up with the pet's world (x,y).
 if (typeof SKINS !== 'undefined') {
-  for (const s of SKINS) SPRITE_DEF[s.id] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, anims: _skinAnims(s.id) };
+  // runStride — замерено по Right - Running скинов (опорная нога 10.3–11 px
+  // листа за кадр), см. runAnimFps.
+  for (const s of SKINS) SPRITE_DEF[s.id] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, runStride: 10.5, anims: _skinAnims(s.id) };
 }
 
 const PET_SPRITE_DEF = {
@@ -759,7 +761,10 @@ function runAnimFps(type, speed) {
   const def = SPRITE_DEF[type];
   if (!def) return 15;
   const dh = (typeof _PLAYER_DISPLAY_H !== 'undefined' ? _PLAYER_DISPLAY_H : 74.8) * (def.dispScale || 1);
-  const px = RUN_STRIDE_SRC_PX * dh / (def.frameH || 128);
+  // Свой шаг у листа, если он не такой, как у классов: у скинов (10 кадров
+  // на цикл, другой масштаб) опорная нога проходит ~10.5 px листа за кадр —
+  // с общими 4.5 ноги перебирали в 2.3 раза быстрее, чем персонаж ехал.
+  const px = (def.runStride || RUN_STRIDE_SRC_PX) * dh / (def.frameH || 128);
   return Math.max(12, Math.min(48, speed / px));
 }
 // Сглаженная фактическая скорость сущности (px/с) — по ней runAnimFps. Не
