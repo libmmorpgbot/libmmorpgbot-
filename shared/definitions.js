@@ -2235,6 +2235,16 @@ const FARM2_DAILY_MINUTES = 120; // per-player cap inside the zone, resets daily
 // sits inside arm 2's own 21-40 range (ARM_OFFSETS[1] = 20), so these are
 // already the species tuned for this level band; only the level/stats differ.
 const FARM2_SPECIES = FARM_SPECIES;
+// ── Сезонная элитная фарм-зона 2 ────────────────────────────────────────────
+// Общий этаж за сезонным билетом (как сезонные крылья Фарм-зон): та же карта
+// и те же монстры, что в Элитной фарм-зоне (30-40 ур., пачки), но без группы,
+// лобби и дневного лимита — входят с телепорта хаба по одному. Вход с
+// FARM2_SEASON_ENTRY_LEVEL, опыт FARM2_SEASON_XP_PER_KILL за любого монстра,
+// шанс ВСЕГО дропа Элитной зоны (таблица _rollFarm2Loot, Liberty, руда) ×
+// FARM2_SEASON_DROP_MULT. generateFarmZone2({ season: true }), server/game/dungeon.js.
+const FARM2_SEASON_ENTRY_LEVEL = 30;
+const FARM2_SEASON_XP_PER_KILL = 2000;
+const FARM2_SEASON_DROP_MULT = 2;
 
 // Kill-loot rolls (_rollFarm2Loot, server/index.js) — flat 0-1 chances, one
 // independent roll per kind per kill, same convention as FARM_SHARD_CHANCE/
@@ -4683,7 +4693,7 @@ const SEASON_TICKET_END_AT = SEASON_END_AT;   // билет — до конца 
 function seasonTicketPeriodOn(now = Date.now()) { return !SEASON_TICKET_END_AT || now < SEASON_TICKET_END_AT; }
 // 15 → 7.5 GRAM (14 ноября): цена снижена по просьбе владельца. Баланс GRAM —
 // numeric(24,8), так что дробная цена списывается точно.
-const SEASON_TICKET_GRAM_PRICE = 7.5;
+const SEASON_TICKET_GRAM_PRICE = 15;
 const SEASON_TICKET_XP_PCT = 300;      // x4 experience (+300%) — с 6-го сезона (было x3)
 const SEASON_TICKET_DROP_PCT = 60;     // +60 to the bonus loot re-roll chance
 const SEASON_TICKET_LIBERTY_PCT = 200; // +200% (relative) to the Liberty drop chance — x3 (было x2)
@@ -5568,6 +5578,7 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SPECIES_GEAR_SLOTS, FARM_HIGH_SPECIES_SKILL_BOOKS,
   FARM_HIGH_SPECIES_ADV_BOOKS, FARM_HIGH_SPECIES_PASSIVE_BOOKS,
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
+  FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_DROP_MULT,
   ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, ABYSS_GEAR_RARITY_SWAP,
   WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_LIBERTY_CHANCE,
   WORLD_BOSS_HP_MULT, WORLD_BOSS_DROP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT,

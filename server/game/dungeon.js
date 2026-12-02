@@ -1,4 +1,4 @@
-const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES,
+const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES, FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL,
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB, DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_SLAM } = require('../../shared/definitions');
 
@@ -246,6 +246,8 @@ function generateHub() {
     worldEntry: { req: WORLD_ENTRY_LEVEL },
     // Бездна — та же карта, что у Мира, свой пункт списка телепорта.
     abyssEntry: { req: ABYSS_ENTRY_LEVEL },
+    // Сезонная элитная фарм-зона 2 — пункт того же списка, за билетом.
+    farmEliteSeasonEntry: { req: FARM2_SEASON_ENTRY_LEVEL, requiresTicket: true },
     // Подземелье — третий пункт того же списка, со своим гейтом. Сама зона
     // (пустой зал с 7 телепортами по классам) живёт на своём этаже
     // (generateDungeonHub, ниже), здесь только запись для пада.
@@ -804,8 +806,12 @@ function generateWorld(opts = {}) {
 // tick-loop comment), but a hit on any one member wakes the whole pack
 // (Room.js's _wakePack) — and running full (non-halved) monsterStatsAtLevel()
 // stats, scaled by FARM2_STAT_MULT, at FARM2_SPD_MULT move speed.
-function generateFarmZone2() {
-  const rng = seededRng(2026 * 1337 + 777 + 900);
+// opts.season — Сезонная элитная фарм-зона 2 (FARM2_SEASON_*): та же
+// геометрия и монстры, свой опыт за убийство и метка eliteSeason (по ней
+// world.js удваивает шансы дропа). Общий этаж за билетом, не инстанс группы.
+function generateFarmZone2(opts = {}) {
+  const season = !!opts.season;
+  const rng = seededRng(2026 * 1337 + 777 + 900 + (season ? 31 : 0));
   const roomSize = FARM2_ROOM;
   const halfRoom = Math.floor(roomSize / 2);
   // Fork column (x) and the entrance corridor's own row (y) — leaves
@@ -900,13 +906,13 @@ function generateFarmZone2() {
         const hp = Math.max(1, Math.round(stats.hp * FARM2_STAT_MULT));
         const atk = Math.max(1, Math.round(stats.atk * FARM2_STAT_MULT));
         const enemy = {
-          id: `farm2_${ri}_${eid++}`, ...d, isBoss: false, arm: 'farmZone2', farmZone2: true,
+          id: `${season ? 'farm2s' : 'farm2'}_${ri}_${eid++}`, ...d, isBoss: false, arm: 'farmZone2', farmZone2: true, eliteSeason: season,
           rlvl: lvl,
           name: monsterNameAtLevel(d.name, localLvl, false, d.fem, maxLocalLvl),
           color: monsterColorAtLevel(d.color, d.endColor, localLvl, false, maxLocalLvl),
           maxHp: hp, hp,
           atk, def: stats.def, spd: d.spd * FARM2_SPD_MULT,
-          xp: FARM2_XP_PER_KILL, gold: goldAtLevel(lvl),
+          xp: season ? FARM2_SEASON_XP_PER_KILL : FARM2_XP_PER_KILL, gold: goldAtLevel(lvl),
           x: ex, y: ey, spawnX: ex, spawnY: ey,
           // Passive: standard aggroR (still the de-aggro leash distance —
           // see Room.js's own tick-loop comment), never self-pulled. Room.js
@@ -933,7 +939,9 @@ function generateFarmZone2() {
     grid, rooms, w, h,
     spawn,
     returnPad,
-    farmZone2: { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: FARM2_ENTRY_LEVEL, partySize: FARM2_PARTY_SIZE },
+    farmZone2: season
+      ? { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: FARM2_SEASON_ENTRY_LEVEL, seasonWing: true }
+      : { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: FARM2_ENTRY_LEVEL, partySize: FARM2_PARTY_SIZE },
     enemies: enemyList,
   };
 }

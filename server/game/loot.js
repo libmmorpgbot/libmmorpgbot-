@@ -313,7 +313,8 @@ function _rollFarmHighLoot(inv, eid, mult = 1, opts = {}) {
 // on the one book roll that lands. Liberty is NOT rolled here — it's
 // currency (nexum), rolled and granted by the attack/skillAttack handlers
 // the same way COOP_LIBERTY_CHANCE is (see FARM2_LIBERTY_CHANCE there).
-function _rollFarm2Loot(inv) {
+// mult — множитель ко всем шансам (Сезонная элитная зона: FARM2_SEASON_DROP_MULT).
+function _rollFarm2Loot(inv, mult = 1) {
   const granted = [];
   function addMat(id, qty) {
     const mat = CRAFT_MATS.find(m => m.id === id);
@@ -323,19 +324,19 @@ function _rollFarm2Loot(inv) {
     const box = BOX_DEF.find(b => b.id === id);
     if (box && _invAdd(inv, { ...box, qty })) granted.push({ id: box.id, name: box.name, rarity: box.rarity, qty });
   }
-  if (Math.random() < FARM2_BOX_RARE_CHANCE) addBox('box_rare', 1);
-  if (Math.random() < FARM2_BOX_UNCOMMON_CHANCE) addBox('box_uncommon', 1);
-  if (Math.random() < FARM2_NORM_STONE_CHANCE) addMat('norm_stone', 1);
-  if (Math.random() < FARM2_BLESS_STONE_CHANCE) addMat('bless_stone', 1);
-  if (Math.random() < FARM2_EPIC_RECIPE_CHANCE) addMat('rece', 1);
-  if (Math.random() < FARM2_LEGENDARY_RECIPE_CHANCE) addMat('recl', 1);
-  if (Math.random() < FARM2_ADV_SKILL_BOOK_CHANCE) {
+  if (Math.random() < FARM2_BOX_RARE_CHANCE * mult) addBox('box_rare', 1);
+  if (Math.random() < FARM2_BOX_UNCOMMON_CHANCE * mult) addBox('box_uncommon', 1);
+  if (Math.random() < FARM2_NORM_STONE_CHANCE * mult) addMat('norm_stone', 1);
+  if (Math.random() < FARM2_BLESS_STONE_CHANCE * mult) addMat('bless_stone', 1);
+  if (Math.random() < FARM2_EPIC_RECIPE_CHANCE * mult) addMat('rece', 1);
+  if (Math.random() < FARM2_LEGENDARY_RECIPE_CHANCE * mult) addMat('recl', 1);
+  if (Math.random() < FARM2_ADV_SKILL_BOOK_CHANCE * mult) {
     const pool = CRAFT_MATS.filter(m => m.advSkillKey).map(m => m.id);
     if (pool.length) addMat(pool[Math.floor(Math.random() * pool.length)], 1);
   }
   // One random EPIC-tier unique weapon — see FARM2_UNIQUE_WEAPON_CHANCE's
   // own comment on why this is the one deliberate exception to `noDrop`.
-  if (Math.random() < FARM2_UNIQUE_WEAPON_CHANCE) {
+  if (Math.random() < FARM2_UNIQUE_WEAPON_CHANCE * mult) {
     const pool = ITEM_DEF.filter(d => d.unique && d.rarity === 'epic');
     if (pool.length) {
       const w = pool[Math.floor(Math.random() * pool.length)];

@@ -59,6 +59,9 @@ const FLOOR_IDS = {
   // Бездна — та же открытая карта, что у Мира, монстры 60 уровня ×2
   // (generateWorld({ abyss: true }), блок ABYSS_* в shared/definitions.js).
   abyss: 28,
+  // Сезонная элитная фарм-зона 2 — общий этаж за сезонным билетом
+  // (generateFarmZone2({ season: true }), блок FARM2_SEASON_*).
+  farmEliteSeason: 29,
 };
 
 // armIdx (1-4) is the enemy-level/species-curve identity FLOOR_ENEMIES/
@@ -83,6 +86,7 @@ const FLOOR_REGISTRY = [
   { id: FLOOR_IDS.farmHighSeason, key: 'farmHighSeason', generate: () => generateFarmHighSeason() },
   { id: FLOOR_IDS.openWorld, key: 'openWorld', generate: () => generateWorld() },
   { id: FLOOR_IDS.abyss,     key: 'abyss',     generate: () => generateWorld({ abyss: true }) },
+  { id: FLOOR_IDS.farmEliteSeason, key: 'farmEliteSeason', generate: () => generateFarmZone2({ season: true }) },
   { id: FLOOR_IDS.tournament, key: 'tournament', generate: () => generateTournamentPit() },
   { id: FLOOR_IDS.trial,     key: 'trial',     generate: () => generateTrial() },
   { id: FLOOR_IDS.dungeon,             key: 'dungeon',             generate: () => generateDungeonHub() },
@@ -99,7 +103,7 @@ const FLOOR_REGISTRY = [
 // событий не меняется — только то, чем клиент рисует пол и стены.
 const AE_EVENT_BIOME = {
   arena: 'lair', pvpArena: 'desert', race10: 'abyss', fear: 'lava', coop: 'forest',
-  farmZone2: 'swamp', guildWar: 'fortress', trial: 'forest',
+  farmZone2: 'swamp', farmEliteSeason: 'grave', guildWar: 'fortress', trial: 'forest',
 };
 for (const f of FLOOR_REGISTRY) {
   const biome = AE_EVENT_BIOME[f.key];

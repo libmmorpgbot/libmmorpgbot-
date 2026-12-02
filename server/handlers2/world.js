@@ -40,7 +40,7 @@ const { query } = require('../db');
 const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
-  FARM2_LIBERTY_CHANCE, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
+  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
   DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
@@ -90,7 +90,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     bottom: 'Нижний коридор', right: 'Правый коридор',
     guildWar: 'Война гильдий', farmZone: 'Фарм-зона', farmHigh: 'Фарм зона 2',
     farmZone2: 'Элитная фарм-зона', farmSeason: 'Сезонное крыло', farmHighSeason: 'Сезонное крыло Фарм зоны 2',
-    openWorld: 'Мир', abyss: 'Бездна',
+    openWorld: 'Мир', abyss: 'Бездна', farmEliteSeason: 'Сезонная элитная фарм-зона 2',
     arena: 'Арена мирового босса', pvpArena: 'Арена 3×3', race10: 'Кровавая Башня',
     fear: 'Страх', coop: 'Сотрудничество', tournament: 'Турнир', trial: 'Испытание',
     dungeon: 'Подземелье',
@@ -554,7 +554,9 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // к дропу ниже бросает её же второй раз.
     // Элитный монстр сезонного крыла: та же таблица зоны, но шанс каждого
     // броска x ELITE_MOB_DROP_MULT (руда ниже — тоже).
-    const dropMult = result.elite ? (ELITE_MOB_DROP_MULT || 1) : 1;
+    // Сезонная элитная зона — ×FARM2_SEASON_DROP_MULT и здесь (руда ниже).
+    const dropMult = (result.elite ? (ELITE_MOB_DROP_MULT || 1) : 1)
+      * (result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1);
     // Мир — таблица Фарм зоны 2 (те же виды, та же полоса рукава 3); Владыке
     // Мира — она же с WORLD_BOSS_DROP_MULT к каждому шансу.
     const worldMult = result.isBoss ? (WORLD_BOSS_DROP_MULT || 1) : 1;
@@ -567,7 +569,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
       // Владыка Подземелья — дроп Владыки Мира (та же таблица с тем же
       // множителем), а не таблица личей со свитками.
       : result.dungeonBoss ? loot._rollFarmHighLoot(inv, result.eid, worldMult)
-      : result.farmZone2 ? loot._rollFarm2Loot(inv)
+      // Сезонная элитная зона — та же таблица, шансы ×FARM2_SEASON_DROP_MULT.
+      : result.farmZone2 ? loot._rollFarm2Loot(inv, result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1)
       : result.dungeon   ? loot._rollDungeonLoot(inv, result.eid, result.dungeonClass)
       : loot._rollMobLoot(inv, result.eid, result.rlvl, dropMult);
     out.items = rollTable(scratch) || [];
@@ -807,7 +810,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // it, being a fixed per-mode rate its own balance is built on.
     const ticketLibertyMult = ticketOn ? 1 + (SEASON_TICKET_LIBERTY_PCT || 0) / 100 : 1;
     const libertyChance = result.arm === 'coop' ? (COOP_LIBERTY_CHANCE || 0)
-      : result.farmZone2 ? (FARM2_LIBERTY_CHANCE || 0) * ticketLibertyMult
+      : result.farmZone2 ? (FARM2_LIBERTY_CHANCE || 0) * ticketLibertyMult * (result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1)
       : result.farmZone ? (FARM_LIBERTY_CHANCE || 0) * ticketLibertyMult
       : result.farmHigh ? (FARM_HIGH_LIBERTY_CHANCE || 0) * ticketLibertyMult
       : (result.openWorld || result.dungeonBoss) ? (WORLD_LIBERTY_CHANCE || 0) * ticketLibertyMult

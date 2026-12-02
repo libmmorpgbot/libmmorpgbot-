@@ -2254,6 +2254,14 @@ function _buildArmGates() {
       { target: 'abyss', req: abe.req || 0, label: typeof t === 'function' ? t('abyssLbl') : 'Бездна' }
     );
   }
+  // Сезонная элитная фарм-зона 2 — за сезонным билетом, гейт 30.
+  const fes = dungeon.farmEliteSeasonEntry;
+  if (fes) {
+    _portalDestinations.push(
+      { target: 'farmEliteSeason', req: fes.req || 0, requiresTicket: true,
+        label: typeof t === 'function' ? t('farmEliteSeasonLbl') : 'Сезонная элитная фарм-зона 2' }
+    );
+  }
   // Подземелье — свой пункт в том же списке, со своим гейтом. Сама зона
   // (пустой зал с 7 телепортами по классам) живёт на своём этаже —
   // generateDungeonHub, server/game/dungeon.js.
@@ -2460,10 +2468,11 @@ function _openPortalModal() {
   _portalModalOpen = true;
   const lvl = (player && player.lvl) || 1;
   const rowsHtml = _portalDestinations.map(d => {
-    const locked = d.req > 0 && lvl < d.req;
-    const sub = d.req > 0
+    const noTicket = !!d.requiresTicket && !_seasonTicketOn();
+    const locked = (d.req > 0 && lvl < d.req) || noTicket;
+    const sub = (d.req > 0
       ? (typeof t === 'function' ? `${t('levelAbbrev')} ${d.req}` : `Ур. ${d.req}`)
-      : '';
+      : '') + (d.requiresTicket ? ` · 🎟 ${typeof t === 'function' ? t('ticketShortLbl') : 'билет'}` : '');
     return `<div class="shop-row" style="cursor:pointer;touch-action:manipulation;${locked ? 'opacity:.7' : 'border-color:rgba(79,195,255,0.35)'}" onclick="_pickPortalDestination('${d.target}')">
       <div class="shop-item-icon">${locked ? '🔒' : '🌀'}</div>
       <div class="shop-item-info">
@@ -2501,6 +2510,11 @@ function _pickPortalDestination(target) {
   const lvl = (player && player.lvl) || 1;
   if (d.req > 0 && lvl < d.req) {
     dmgNum(player.x, player.y - 40, typeof tVars === 'function' ? tVars('lockedNeedLevel', { n: d.req }) : `🔒 Нужен ${d.req} уровень`, '#f17e8b');
+    return;
+  }
+  // Пускает сервер (TICKET_ONLY, server/world.js); здесь — только подсказка.
+  if (d.requiresTicket && !_seasonTicketOn()) {
+    dmgNum(player.x, player.y - 40, typeof t === 'function' ? t('lockedNeedTicket') : '🔒 Нужен сезонный билет', '#f17e8b');
     return;
   }
   _portalDismissed = true;
