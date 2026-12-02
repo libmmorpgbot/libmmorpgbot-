@@ -24,7 +24,7 @@ const {
   FARM2_NORM_STONE_CHANCE, FARM2_BLESS_STONE_CHANCE,
   FARM2_EPIC_RECIPE_CHANCE, FARM2_LEGENDARY_RECIPE_CHANCE, FARM2_ADV_SKILL_BOOK_CHANCE,
   FARM2_UNIQUE_WEAPON_CHANCE,
-  DUNGEON_SCROLL_CHANCE, DUNGEON_CLASSES,
+  DUNGEON_SCROLL_CHANCE, DUNGEON_CLASSES, ABYSS_GEAR_RARITY_SWAP,
   BOSS_SCROLL_CHANCE, BOSS_SCROLL_MIN_QTY, BOSS_SCROLL_MAX_QTY,
 } = require('../../shared/definitions');
 const { _invAdd } = require('../inventory');
@@ -231,7 +231,10 @@ function _rollFarmZoneLoot(inv, eid, mult = 1) {
 // бросают и начисляют обработчики attack/skillAttack (server/handlers2/
 // world.js) по FARM_HIGH_LIBERTY_CHANCE.
 // `mult` — как у _rollFarmZoneLoot выше: x10 к шансам для элитного монстра.
-function _rollFarmHighLoot(inv, eid, mult = 1) {
+// opts.raritySwap — заменить редкость снаряжения на другую с тем же шансом
+// (Бездна: { epic: 'legendary' }, ABYSS_GEAR_RARITY_SWAP).
+function _rollFarmHighLoot(inv, eid, mult = 1, opts = {}) {
+  const swap = opts.raritySwap || {};
   const granted = [];
   function addMat(id, qty) {
     const mat = CRAFT_MATS.find(m => m.id === id);
@@ -256,7 +259,8 @@ function _rollFarmHighLoot(inv, eid, mult = 1) {
     || ['weapon', 'helmet', 'body', 'gloves', 'boots', 'ring', 'belt'];
   for (const rarity of Object.keys(FARM_HIGH_GEAR_CHANCE)) {
     if (Math.random() >= FARM_HIGH_GEAR_CHANCE[rarity] * mult) continue;
-    const pool = ITEM_DEF.filter(d => d.rarity === rarity && !d.noDrop && gearSlots.includes(d.slot));
+    const r = swap[rarity] || rarity;
+    const pool = ITEM_DEF.filter(d => d.rarity === r && !d.noDrop && gearSlots.includes(d.slot));
     if (!pool.length) continue;
     const it = pool[Math.floor(Math.random() * pool.length)];
     if (_invAdd(inv, { ...it })) granted.push({ id: it.id, name: it.name, rarity: it.rarity, qty: 1 });
@@ -363,4 +367,20 @@ function _rollDungeonLoot(inv, eid, dungeonClass) {
   return granted;
 }
 
-module.exports = { _rollMobLoot, _rollFarmZoneLoot, _rollFarmHighLoot, _rollFarm2Loot, _rollDungeonLoot };
+// ── Бездна ───────────────────────────────────────────────────────────────
+// Всё, что даёт Подземелье (_rollDungeonLoot выше: таблица Фарм зоны 2 и
+// свиток уникального сета), только вместо эпического снаряжения —
+// легендарное (ABYSS_GEAR_RARITY_SWAP). Свиток — любого класса, как на
+// восьмом споте Подземелья. Монета удачи, свитки спотов и Liberty Мира
+// бросаются отдельно, в server/handlers2/world.js.
+function _rollAbyssLoot(inv, eid, mult = 1) {
+  const granted = _rollFarmHighLoot(inv, eid, mult, { raritySwap: ABYSS_GEAR_RARITY_SWAP }) || [];
+  if (Math.random() < DUNGEON_SCROLL_CHANCE * mult) {
+    const cls = DUNGEON_CLASSES[Math.floor(Math.random() * DUNGEON_CLASSES.length)];
+    const mat = CRAFT_MATS.find(m => m.id === `dungeon_scroll_${cls}`);
+    if (mat && _invAdd(inv, { ...mat, qty: 1 })) granted.push({ id: mat.id, name: mat.name, rarity: mat.rarity, qty: 1 });
+  }
+  return granted;
+}
+
+module.exports = { _rollMobLoot, _rollFarmZoneLoot, _rollFarmHighLoot, _rollFarm2Loot, _rollDungeonLoot, _rollAbyssLoot };

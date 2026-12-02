@@ -561,6 +561,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
     const rollTable = inv =>
         result.farmZone  ? loot._rollFarmZoneLoot(inv, result.eid, dropMult)
       : result.farmHigh  ? loot._rollFarmHighLoot(inv, result.eid, dropMult)
+      // Бездна — дроп Подземелья, эпик заменён легендарным (_rollAbyssLoot).
+      : result.abyss     ? loot._rollAbyssLoot(inv, result.eid, worldMult)
       : result.openWorld ? loot._rollFarmHighLoot(inv, result.eid, worldMult)
       // Владыка Подземелья — дроп Владыки Мира (та же таблица с тем же
       // множителем), а не таблица личей со свитками.

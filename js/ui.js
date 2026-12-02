@@ -3091,15 +3091,17 @@ function _farmHighSkillBookIcon(b) {
 // коридорах. Поэтому и рисуется по разделу на редкость, с её собственным
 // заголовком: иначе шестнадцать строк подряд отличались бы только цветом, и
 // «сколько стоит эпик» пришлось бы выискивать глазами.
-function _farmHighGearSections(eid) {
+// swap — замена редкости тем же шансом (Бездна: эпик → легендарное).
+function _farmHighGearSections(eid, swap = null) {
   const slots = (typeof FARM_HIGH_SPECIES_GEAR_SLOTS !== 'undefined' && FARM_HIGH_SPECIES_GEAR_SLOTS[eid]) || [];
   if (!slots.length || typeof FARM_HIGH_GEAR_CHANCE === 'undefined') return '';
-  return Object.keys(FARM_HIGH_GEAR_CHANCE).map(rarity => {
+  return Object.keys(FARM_HIGH_GEAR_CHANCE).map(baseRarity => {
+    const rarity = (swap && swap[baseRarity]) || baseRarity;
     const pool = ITEM_DEF.filter(d => d.rarity === rarity && !d.noDrop && slots.includes(d.slot));
     if (!pool.length) return '';
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;
-    const per = _pctSmall(FARM_HIGH_GEAR_CHANCE[rarity] / pool.length * 100);
+    const per = _pctSmall(FARM_HIGH_GEAR_CHANCE[baseRarity] / pool.length * 100);
     const rows = pool.map(it => _dropRow(_itemIcon(it, 16), it.name, per, rc)).join('');
     return `<div class="fi-drops-hdr" style="margin-top:8px">${tVars('gearRarityFmt', { rn })}</div><div class="fi-drops">${rows}</div>`;
   }).join('');
@@ -3163,7 +3165,7 @@ function _worldScrollDropRow(cls) {
   return _dropRow(_mi(sc, 16), sc.name, _pctSmall(WORLD_SCROLL_CHANCE * 100), '#f5c542');
 }
 
-function _farmHighSpeciesBodyHtml(e, { noGems = false, coin = false, scrolls = null } = {}) {
+function _farmHighSpeciesBodyHtml(e, { noGems = false, coin = false, scrolls = null, abyss = false } = {}) {
   const sec = (hdr, rows) => rows ? `<div class="fi-drops-hdr" style="margin-top:8px">${hdr}</div><div class="fi-drops">${rows}</div>` : '';
   const S = typeof FARM_HIGH_SPECIES_SKILL_BOOKS   !== 'undefined' ? FARM_HIGH_SPECIES_SKILL_BOOKS[e.eid]   : [];
   const A = typeof FARM_HIGH_SPECIES_ADV_BOOKS     !== 'undefined' ? FARM_HIGH_SPECIES_ADV_BOOKS[e.eid]     : [];
@@ -3175,8 +3177,9 @@ function _farmHighSpeciesBodyHtml(e, { noGems = false, coin = false, scrolls = n
       <span>DEF <b>${e.def}</b></span>
       <span>${t('spdAbbrev')} <b>${e.spd}</b></span>
     </div>
-    ${sec(t('farmHighZoneDropHdr'), _farmHighZoneRows(e, { noGems, coin, scrolls }))}
-    ${_farmHighGearSections(e.eid)}
+    ${sec(t('farmHighZoneDropHdr'), _farmHighZoneRows(e, { noGems, coin, scrolls, lvl: abyss ? e.lvl : undefined }))}
+    ${abyss && typeof _dungeonScrollRow === 'function' ? sec(t('abyssScrollHdr'), _dungeonScrollRow('any')) : ''}
+    ${_farmHighGearSections(e.eid, abyss && typeof ABYSS_GEAR_RARITY_SWAP !== 'undefined' ? ABYSS_GEAR_RARITY_SWAP : null)}
     ${sec(t('uniqueShardsHdr'), _farmHighShardRows(e.eid))}
     ${sec(t('farmHighSkillBooksHdr'), _farmHighBookRows(S, FARM_HIGH_SKILL_BOOK_CHANCE, _farmHighSkillBookIcon))}
     ${sec(t('farmHighAdvBooksHdr'), _farmHighBookRows(A, FARM_HIGH_ADV_SKILL_BOOK_CHANCE, _farmHighSkillBookIcon))}
@@ -3266,7 +3269,7 @@ function _worldSpotListHtml() {
       </div>
       <div class="mon-body">
         <div style="padding:4px 0 8px;color:#83725a;font-size:11px">${tVars('worldPacksFmt', { n: sp.packs, k: tier.packSize })} · ${note}</div>
-        ${species.map(e => `<div style="margin:6px 0 2px;font-weight:bold;color:${e.color}">${e.name}</div>${_farmHighSpeciesBodyHtml(e, { coin: true, scrolls: sp.scrolls })}`).join('')}
+        ${species.map(e => `<div style="margin:6px 0 2px;font-weight:bold;color:${e.color}">${e.name}</div>${_farmHighSpeciesBodyHtml({ ...e, lvl }, { coin: true, scrolls: sp.scrolls, abyss })}`).join('')}
       </div>
     </div>`;
   }).join('');

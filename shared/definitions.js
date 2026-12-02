@@ -2093,6 +2093,11 @@ const ABYSS_ENTRY_LEVEL = 50;
 const ABYSS_MOB_LEVEL = 60;
 const ABYSS_MOB_STAT_MULT = 2;
 const ABYSS_XP_MULT = WORLD_XP_MULT;
+// Дроп Бездны — всё, что падает в Подземелье (_rollAbyssLoot, server/game/
+// loot.js: таблица Фарм зоны 2 + свиток уникального сета любого класса с
+// шансом Подземелья), но вместо эпического снаряжения — легендарное, тем же
+// шансом. Сверху — то, что уже давал Мир: монета удачи, свитки спотов, Liberty.
+const ABYSS_GEAR_RARITY_SWAP = { epic: 'legendary' };
 // Имена спотов Бездны — по id спотов Мира (WORLD_SPOTS), позиции те же.
 const ABYSS_SPOT_NAMES = {
   road: 'Пепельный тракт', glade: 'Выжженная поляна', mill: 'Мёртвая мельница', ravine: 'Огненные овраги',
@@ -5563,7 +5568,7 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SPECIES_GEAR_SLOTS, FARM_HIGH_SPECIES_SKILL_BOOKS,
   FARM_HIGH_SPECIES_ADV_BOOKS, FARM_HIGH_SPECIES_PASSIVE_BOOKS,
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
-  ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES,
+  ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, ABYSS_GEAR_RARITY_SWAP,
   WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_LIBERTY_CHANCE,
   WORLD_BOSS_HP_MULT, WORLD_BOSS_DROP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT,
   WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T,
