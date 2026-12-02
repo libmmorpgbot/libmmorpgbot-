@@ -1412,6 +1412,47 @@ module.exports = function registerAdminRoutes(app, deps) {
     return r;
   }, 'dungeon_boss_spawn');
 
+  // ── удаление неактивных аккаунтов ──────────────────────────────────────
+  // Кто сейчас в игре и сами админы (TG_ADMIN_IDS) — не трогаются никогда.
+  const _purgeExclude = async () => {
+    const online = new Set();
+    for (const sk of io.sockets.sockets.values()) {
+      const pid = Number(sk.data && sk.data.playerId);
+      if (pid) online.add(pid);
+    }
+    const tgs = ops.adminIds().map(String);
+    if (tgs.length) {
+      const { rows } = await query(null, 'SELECT id FROM players WHERE telegram_id = ANY($1::text[])', [tgs]);
+      rows.forEach(r => online.add(Number(r.id)));
+    }
+    return [...online];
+  };
+  app.get('/admin/purge-inactive', guard, async (req, res) => {
+    try {
+      res.json(await require('../db/repos/purge').preview(null, await _purgeExclude()));
+    } catch (e) {
+      console.error('[admin] purge preview:', e.message);
+      res.status(500).json({ error: 'Не удалось посчитать' });
+    }
+  });
+  app.post('/admin/purge-inactive', guard, csrf, async (req, res) => {
+    const b = req.body || {};
+    if (b.confirm !== 'УДАЛИТЬ') return deny(res, req, 400, 'Нужно подтверждение: УДАЛИТЬ');
+    const user = typeof b.user === 'string' && /^[a-z_][a-z0-9_]{0,62}$/i.test(b.user) ? b.user : 'doadmin';
+    try {
+      const r = await require('../db/repos/purge').run({
+        user, password: typeof b.password === 'string' ? b.password : '', excludeIds: await _purgeExclude(),
+      });
+      await adminAuth.audit(who(req), 'purge_inactive', { meta: { by: who(req), ...r } });
+      ops.alert('admin.purge', 'Удалены неактивные аккаунты', null,
+        { админ: who(req), удалено: r.deleted, дней: r.days }).catch(() => {});
+      res.json(r);
+    } catch (e) {
+      console.error('[admin] purge:', e.message);
+      res.status(400).json({ error: e.userMessage || 'Удаление не удалось' });
+    }
+  });
+
   // Комбо дня на неделю вперёд — то же, что приходит админам в бот.
   app.get('/admin/combo-week', guard, async (req, res) => {
     try {

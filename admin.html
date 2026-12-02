@@ -262,6 +262,19 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         <div id="combo-week" style="font-size:13px">—</div>
       </div>
       <div class="card">
+        <h3>🧹 Удалить неактивные аккаунты</h3>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="purge-status">—</div>
+        <div class="give-row">
+          <input id="purge-pass" type="password" autocomplete="off" placeholder="Пароль doadmin">
+        </div>
+        <div style="margin-top:8px"><button class="btn btn-red" id="purge-btn" onclick="purgeInactive()">Удалить</button></div>
+        <div style="font-size:11px;color:var(--text2);margin-top:8px">
+          Удаляются ЦЕЛИКОМ все, кто не заходил 3 дня: вещи, прогресс, GRAM, лоты, история платежей. Вернуть нельзя.
+          Кто сейчас в игре и админы не трогаются. Нужен пароль админа базы (doadmin) — приложение само историю
+          денег стирать не умеет; пароль нигде не сохраняется.
+        </div>
+      </div>
+      <div class="card">
         <h3>🛠️ Технические работы</h3>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="maint-status">—</div>
         <div class="action-grid">
@@ -745,12 +758,48 @@ async function loadDashboard() {
   } catch(e) { console.error(e); }
   loadMaintenance();
   loadComboWeek();
+  loadPurgeInactive();
   loadEventBoss();
   loadDungeonBoss();
   loadRace10();
   loadGuildWar();
   loadArena3();
   loadTournament();
+}
+
+// ── Удаление неактивных ────────────────────────────────────
+let _purgeTotal = 0;
+async function loadPurgeInactive() {
+  const el = document.getElementById('purge-status');
+  if (!el) return;
+  try {
+    const d = await (await api('/admin/purge-inactive')).json();
+    if (d.error) { el.textContent = d.error; return; }
+    _purgeTotal = d.total || 0;
+    el.innerHTML = !d.total ? `Неактивных больше ${d.days} дней нет`
+      : `Не заходили ${d.days}+ дня: <b>${d.total}</b> аккаунтов<br>`
+        + `с GRAM на балансе: <b>${d.withGram}</b> (всего ${d.gramSum} GRAM) · пополняли: <b>${d.depositors}</b> · `
+        + `лидеры кланов: <b>${d.clanLeaders}</b> · активных лотов: <b>${d.activeLots}</b>`;
+    const btn = document.getElementById('purge-btn');
+    if (btn) { btn.disabled = !d.total; btn.style.opacity = d.total ? '1' : '.5'; btn.textContent = d.total ? `Удалить ${d.total}` : 'Удалить'; }
+  } catch (e) { el.textContent = 'Не удалось посчитать'; }
+}
+async function purgeInactive() {
+  const pass = document.getElementById('purge-pass').value;
+  if (!pass) { toast('Введите пароль doadmin', false); return; }
+  if (!_purgeTotal) { toast('Удалять некого', false); return; }
+  const word = prompt(`Будет удалено ${_purgeTotal} аккаунтов вместе с GRAM, вещами и историей. Вернуть нельзя.\n\nНапишите УДАЛИТЬ, чтобы подтвердить:`);
+  if (word !== 'УДАЛИТЬ') { toast('Отменено', false); return; }
+  const btn = document.getElementById('purge-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Удаляю…'; }
+  try {
+    const r = await api('/admin/purge-inactive', { method:'POST', body: JSON.stringify({ password: pass, confirm: 'УДАЛИТЬ' }) });
+    const d = await r.json();
+    if (r.ok) toast(`Удалено аккаунтов: ${d.deleted}` + (d.clansDisbanded ? `, распущено пустых кланов: ${d.clansDisbanded}` : ''));
+    else toast(d.error || 'Ошибка', false);
+  } catch (e) { toast('Ошибка', false); }
+  document.getElementById('purge-pass').value = '';
+  loadPurgeInactive();
 }
 
 // ── Комбо на неделю ────────────────────────────────────────

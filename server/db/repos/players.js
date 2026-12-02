@@ -166,6 +166,11 @@ async function ensure(db, telegramId, username) {
   const id = isNew ? Number(rows[0].id)
                    : Number((await query(db, 'SELECT id FROM players WHERE telegram_id = $1', [tg])).rows[0].id);
 
+  // Время входа — по нему админка находит неактивных (repos/purge.js).
+  if (await hasColumn('players', 'last_login_at')) {
+    await query(db, 'UPDATE players SET last_login_at = now() WHERE id = $1', [id]);
+  }
+
   // Idempotent: a legacy account that predates one of these tables gets its
   // row on next login rather than needing a backfill migration.
   await query(db, `INSERT INTO player_progress (player_id) VALUES ($1) ON CONFLICT DO NOTHING`, [id]);
