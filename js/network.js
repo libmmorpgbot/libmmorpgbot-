@@ -2670,21 +2670,6 @@ function netConnect(onReady) {
     window._farm2sState = st || null;
     if (typeof _eventsPanelOpen === 'function' && _eventsPanelOpen() && typeof _renderEventsBody === 'function') _renderEventsBody();
   });
-  socket.on('farm2sGroupState', (st) => {
-    window._farm2sGroup = st && st.inGroup ? st : null;
-    if (st && st.reason && typeof _marketToast === 'function') {
-      const msg = st.reason === 'kicked' ? t('farm2GroupKickedMsg')
-        : st.reason === 'noGroup' ? t('farm2sNoGroupMsg')
-        : st.reason === 'memberLeft' ? t('farm2sMemberLeftMsg')
-        : t('farm2GroupDissolvedMsg');
-      _marketToast(msg, 'err');
-    }
-    if (typeof _eventsPanelOpen === 'function' && _eventsPanelOpen() && typeof _renderEventsBody === 'function') _renderEventsBody();
-  });
-  socket.on('farm2sGroupList', ({ groups } = {}) => {
-    window._farm2sOpenGroups = groups || [];
-    if (typeof _eventsPanelOpen === 'function' && _eventsPanelOpen() && typeof _renderEventsBody === 'function') _renderEventsBody();
-  });
   socket.on('farm2sStarted', () => { if (typeof closeEventsPanel === 'function') closeEventsPanel(); });
   socket.on('farm2sError', ({ msg } = {}) => { if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err'); });
   socket.on('farm2sTimeUp', ({ dailyMinutes } = {}) => {
@@ -2699,7 +2684,7 @@ function netConnect(onReady) {
       : reason === 'ticket' ? t('locationTicketToast')
       // Сезонная элитная фарм-зона 2 — только группой.
       : reason === 'time' ? tVars('farm2sTimeUpFmt', { n: (typeof FARM2_SEASON_DAILY_MINUTES !== 'undefined' ? FARM2_SEASON_DAILY_MINUTES : 60) })
-      : reason === 'group' ? t('farm2sViaGroupMsg')
+      : reason === 'group' ? t('farm2sViaEventsMsg')
       : reason === 'party' ? tVars('locationPartyToast', { n: (typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2) })
       : t('locationLevelToast'));
   });
@@ -4748,13 +4733,8 @@ function netWalletUnlink() {
 function netGramShopBuy(pkgId, petId) {
   if (socket?.connected) socket.emit('gramShopBuy', { pkgId, petId });
 }
-// Сезонная элитная фарм-зона 2 — группа (server/handlers2/farm2season.js).
-function netFarm2sSync()          { if (socket?.connected) socket.emit('farm2sSync'); }
-function netFarm2sGroupCreate()   { if (socket?.connected) socket.emit('farm2sGroupCreate'); }
-function netFarm2sGroupJoin(id)   { if (socket?.connected) socket.emit('farm2sGroupJoin', { leaderId: id }); }
-function netFarm2sGroupKick(id)   { if (socket?.connected) socket.emit('farm2sGroupKick', { memberId: id }); }
-function netFarm2sGroupLeave()    { if (socket?.connected) socket.emit('farm2sGroupLeave'); }
-function netFarm2sGroupStart()    { if (socket?.connected) socket.emit('farm2sGroupStart'); }
+// Сезонная элитная фарм-зона 2 — соло, своя копия зоны (server/handlers2/farm2season.js).
+function netFarm2sEnter() { if (socket?.connected) socket.emit('farm2sEnter'); }
 function netGramShopLimits() {
   if (socket?.connected) socket.emit('gramShopLimits');
 }

@@ -1390,6 +1390,13 @@ module.exports = function registerWorld(s, safeOn, deps) {
     const want = floorIdOf(target);
     if (!Number.isFinite(want)) fail('Такой локации нет', 'bad_target');
     if (s.karma > 0 && want !== s.floor) fail(`На вас карма (${s.karma}) — из локации не выйти, пока она не смоется. Убивайте монстров: каждый −1.`, 'karma');
+    // Сезонная элитная фарм-зона 2 — только кнопкой в «Событиях»: сервер
+    // создаёт личную копию зоны и переносит игрока сам
+    // (server/handlers2/farm2season.js, forceFloor мимо этой проверки).
+    if (want === floorIdOf('farmEliteSeason') && want !== s.floor) {
+      s.socket.emit('enterLocationDenied', { target, reason: 'group' });
+      fail('Вход — кнопкой «Войти в зону» в «Событиях»', 'group');
+    }
     const prog = await players.progressOf(t, pid);
     if (resolveFloor(want, prog, floorCtxOf(s)) !== want) {
       // 'level' was the only reason this could ever give, and now it is not:
@@ -1422,13 +1429,6 @@ module.exports = function registerWorld(s, safeOn, deps) {
       fail(closed ? 'Локация сейчас закрыта'
         : ticket ? 'Нужен сезонный билет'
         : 'Недостаточный уровень', reason);
-    }
-    // Сезонная элитная фарм-зона 2 — только через «Создать группу» в
-    // «Событиях»: лидер запускает группу, и сервер переносит всех сам
-    // (server/handlers2/farm2season.js, forceFloor мимо этой проверки).
-    if (want === floorIdOf('farmEliteSeason') && want !== s.floor) {
-      s.socket.emit('enterLocationDenied', { target, reason: 'group' });
-      fail('Вход — через «Создать группу» в «Событиях»', 'group');
     }
     const landed = await sendGameStart(t, want);
     // Where the player ACTUALLY IS on the new floor, not where they were on

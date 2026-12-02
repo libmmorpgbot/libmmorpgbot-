@@ -76,7 +76,9 @@ const FLOOR_KEY = Object.fromEntries(Object.entries(FLOOR_IDS).map(([k, v]) => [
 const STANDABLE = new Set([
   FLOOR_IDS.hub, FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.right,
   FLOOR_IDS.farmZone, FLOOR_IDS.farmHigh, FLOOR_IDS.farmSeason, FLOOR_IDS.farmHighSeason, FLOOR_IDS.guildWar, FLOOR_IDS.arena,
-  FLOOR_IDS.openWorld, FLOOR_IDS.abyss, FLOOR_IDS.farmEliteSeason,
+  // farmEliteSeason здесь нет: у каждого своя копия (handlers2/farm2season.js),
+  // и после перезахода игрок появляется в городе, а не в общей копии этажа.
+  FLOOR_IDS.openWorld, FLOOR_IDS.abyss,
   FLOOR_IDS.dungeon, FLOOR_IDS.dungeonLev, FLOOR_IDS.dungeonDeathknight, FLOOR_IDS.dungeonRanger,
   FLOOR_IDS.dungeonMage, FLOOR_IDS.dungeonWarlock, FLOOR_IDS.dungeonRunefighter, FLOOR_IDS.dungeonAssassin,
 ]);
