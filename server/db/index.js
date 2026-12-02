@@ -385,5 +385,8 @@ function _forgetSchemaCache() { _cols.clear(); _miss.clear(); }
 
 module.exports = {
   pool, query, queryWithTimeout, tx, txRetry, stats, close, POOL_MAX, hasColumn,
+  // Для отдельных соединений под другим пользователем (repos/purge.js —
+  // удаление под doadmin): тот же разбор адреса и тот же TLS, что у пула.
+  _parseUrl, _ssl,
   _forgetSchemaCache, RECONCILE_STATEMENT_TIMEOUT_MS,
 };

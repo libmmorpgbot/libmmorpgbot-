@@ -15,8 +15,7 @@
 // Кто сейчас в игре — не трогается, даже если отметка входа старая.
 
 const { Client } = require('pg');
-const fs = require('fs');
-const { query, hasColumn } = require('../index');
+const { query, hasColumn, _parseUrl, _ssl } = require('../index');
 
 const PURGE_INACTIVE_DAYS = 3;
 const CHUNK = 500;
@@ -58,16 +57,35 @@ async function preview(db, excludeIds = []) {
 }
 
 // Соединение под админ-пользователем базы: тот же хост, порт и база, что у
-// DATABASE_URL, другой логин и пароль. TLS — как у основного пула.
+// DATABASE_URL, другой логин и пароль. Поля — по отдельности и TLS — тот же
+// _ssl(), что у пула игры (server/db/index.js): строка подключения с
+// ?sslmode=require выбрасывала закреплённый CA, а без checkServerIdentity
+// приватный адрес DigitalOcean не проходил проверку имени — и любая из этих
+// ошибок выглядела как «проверьте пароль».
+// PURGE_ADMIN_HOST / PURGE_ADMIN_PORT / PURGE_ADMIN_DB — если игра ходит в базу
+// через пул соединений (другой порт или имя), а doadmin — напрямую.
 function _adminClient(user, password) {
-  const u = new URL(process.env.DATABASE_URL);
-  u.username = encodeURIComponent(user);
-  u.password = encodeURIComponent(password);
-  const cfg = { connectionString: u.toString(), statement_timeout: 120000, connectionTimeoutMillis: 15000 };
-  if (process.env.PG_CA_FILE) {
-    cfg.ssl = { ca: fs.readFileSync(process.env.PG_CA_FILE, 'utf8'), rejectUnauthorized: true };
-  }
-  return new Client(cfg);
+  const conn = _parseUrl(process.env.DATABASE_URL);
+  return new Client({
+    host: process.env.PURGE_ADMIN_HOST || conn.host,
+    port: Number(process.env.PURGE_ADMIN_PORT || conn.port),
+    database: process.env.PURGE_ADMIN_DB || conn.database,
+    user, password,
+    ssl: _ssl(),
+    statement_timeout: 120000, connectionTimeoutMillis: 15000,
+  });
+}
+// Понятная причина отказа подключения вместо одного «проверьте пароль».
+function _connectError(e) {
+  const code = e && e.code;
+  if (code === '28P01') return 'Неверный пароль doadmin';
+  if (code === '28000' && /does not exist/i.test((e && e.message) || '')) return 'Такого пользователя базы нет (нужен doadmin)';
+  if (code === '28000') return 'Пользователю doadmin вход с этого сервера запрещён (pg_hba / доверенные источники базы)';
+  if (code === '3D000') return 'База с таким именем не найдена (PURGE_ADMIN_DB)';
+  if (['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH'].includes(code)) return `База недоступна с сервера (${code})`;
+  if (/certificate|SSL|TLS|self.signed/i.test((e && e.message) || '')) return `Ошибка TLS при подключении: ${e.message}`;
+  if (/timeout/i.test((e && e.message) || '')) return 'Таймаут подключения к базе';
+  return `Не удалось подключиться к базе: ${code || ''} ${(e && e.message) || ''}`.trim();
 }
 
 // Клан, у которого удаляется лидер: лидером становится самый сильный из
@@ -97,7 +115,8 @@ async function run({ user, password, excludeIds = [], onProgress = null }) {
   try {
     await c.connect();
   } catch (e) {
-    throw Object.assign(new Error('admin connect: ' + e.code), { userMessage: 'Не удалось подключиться к базе — проверьте пароль' });
+    console.error('[purge] admin connect:', e.code, e.message);
+    throw Object.assign(new Error('admin connect: ' + e.code), { userMessage: _connectError(e) });
   }
   let deleted = 0, clansFixed = 0, clansDisbanded = 0;
   try {
