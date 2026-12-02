@@ -258,6 +258,10 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         <div class="stat-card"><div class="val" id="st-bans">—</div><div class="lbl">Заблокировано</div></div>
       </div>
       <div class="card">
+        <h3>🐾 Комбо на неделю</h3>
+        <div id="combo-week" style="font-size:13px">—</div>
+      </div>
+      <div class="card">
         <h3>🛠️ Технические работы</h3>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="maint-status">—</div>
         <div class="action-grid">
@@ -740,12 +744,33 @@ async function loadDashboard() {
     renderTops(d.tops || { bm:[], lvl:[], gold:[], nexum:[] });
   } catch(e) { console.error(e); }
   loadMaintenance();
+  loadComboWeek();
   loadEventBoss();
   loadDungeonBoss();
   loadRace10();
   loadGuildWar();
   loadArena3();
   loadTournament();
+}
+
+// ── Комбо на неделю ────────────────────────────────────────
+async function loadComboWeek() {
+  const el = document.getElementById('combo-week');
+  if (!el) return;
+  try {
+    const d = await (await api('/admin/combo-week')).json();
+    if (!d.week) { el.textContent = d.error || '—'; return; }
+    const WD = ['вс','пн','вт','ср','чт','пт','сб'];
+    const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    el.innerHTML = d.week.map((w, i) => {
+      const [y, m, dd] = w.day.split('-');
+      const wd = WD[new Date(Date.UTC(+y, +m - 1, +dd)).getUTCDay()];
+      const pets = w.pets.map((p, k) => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:8px">
+        <b style="color:var(--text2)">${k + 1}.</b>${p.img ? `<img src="${esc(p.img)}" style="width:22px;height:22px;object-fit:contain">` : ''}${esc(p.name)}</span>`).join('');
+      return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-top:${i ? '1px solid rgba(255,255,255,.06)' : 'none'}">
+        <b style="min-width:72px;${i === 0 ? 'color:#7ee0c0' : ''}">${dd}.${m} ${wd}${i === 0 ? ' · сегодня' : ''}</b>${pets}</div>`;
+    }).join('');
+  } catch (e) { el.textContent = 'Не удалось загрузить'; }
 }
 
 // ── Технические работы ─────────────────────────────────────

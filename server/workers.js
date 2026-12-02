@@ -395,31 +395,36 @@ async function maintain() {
   }
 }
 
-// ── комбо дня — админам в бот ───────────────────────────────────────────────
+// ── комбо — админам в бот, сразу на неделю ─────────────────────────────────
 // Комбинация меняется вместе с датой базы (CURRENT_DATE, server/db/repos/
-// friendship.js). Раз в COMBO_ANNOUNCE_EVERY_MS сравниваем дату с отметкой в
-// kv: условный upsert срабатывает ровно один раз на сутки — ни перезапуск, ни
-// второй процесс не пришлют то же комбо повторно. Сообщение — в личку
-// каждому админу (TG_ADMIN_IDS) от операторского бота; если админов нет или
-// никому не дошло — в топик алертов.
+// friendship.js) и заранее известна (HMAC от даты). Поэтому админам приходит
+// одно сообщение на 7 дней вперёд, а следующее — когда неделя кончится. В kv
+// лежит последний день, который уже был отправлен; условный upsert
+// срабатывает ровно один раз — ни перезапуск, ни второй процесс не пришлют
+// то же самое повторно. Сообщение — в личку каждому админу (TG_ADMIN_IDS) от
+// операторского бота; если админов нет или никому не дошло — в топик алертов.
 const COMBO_ANNOUNCE_EVERY_MS = 5 * 60 * 1000;
-const COMBO_KV_KEY = 'daily_combo_announced';
+const COMBO_KV_KEY = 'daily_combo_announced_until';
+const COMBO_WEEK_DAYS = 7;
+const _WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 
 async function announceCombo() {
   if (!ops.isLive()) return;
   try {
-    const day = (await query(null, 'SELECT CURRENT_DATE::text AS d')).rows[0].d;
+    // Отправленная неделя ещё не кончилась — ничего не шлём. Иначе
+    // забираем отметку «до какого дня отправлено» одним условным upsert.
     const { rows } = await query(null, `
-      INSERT INTO kv (key, value) VALUES ($1, $2)
+      INSERT INTO kv (key, value) VALUES ($1, (CURRENT_DATE + $2::int - 1)::text)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
-       WHERE kv.value IS DISTINCT FROM EXCLUDED.value
-      RETURNING key`, [COMBO_KV_KEY, day]);
+       WHERE kv.value IS NULL OR kv.value < CURRENT_DATE::text
+      RETURNING key`, [COMBO_KV_KEY, COMBO_WEEK_DAYS]);
     if (!rows.length) return;
 
-    const combo = friendship.comboFor(day);
+    const week = await friendship.comboWeek(null, COMBO_WEEK_DAYS);
     const name = id => { const d = itemCatalogBase(id); return d ? d.name : id; };
-    const html = `🐾 <b>Комбо дня — ${ops.esc(day)}</b>\n\n`
-      + combo.map((id, i) => `${i + 1}. <b>${ops.esc(name(id))}</b>`).join('\n');
+    const fmt = d => { const [y, m, dd] = d.split('-'); return `${dd}.${m} ${_WD[new Date(Date.UTC(+y, +m - 1, +dd)).getUTCDay()]}`; };
+    const html = `🐾 <b>Комбо на неделю — ${ops.esc(fmt(week[0].day))} … ${ops.esc(fmt(week[week.length - 1].day))}</b>\n\n`
+      + week.map(w => `<b>${ops.esc(fmt(w.day))}</b>: ${w.combo.map(id => ops.esc(name(id))).join(' → ')}`).join('\n');
     let sent = 0;
     for (const id of ops.adminIds()) {
       if (await ops.dm(id, html)) sent++;

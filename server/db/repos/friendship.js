@@ -221,6 +221,14 @@ async function _today(db) {
   return rows[0].d;
 }
 
+// Комбо на несколько дней вперёд (для админов): даты — по часам базы, как и
+// у самих игроков (CURRENT_DATE), иначе на стыке суток показали бы чужой день.
+async function comboWeek(db, days = 7) {
+  const { rows } = await query(db, `
+    SELECT (CURRENT_DATE + g)::text AS d FROM generate_series(0, $1::int - 1) g ORDER BY g`, [days]);
+  return rows.map(r => ({ day: r.d, combo: comboFor(r.d) }));
+}
+
 async function comboStatus(db, playerId) {
   const left = await progression.attemptsLeft(db, playerId, 'combo', DAILY_COMBO.attempts);
   const winLeft = await progression.attemptsLeft(db, playerId, 'combo_win', 1);
@@ -273,6 +281,6 @@ async function comboGuess(db, playerId, picks) {
 }
 
 module.exports = {
-  friendCounts, friendStatus, tierStates, requestFriendTier, approveFriendTier, rejectFriendTier, comboFor, comboStatus, comboGuess, FriendError,
+  friendCounts, friendStatus, tierStates, requestFriendTier, approveFriendTier, rejectFriendTier, comboFor, comboWeek, comboStatus, comboGuess, FriendError,
   FRIEND_EVENT_TIERS,
 };

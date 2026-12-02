@@ -1412,6 +1412,20 @@ module.exports = function registerAdminRoutes(app, deps) {
     return r;
   }, 'dungeon_boss_spawn');
 
+  // Комбо дня на неделю вперёд — то же, что приходит админам в бот.
+  app.get('/admin/combo-week', guard, async (req, res) => {
+    try {
+      const { itemCatalogBase } = require('../../shared/definitions');
+      const week = await require('../db/repos/friendship').comboWeek(null, 7);
+      res.json({ week: week.map(w => ({ day: w.day, pets: w.combo.map(id => {
+        const d = itemCatalogBase(id); return { id, name: d ? d.name : id, img: d ? d.img : null };
+      }) })) });
+    } catch (e) {
+      console.error('[admin] combo-week:', e.message);
+      res.status(500).json({ error: 'Не удалось получить комбо' });
+    }
+  });
+
   app.get('/admin/guildwar', guard, (req, res) => res.json(deps.guildWarState ? deps.guildWarState() : {}));
   modeCtl('/admin/guildwar/open',  () => need('_gwOpenWindow')(Date.now()), 'guildwar_open');
   modeCtl('/admin/guildwar/close', () => need('_gwCloseWindow')(), 'guildwar_close');
