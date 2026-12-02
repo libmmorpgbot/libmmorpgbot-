@@ -75,6 +75,11 @@ function _zoneLayout() {
   // пустоши); Подземелье — логово с плитами 0x72.
   if (typeof aeTerrainLayout === 'function') {
     if (d.aeMap && d.aeMap.terrain) return (_zoneCache = aeTerrainLayout(d, d.aeMap.terrain, () => d.aeMap.biome));
+    // Бездна — та же карта Мира, целиком в биоме «бездна»: кровавый камень,
+    // кости и шипы, вместо реки — лава.
+    if (d.openWorld && d.openWorld.terrain && d.openWorld.abyss) {
+      return (_zoneCache = aeTerrainLayout(d, d.openWorld.terrain, () => 'abyss'));
+    }
     if (d.openWorld && d.openWorld.terrain) {
       return (_zoneCache = aeTerrainLayout(d, d.openWorld.terrain, (tx, ty) => {
         const j = (_zh(tx, ty, 7) - 0.5) * 3;
@@ -1338,6 +1343,14 @@ function worldMapCanvas() {
     cv.width / 2, cv.height / 2, Math.max(cv.width, cv.height) * 0.7);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.35)');
   c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+  // Бездна — та же карта в кроваво-пепельных тонах, как и сама земля там.
+  if (d.openWorld.abyss) {
+    c.globalCompositeOperation = 'color';
+    c.fillStyle = '#7a1c14'; c.fillRect(0, 0, cv.width, cv.height);
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = '#9a6a60'; c.fillRect(0, 0, cv.width, cv.height);
+    c.globalCompositeOperation = 'source-over';
+  }
   _wMapCv = cv; _wMapFor = d;
   return cv;
 }

@@ -2082,6 +2082,24 @@ const WORLD_BOSS_DROP_MULT = 50;
 // Очки опыта клану того, кто нанёс Владыке последний удар
 // (server/handlers2/world.js, onKill).
 const WORLD_BOSS_CLAN_XP = 30;
+// ── Бездна ──────────────────────────────────────────────────────────────────
+// Та же открытая карта, что у Мира (generateWorld({ abyss: true }), server/
+// game/dungeon.js), — те же споты, пачки и дроп Мира (флаг openWorld у
+// монстров), но все монстры ABYSS_MOB_LEVEL уровня, а их сила ×ABYSS_MOB_STAT_MULT
+// к монстрам Мира («усиль мобов там в 2 раза»): здоровье и атака — базовая
+// кривая 60 уровня ×2, защита ×4. Владыки нет. Вход с ABYSS_ENTRY_LEVEL.
+// Все споты агрятся на подходе — это не место «осмотреться».
+const ABYSS_ENTRY_LEVEL = 50;
+const ABYSS_MOB_LEVEL = 60;
+const ABYSS_MOB_STAT_MULT = 2;
+const ABYSS_XP_MULT = WORLD_XP_MULT;
+// Имена спотов Бездны — по id спотов Мира (WORLD_SPOTS), позиции те же.
+const ABYSS_SPOT_NAMES = {
+  road: 'Пепельный тракт', glade: 'Выжженная поляна', mill: 'Мёртвая мельница', ravine: 'Огненные овраги',
+  grove: 'Обугленная роща', crypts: 'Склепы падших', stones: 'Круг костей',
+  abyss: 'Пасть Бездны', cliff: 'Кровавый утёс', throne: 'Сердце Бездны',
+};
+
 // ── Босс Подземелья ─────────────────────────────────────────────────────────
 // Стоит на центральной площади общей локации Подземелья (generateDungeonHub,
 // server/game/dungeon.js). «В 5 раз сильнее босса в мире и здоровье тоже» —
@@ -5545,6 +5563,7 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SPECIES_GEAR_SLOTS, FARM_HIGH_SPECIES_SKILL_BOOKS,
   FARM_HIGH_SPECIES_ADV_BOOKS, FARM_HIGH_SPECIES_PASSIVE_BOOKS,
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
+  ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES,
   WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_LIBERTY_CHANCE,
   WORLD_BOSS_HP_MULT, WORLD_BOSS_DROP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT,
   WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T,

@@ -2247,6 +2247,13 @@ function _buildArmGates() {
       { target: 'openWorld', req: wde.req || 0, label: typeof t === 'function' ? t('worldLbl') : 'Мир' }
     );
   }
+  // Бездна — та же карта, что у Мира, монстры 60 уровня ×2; гейт 50.
+  const abe = dungeon.abyssEntry;
+  if (abe) {
+    _portalDestinations.push(
+      { target: 'abyss', req: abe.req || 0, label: typeof t === 'function' ? t('abyssLbl') : 'Бездна' }
+    );
+  }
   // Подземелье — свой пункт в том же списке, со своим гейтом. Сама зона
   // (пустой зал с 7 телепортами по классам) живёт на своём этаже —
   // generateDungeonHub, server/game/dungeon.js.
@@ -3482,7 +3489,7 @@ function playerDie() {
     const _dSpot = dungeon && dungeon.openWorld && _dRoom && _dRoom.spot
       && (dungeon.openWorld.spots || []).find(sp => sp.id === _dRoom.spot);
     const _dLoc = dungeon && dungeon.openWorld
-      ? `${typeof t === 'function' ? t('worldLbl') : 'Мир'}${_dSpot ? ' · ' + _dSpot.name : ''}`
+      ? `${typeof t === 'function' ? t(dungeon.openWorld.abyss ? 'abyssLbl' : 'worldLbl') : 'Мир'}${_dSpot ? ' · ' + _dSpot.name : ''}`
       : (_dRoom?.arm && typeof _armLabel === 'function')
       ? `${_armLabel(_dRoom.arm)} ${typeof t === 'function' ? t('corridorSuffix') : 'коридор'} · ${typeof t === 'function' ? t('levelAbbrev') : 'Ур.'} ${_dRoom.monsterLvl}` : (typeof t === 'function' ? t('centralHall') : 'Город');
     info.innerHTML =

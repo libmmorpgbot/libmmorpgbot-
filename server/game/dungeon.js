@@ -1,4 +1,4 @@
-const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES,
+const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES,
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB, DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_SLAM } = require('../../shared/definitions');
 
@@ -244,6 +244,8 @@ function generateHub() {
     // Мир — открытая локация со спотами (generateWorld, ниже). Тот же
     // приём: один пункт списка телепорта со своим гейтом.
     worldEntry: { req: WORLD_ENTRY_LEVEL },
+    // Бездна — та же карта, что у Мира, свой пункт списка телепорта.
+    abyssEntry: { req: ABYSS_ENTRY_LEVEL },
     // Подземелье — третий пункт того же списка, со своим гейтом. Сама зона
     // (пустой зал с 7 телепортами по классам) живёт на своём этаже
     // (generateDungeonHub, ниже), здесь только запись для пада.
@@ -555,8 +557,12 @@ function _worldTerrainRle(terrain) {
   return out;
 }
 
-function generateWorld() {
-  const rng = seededRng(2026 * 1337 + 777 + 700);
+// opts.abyss — Бездна (блок ABYSS_* в shared/definitions.js): та же карта и
+// споты, другой рисунок местности (свой сид), все монстры 60 уровня и ×2 к
+// силе Мира, все споты агрятся, без Владыки.
+function generateWorld(opts = {}) {
+  const abyss = !!opts.abyss;
+  const rng = seededRng(2026 * 1337 + 777 + 700 + (abyss ? 6060 : 0));
   const w = WORLD_W, h = WORLD_H;
   const T = WORLD_T;
   const terrain = Array.from({ length: h }, () => new Array(w).fill(T.GRASS));
@@ -692,8 +698,13 @@ function generateWorld() {
   const rooms = [], enemyList = [], spots = [];
   let eid = 0;
 
-  WORLD_SPOTS.forEach(sp => {
-    const tier = WORLD_TIERS[sp.tier];
+  const statMult = WORLD_MOB_STAT_MULT * (abyss ? ABYSS_MOB_STAT_MULT : 1);
+  const xpMult = abyss ? ABYSS_XP_MULT : WORLD_XP_MULT;
+  WORLD_SPOTS.forEach(sp0 => {
+    const sp = abyss
+      ? { ...sp0, name: ABYSS_SPOT_NAMES[sp0.id] || sp0.name, lvl: [ABYSS_MOB_LEVEL, ABYSS_MOB_LEVEL] }
+      : sp0;
+    const tier = abyss ? { ...WORLD_TIERS[sp.tier], selfAggro: true } : WORLD_TIERS[sp.tier];
     const size = sp.r * 2 + 5, x = sp.x - Math.floor(size / 2), y = sp.y - Math.floor(size / 2);
     rooms.push({
       x, y, size, bx1: x - 1, by1: y - 1, bx2: x + size + 1, by2: y + size + 1,
@@ -724,15 +735,16 @@ function generateWorld() {
         if (!inBounds(gx, gy) || grid[gy][gx] !== FLOOR || taken.has(gy * w + gx)) ({ gx, gy } = freeTileNear(pcx, pcy, 2.5));
         taken.add(gy * w + gx);
         const ex = gx * TILE + TILE / 2, ey = gy * TILE + TILE / 2;
-        const localLvl = lvl - WORLD_LVL_MIN + 1;
+        // В Бездне все 60-го — ранг и цвет по верху шкалы Мира.
+        const localLvl = Math.min(maxLocalLvl, lvl - WORLD_LVL_MIN + 1);
         pack.push({
-          id: `world_${sp.id}_${eid++}`, ...d, isBoss: false, arm: 'openWorld', openWorld: true, spot: sp.id,
+          id: `${abyss ? 'abyss' : 'world'}_${sp.id}_${eid++}`, ...d, isBoss: false, arm: 'openWorld', openWorld: true, abyss, spot: sp.id,
           rlvl: lvl,
           name: monsterNameAtLevel(d.name, localLvl, false, d.fem, maxLocalLvl),
           color: monsterColorAtLevel(d.color, d.endColor, localLvl, false, maxLocalLvl),
-          maxHp: Math.floor(stats.hp * WEAK_MULT * WORLD_MOB_STAT_MULT), hp: Math.floor(stats.hp * WEAK_MULT * WORLD_MOB_STAT_MULT),
-          atk: Math.floor(stats.atk * WEAK_MULT * WORLD_MOB_STAT_MULT), def: Math.floor(stats.def * WORLD_MOB_STAT_MULT), spd: d.spd,
-          xp: xpAtLevel(lvl) * WORLD_XP_MULT, gold: goldAtLevel(lvl),
+          maxHp: Math.floor(stats.hp * WEAK_MULT * statMult), hp: Math.floor(stats.hp * WEAK_MULT * statMult),
+          atk: Math.floor(stats.atk * WEAK_MULT * statMult), def: Math.floor(stats.def * statMult), spd: d.spd,
+          xp: xpAtLevel(lvl) * xpMult, gold: goldAtLevel(lvl),
           x: ex, y: ey, spawnX: ex, spawnY: ey,
           atkTimer: 1 + rng(),
           // Лоу-споты сами не бросаются (Room.js читает `passive` в проверке
@@ -747,7 +759,7 @@ function generateWorld() {
   });
 
   // ── Владыка Мира ────────────────────────────────────────────────────────
-  const bd = _enemyByEid.get(FLOOR_ENEMIES[3].boss);
+  const bd = abyss ? null : _enemyByEid.get(FLOOR_ENEMIES[3].boss);
   if (bd) {
     const bs = monsterStatsAtLevel(WORLD_BOSS_LEVEL, 'boss');
     const bx = B.x * TILE + TILE / 2, by = B.y * TILE + TILE / 2;
@@ -772,7 +784,7 @@ function generateWorld() {
   return {
     grid, rooms, w, h, spawn,
     returnPad: { x: (S.x - 5) * TILE + TILE / 2, y: S.y * TILE + TILE / 2 },
-    openWorld: { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: WORLD_ENTRY_LEVEL, spots, terrain: _worldTerrainRle(terrain) },
+    openWorld: { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: abyss ? ABYSS_ENTRY_LEVEL : WORLD_ENTRY_LEVEL, abyss, spots, terrain: _worldTerrainRle(terrain) },
     enemies: enemyList,
   };
 }

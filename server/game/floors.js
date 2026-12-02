@@ -56,6 +56,9 @@ const FLOOR_IDS = {
   // Мир — открытая локация со спотами и боссом (generateWorld, server/game/
   // dungeon.js). Обычный общий этаж, как farmHigh: вход с телепорта хаба.
   openWorld: 27,
+  // Бездна — та же открытая карта, что у Мира, монстры 60 уровня ×2
+  // (generateWorld({ abyss: true }), блок ABYSS_* в shared/definitions.js).
+  abyss: 28,
 };
 
 // armIdx (1-4) is the enemy-level/species-curve identity FLOOR_ENEMIES/
@@ -79,6 +82,7 @@ const FLOOR_REGISTRY = [
   { id: FLOOR_IDS.farmSeason, key: 'farmSeason', generate: () => generateFarmSeason() },
   { id: FLOOR_IDS.farmHighSeason, key: 'farmHighSeason', generate: () => generateFarmHighSeason() },
   { id: FLOOR_IDS.openWorld, key: 'openWorld', generate: () => generateWorld() },
+  { id: FLOOR_IDS.abyss,     key: 'abyss',     generate: () => generateWorld({ abyss: true }) },
   { id: FLOOR_IDS.tournament, key: 'tournament', generate: () => generateTournamentPit() },
   { id: FLOOR_IDS.trial,     key: 'trial',     generate: () => generateTrial() },
   { id: FLOOR_IDS.dungeon,             key: 'dungeon',             generate: () => generateDungeonHub() },

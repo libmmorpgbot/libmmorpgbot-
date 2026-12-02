@@ -2451,7 +2451,7 @@ function _currentLocationBounds() {
   const namedZones = [
     { z: dungeon.farmZone, zoneLabel: dungeon.farmZone && dungeon.farmZone.seasonWing ? 'farmSeasonLbl' : 'farmZoneLbl' },
     { z: dungeon.farmHigh, zoneLabel: dungeon.farmHigh && dungeon.farmHigh.seasonWing ? 'farmHighSeasonLbl' : 'farmHighLbl' },
-    { z: dungeon.openWorld, zoneLabel: 'worldLbl' },
+    { z: dungeon.openWorld, zoneLabel: dungeon.openWorld && dungeon.openWorld.abyss ? 'abyssLbl' : 'worldLbl' },
     { z: dungeon.guildWar, zoneLabel: 'guildWarLbl' },
     { z: dungeon.race10,   zoneLabel: 'race10ArenaLbl' },
   ];
@@ -2493,7 +2493,7 @@ function drawMapPanel() {
   if (!dungeon || !player) return;
   // Заголовок вкладки: в Мире — «Карта мира», везде ещё — как был.
   const _mt = document.querySelector('#panel-map [data-i18n="mapPanelTitle"]');
-  if (_mt) _mt.textContent = t(dungeon.openWorld ? 'worldMapTitle' : 'mapPanelTitle');
+  if (_mt) _mt.textContent = t(dungeon.openWorld ? (dungeon.openWorld.abyss ? 'abyssMapTitle' : 'worldMapTitle') : 'mapPanelTitle');
   if (dungeon.openWorld && typeof worldMapCanvas === 'function' && worldMapCanvas()) { drawWorldMapPanel(); return; }
   const th = getTheme(dungeonLvl);
   const mc = document.getElementById('map-canvas');
@@ -2732,7 +2732,7 @@ function drawWorldMapPanel() {
   const items = [
     [_WORLD_TIER_COLOR.low, t('worldTierLow')], [_WORLD_TIER_COLOR.mid, t('worldTierMid')],
     [_WORLD_TIER_COLOR.top, t('worldTierTop')], [_WORLD_TIER_COLOR.boss, t('worldTierBoss')],
-  ];
+  ].filter((_, i) => i < 3 || !dungeon.openWorld.abyss);  // в Бездне Владыки нет
   c.font = '11px system-ui, Arial'; c.textBaseline = 'middle'; c.textAlign = 'left';
   const widths = items.map(([, s]) => c.measureText(s).width + 22);
   let lx = (pw - widths.reduce((a, b) => a + b, 0)) / 2;
@@ -2748,7 +2748,7 @@ function drawWorldMapPanel() {
   const here = room && room.spot && spots.find(sp => sp.id === room.spot);
   const alive = _mapBlips ? _mapBlips.length / 2 : serverEnemies.filter(e => (e.hp || 0) > 0).length;
   document.getElementById('map-status').textContent =
-    t('worldLbl') + (here ? ' · ' + here.name : '') + ' · ' + tVars('enemiesCountFmt', { n: alive });
+    t(dungeon.openWorld && dungeon.openWorld.abyss ? 'abyssLbl' : 'worldLbl') + (here ? ' · ' + here.name : '') + ' · ' + tVars('enemiesCountFmt', { n: alive });
 }
 
 // Which corridor arm (1-4) the player currently stands in, by the same
@@ -2803,6 +2803,7 @@ function _floorUISignature() {
   if (_b && (_b.zoneLabel === 'farmHighLbl' || _b.zoneLabel === 'farmHighSeasonLbl')) return 'farmHigh';
   if (_b && _b.zoneLabel === 'dungeonLbl') return 'dungeon:' + _b.dungeonClass;
   if (_b && _b.zoneLabel === 'worldLbl') return 'world';
+  if (_b && _b.zoneLabel === 'abyssLbl') return 'abyss';
   return _currentArmIdx() || 'hub';
 }
 let _lastFloorUISignature = null;
@@ -2825,7 +2826,7 @@ function updateFloorUI() {
   if (_b && (_b.zoneLabel === 'farmZoneLbl' || _b.zoneLabel === 'farmSeasonLbl')) { grid.innerHTML = _farmZoneMonsterListHtml(); return; }
   if (_b && (_b.zoneLabel === 'farmHighLbl' || _b.zoneLabel === 'farmHighSeasonLbl')) { grid.innerHTML = _farmHighMonsterListHtml(); return; }
   if (_b && _b.zoneLabel === 'dungeonLbl') { grid.innerHTML = _dungeonMonsterListHtml(_b.dungeonClass); return; }
-  if (_b && _b.zoneLabel === 'worldLbl') { grid.innerHTML = _worldSpotListHtml(); return; }
+  if (_b && (_b.zoneLabel === 'worldLbl' || _b.zoneLabel === 'abyssLbl')) { grid.innerHTML = _worldSpotListHtml(); return; }
 
   // Scoped to wherever the player actually is: the hub has no monsters at
   // all, and each corridor only ever spawns its own level band (arm 1 =
@@ -3227,22 +3228,28 @@ function _farmHighMonsterListHtml({ noGems = false } = {}) {
 // показывает дроп каждого вида — та же таблица Фарм зоны 2
 // (_farmHighSpeciesBodyHtml), на среднем уровне спота. У трона — жив ли
 // Владыка и когда вернётся (bossStatus.openWorld, js/network.js).
+// Бездна (dungeon.openWorld.abyss) — те же споты под своими именами, все
+// монстры ABYSS_MOB_LEVEL, сила ×ABYSS_MOB_STAT_MULT, все агрятся, без Владыки.
 function _worldSpotListHtml() {
   const eMap = new Map(ENEMY_DEF.map(e => [e.eid, e]));
   const tierLbl = { low: 'worldTierLow', mid: 'worldTierMid', top: 'worldTierTop' };
   const maxLocalLvl = WORLD_LVL_MAX - WORLD_LVL_MIN + 1;
-  const rows = WORLD_SPOTS.map(sp => {
+  const abyss = !!(dungeon && dungeon.openWorld && dungeon.openWorld.abyss) && typeof ABYSS_MOB_LEVEL !== 'undefined';
+  const sMult = WORLD_MOB_STAT_MULT * (abyss ? ABYSS_MOB_STAT_MULT : 1);
+  const xMult = abyss ? ABYSS_XP_MULT : WORLD_XP_MULT;
+  const rows = WORLD_SPOTS.map(sp0 => {
+    const sp = abyss ? { ...sp0, name: ABYSS_SPOT_NAMES[sp0.id] || sp0.name, lvl: [ABYSS_MOB_LEVEL, ABYSS_MOB_LEVEL] } : sp0;
     const lvl = Math.round((sp.lvl[0] + sp.lvl[1]) / 2);
-    const localLvl = lvl - WORLD_LVL_MIN + 1;
-    const tier = WORLD_TIERS[sp.tier];
+    const localLvl = Math.min(maxLocalLvl, lvl - WORLD_LVL_MIN + 1);
+    const tier = abyss ? { ...WORLD_TIERS[sp.tier], selfAggro: true } : WORLD_TIERS[sp.tier];
     const species = sp.species.map(i => eMap.get(FARM_HIGH_SPECIES[i])).filter(Boolean).map(base => {
       const stats = monsterStatsAtLevel(lvl, base.eType);
       return {
         ...base,
         name: monsterNameAtLevel(base.name, localLvl, false, base.fem, maxLocalLvl),
         color: monsterColorAtLevel(base.color, base.endColor, localLvl, false, maxLocalLvl),
-        hp: Math.floor(stats.hp * 0.5 * WORLD_MOB_STAT_MULT), atk: Math.floor(stats.atk * 0.5 * WORLD_MOB_STAT_MULT), def: Math.floor(stats.def * WORLD_MOB_STAT_MULT),
-        xp: xpAtLevel(lvl) * WORLD_XP_MULT, gold: goldAtLevel(lvl),
+        hp: Math.floor(stats.hp * 0.5 * sMult), atk: Math.floor(stats.atk * 0.5 * sMult), def: Math.floor(stats.def * sMult),
+        xp: xpAtLevel(lvl) * xMult, gold: goldAtLevel(lvl),
       };
     });
     const color = _WORLD_TIER_COLOR[sp.tier];
@@ -3252,7 +3259,7 @@ function _worldSpotListHtml() {
       <div class="mon-hdr" onclick="_toggleMonster(this)">
         <span class="dot" style="background:${color}"></span>
         <div class="mon-titles">
-          <span class="mon-lvl" style="color:${color}">${t(tierLbl[sp.tier])} · ${tVars('farmHighLevelRangeFmt', { a: sp.lvl[0], b: sp.lvl[1] })}</span>
+          <span class="mon-lvl" style="color:${color}">${abyss ? `${t('levelAbbrev')} ${sp.lvl[0]}` : `${t(tierLbl[sp.tier])} · ${tVars('farmHighLevelRangeFmt', { a: sp.lvl[0], b: sp.lvl[1] })}`}</span>
           <div class="mon-name-row"><span class="mon-name">${sp.name}</span></div>
         </div>
         <span class="mon-chevron">›</span>
@@ -3277,6 +3284,10 @@ function _worldSpotListHtml() {
       </div>
       <div style="padding:0 8px 8px;color:#83725a;font-size:11px">${bossLine}</div>
     </div>`;
+  if (abyss) {
+    const ah = tVars('abyssSpotsHint', { e: ABYSS_ENTRY_LEVEL, l: ABYSS_MOB_LEVEL, m: ABYSS_MOB_STAT_MULT });
+    return `<div style="padding:0 4px 12px;color:#83725a;font-size:11px;line-height:1.5">${ah}</div>${rows}`;
+  }
   const hint = tVars('worldSpotsHint', { e: WORLD_ENTRY_LEVEL, b: WORLD_BOSS_LEVEL });
   return `<div style="padding:0 4px 12px;color:#83725a;font-size:11px;line-height:1.5">${hint}</div>${rows}${boss}`;
 }
