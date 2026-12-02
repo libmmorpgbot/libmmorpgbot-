@@ -99,7 +99,9 @@ canvas { display:block; width:100%; height:100%; }
   width:100%; height:100%;
   /* contain, а не cover: на узких телефонах cover срезал края логотипа
      LIBERTY. Поля по краям — под тёмный фон самой картинки. */
-  object-fit:contain; object-position:center; background:#070504;
+  object-fit:contain; object-position:center;
+  /* Поля по краям — в тон тёмно-синего неба заставки 6 сезона. */
+  background:radial-gradient(ellipse at 50% 40%, #2a3366 0%, #0b1230 55%, #050a1c 100%);
   pointer-events:none;
 }
 
@@ -383,7 +385,8 @@ canvas { display:block; width:100%; height:100%; }
    сети, и на зависшей загрузке. */
 .csl-art {
   position:absolute; inset:0; width:100%; height:100%;
-  object-fit:contain; object-position:center; background:#070504;
+  object-fit:contain; object-position:center;
+  background:radial-gradient(ellipse at 50% 40%, #2a3366 0%, #0b1230 55%, #050a1c 100%);
   /* Никаких pointer-events: под ним нет ничего, что можно нажать, а перехват
      касания на экране загрузки читается как зависание. */
   pointer-events:none; user-select:none;
