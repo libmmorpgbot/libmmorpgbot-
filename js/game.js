@@ -2259,6 +2259,7 @@ function _buildArmGates() {
   if (fes) {
     _portalDestinations.push(
       { target: 'farmEliteSeason', req: fes.req || 0, requiresTicket: true,
+        requiresParty: typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2,
         label: typeof t === 'function' ? t('farmEliteSeasonLbl') : 'Сезонная элитная фарм-зона 2' }
     );
   }
@@ -2472,7 +2473,8 @@ function _openPortalModal() {
     const locked = (d.req > 0 && lvl < d.req) || noTicket;
     const sub = (d.req > 0
       ? (typeof t === 'function' ? `${t('levelAbbrev')} ${d.req}` : `Ур. ${d.req}`)
-      : '') + (d.requiresTicket ? ` · 🎟 ${typeof t === 'function' ? t('ticketShortLbl') : 'билет'}` : '');
+      : '') + (d.requiresTicket ? ` · 🎟 ${typeof t === 'function' ? t('ticketShortLbl') : 'билет'}` : '')
+      + (d.requiresParty ? ` · 👥 ${d.requiresParty}+` : '');
     return `<div class="shop-row" style="cursor:pointer;touch-action:manipulation;${locked ? 'opacity:.7' : 'border-color:rgba(79,195,255,0.35)'}" onclick="_pickPortalDestination('${d.target}')">
       <div class="shop-item-icon">${locked ? '🔒' : '🌀'}</div>
       <div class="shop-item-info">
@@ -2515,6 +2517,11 @@ function _pickPortalDestination(target) {
   // Пускает сервер (TICKET_ONLY, server/world.js); здесь — только подсказка.
   if (d.requiresTicket && !_seasonTicketOn()) {
     dmgNum(player.x, player.y - 40, typeof t === 'function' ? t('lockedNeedTicket') : '🔒 Нужен сезонный билет', '#f17e8b');
+    return;
+  }
+  // partyMembers — другие участники, без самого игрока: размер группы — +1.
+  if (d.requiresParty && (typeof partyMembers !== 'undefined' && Array.isArray(partyMembers) && partyMembers.length ? partyMembers.length + 1 : 0) < d.requiresParty) {
+    dmgNum(player.x, player.y - 40, typeof tVars === 'function' ? tVars('locationPartyToast', { n: d.requiresParty }) : '🔒 Только группой', '#f17e8b');
     return;
   }
   _portalDismissed = true;

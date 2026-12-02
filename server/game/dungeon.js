@@ -1,4 +1,4 @@
-const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES, FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL,
+const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES, FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_STAT_MULT,
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB, DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_SLAM } = require('../../shared/definitions');
 
@@ -903,15 +903,17 @@ function generateFarmZone2(opts = {}) {
           if (inBounds(gx, gy) && grid[gy][gx] === FLOOR) { ex = gx * TILE + TILE / 2; ey = gy * TILE + TILE / 2; break; }
         }
         const localLvl = lvl - ARM_OFFSETS[1];
-        const hp = Math.max(1, Math.round(stats.hp * FARM2_STAT_MULT));
-        const atk = Math.max(1, Math.round(stats.atk * FARM2_STAT_MULT));
+        // Сезонная зона — ещё ×FARM2_SEASON_STAT_MULT к здоровью, атаке и защите.
+        const sm = season ? FARM2_SEASON_STAT_MULT : 1;
+        const hp = Math.max(1, Math.round(stats.hp * FARM2_STAT_MULT * sm));
+        const atk = Math.max(1, Math.round(stats.atk * FARM2_STAT_MULT * sm));
         const enemy = {
           id: `${season ? 'farm2s' : 'farm2'}_${ri}_${eid++}`, ...d, isBoss: false, arm: 'farmZone2', farmZone2: true, eliteSeason: season,
           rlvl: lvl,
           name: monsterNameAtLevel(d.name, localLvl, false, d.fem, maxLocalLvl),
           color: monsterColorAtLevel(d.color, d.endColor, localLvl, false, maxLocalLvl),
           maxHp: hp, hp,
-          atk, def: stats.def, spd: d.spd * FARM2_SPD_MULT,
+          atk, def: Math.round(stats.def * sm), spd: d.spd * FARM2_SPD_MULT,
           xp: season ? FARM2_SEASON_XP_PER_KILL : FARM2_XP_PER_KILL, gold: goldAtLevel(lvl),
           x: ex, y: ey, spawnX: ex, spawnY: ey,
           // Passive: standard aggroR (still the de-aggro leash distance —

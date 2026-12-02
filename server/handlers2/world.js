@@ -40,7 +40,7 @@ const { query } = require('../db');
 const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
-  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
+  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
   DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
@@ -1422,6 +1422,17 @@ module.exports = function registerWorld(s, safeOn, deps) {
       fail(closed ? 'Локация сейчас закрыта'
         : ticket ? 'Нужен сезонный билет'
         : 'Недостаточный уровень', reason);
+    }
+    // Сезонная элитная фарм-зона 2 — только группой от FARM2_SEASON_PARTY_MIN
+    // человек (server/party.js). Распалась группа — выводит party.onLeave
+    // (server/app.js).
+    if (want === floorIdOf('farmEliteSeason') && want !== s.floor) {
+      const pid0 = deps.playerParty && deps.playerParty.get(s.socket.id);
+      const size = pid0 && deps.parties && deps.parties.get(pid0) ? deps.parties.get(pid0).size : 0;
+      if (size < (FARM2_SEASON_PARTY_MIN || 2)) {
+        s.socket.emit('enterLocationDenied', { target, reason: 'party', n: FARM2_SEASON_PARTY_MIN || 2 });
+        fail(`Вход только группой от ${FARM2_SEASON_PARTY_MIN || 2} человек`, 'party');
+      }
     }
     const landed = await sendGameStart(t, want);
     // Where the player ACTUALLY IS on the new floor, not where they were on

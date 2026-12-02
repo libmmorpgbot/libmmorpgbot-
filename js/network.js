@@ -2672,6 +2672,8 @@ function netConnect(onReady) {
       // Отказ по билету называется своим именем: игроку 40-го уровня перед
       // сезонными комнатами «недостаточный уровень» — загадка, а не подсказка.
       : reason === 'ticket' ? t('locationTicketToast')
+      // Сезонная элитная фарм-зона 2 — только группой.
+      : reason === 'party' ? tVars('locationPartyToast', { n: (typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2) })
       : t('locationLevelToast'));
   });
   socket.on('locationError', ({ msg } = {}) => {

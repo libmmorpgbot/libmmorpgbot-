@@ -2452,6 +2452,7 @@ function _currentLocationBounds() {
     { z: dungeon.farmZone, zoneLabel: dungeon.farmZone && dungeon.farmZone.seasonWing ? 'farmSeasonLbl' : 'farmZoneLbl' },
     { z: dungeon.farmHigh, zoneLabel: dungeon.farmHigh && dungeon.farmHigh.seasonWing ? 'farmHighSeasonLbl' : 'farmHighLbl' },
     { z: dungeon.openWorld, zoneLabel: dungeon.openWorld && dungeon.openWorld.abyss ? 'abyssLbl' : 'worldLbl' },
+    { z: dungeon.farmZone2, zoneLabel: dungeon.farmZone2 && dungeon.farmZone2.seasonWing ? 'farm2sTab' : 'farm2Tab' },
     { z: dungeon.guildWar, zoneLabel: 'guildWarLbl' },
     { z: dungeon.race10,   zoneLabel: 'race10ArenaLbl' },
   ];
@@ -2804,6 +2805,7 @@ function _floorUISignature() {
   if (_b && _b.zoneLabel === 'dungeonLbl') return 'dungeon:' + _b.dungeonClass;
   if (_b && _b.zoneLabel === 'worldLbl') return 'world';
   if (_b && _b.zoneLabel === 'abyssLbl') return 'abyss';
+  if (_b && (_b.zoneLabel === 'farm2Tab' || _b.zoneLabel === 'farm2sTab')) return _b.zoneLabel;
   return _currentArmIdx() || 'hub';
 }
 let _lastFloorUISignature = null;
@@ -2827,6 +2829,7 @@ function updateFloorUI() {
   if (_b && (_b.zoneLabel === 'farmHighLbl' || _b.zoneLabel === 'farmHighSeasonLbl')) { grid.innerHTML = _farmHighMonsterListHtml(); return; }
   if (_b && _b.zoneLabel === 'dungeonLbl') { grid.innerHTML = _dungeonMonsterListHtml(_b.dungeonClass); return; }
   if (_b && (_b.zoneLabel === 'worldLbl' || _b.zoneLabel === 'abyssLbl')) { grid.innerHTML = _worldSpotListHtml(); return; }
+  if (_b && (_b.zoneLabel === 'farm2Tab' || _b.zoneLabel === 'farm2sTab')) { grid.innerHTML = _farm2ZoneMonsterListHtml(_b.zoneLabel === 'farm2sTab'); return; }
 
   // Scoped to wherever the player actually is: the hub has no monsters at
   // all, and each corridor only ever spawns its own level band (arm 1 =
@@ -10260,6 +10263,41 @@ function _farm2Model() {
   };
 }
 
+// Карта Элитной / Сезонной элитной фарм-зоны: монстры (те же виды и полоса
+// уровней, что ставит generateFarmZone2, с её множителями силы) и дроп зоны —
+// та же таблица, что в «Событиях» (в сезонной — шансы ×FARM2_SEASON_DROP_MULT).
+function _farm2ZoneMonsterListHtml(season) {
+  const eMap = new Map(ENEMY_DEF.map(e => [e.eid, e]));
+  const lvl = Math.round((FARM2_LVL_MIN + FARM2_LVL_MAX) / 2);
+  const sm = season ? (typeof FARM2_SEASON_STAT_MULT !== 'undefined' ? FARM2_SEASON_STAT_MULT : 2) : 1;
+  const mult = season ? (typeof FARM2_SEASON_DROP_MULT !== 'undefined' ? FARM2_SEASON_DROP_MULT : 2) : 1;
+  const xp = season ? (typeof FARM2_SEASON_XP_PER_KILL !== 'undefined' ? FARM2_SEASON_XP_PER_KILL : 2000) : FARM2_XP_PER_KILL;
+  const species = (typeof FARM2_SPECIES !== 'undefined' ? FARM2_SPECIES : []).map(id => eMap.get(id)).filter(Boolean);
+  const mons = species.map(base => {
+    const st = monsterStatsAtLevel(lvl, base.eType);
+    const hp = Math.round(st.hp * FARM2_STAT_MULT * sm), atk = Math.round(st.atk * FARM2_STAT_MULT * sm), def = Math.round(st.def * sm);
+    return `<div class="mon-item">
+      <div class="mon-hdr" onclick="_toggleMonster(this)">
+        <span class="dot" style="background:${base.color || '#e0a23c'}"></span>
+        <div class="mon-titles">
+          <span class="mon-lvl" style="color:#e0a23c">${tVars('farmHighLevelRangeFmt', { a: FARM2_LVL_MIN, b: FARM2_LVL_MAX })}</span>
+          <div class="mon-name-row"><span class="mon-name">${base.name}</span></div>
+        </div>
+        <span class="mon-chevron">›</span>
+      </div>
+      <div class="mon-body">
+        <div class="fi-mstats"><span>HP <b>${hp}</b></span><span>ATK <b>${atk}</b></span><span>DEF <b>${def}</b></span><span>${t('spdAbbrev')} <b>${Math.round(base.spd * FARM2_SPD_MULT)}</b></span></div>
+      </div>
+    </div>`;
+  }).join('');
+  const hint = season
+    ? tVars('farm2sMapHintFmt', { n: (typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2), s: sm, m: mult, xp })
+    : t('farm2Rule4');
+  return `<div style="padding:0 4px 12px;color:#83725a;font-size:11px;line-height:1.5">${hint}</div>${mons}
+    <div class="fi-drops-hdr" style="margin:12px 4px 6px">${season ? tVars('farm2sDropHdrFmt', { m: mult }) : t('farm2DropHdr')}</div>
+    ${_farm2DropRows(mult, xp)}`;
+}
+
 // ── Сезонная элитная фарм-зона 2 ────────────────────────────────────────
 // Не группа и не инстанс: общий этаж за сезонным билетом, вход кнопкой
 // отсюда (или пунктом телепорта в хабе). Пускает сервер (TICKET_ONLY и
@@ -10271,6 +10309,10 @@ function _farm2SeasonModel() {
   const ticket = typeof _seasonTicketOn === 'function' && _seasonTicketOn();
   const inside = !!(typeof dungeon !== 'undefined' && dungeon && dungeon.farmZone2 && dungeon.farmZone2.seasonWing);
   const tooLow = _evtLvl() < entry;
+  const pMin = typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2;
+  // partyMembers — ДРУГИЕ участники (сервер шлёт список без самого игрока), +1 — он сам.
+  const partySize = (typeof partyMembers !== 'undefined' && Array.isArray(partyMembers) && partyMembers.length) ? partyMembers.length + 1 : 0;
+  const inParty = partySize >= pMin;
   const stat = { label: t('evtStatXpPerKill'), value: String(xp), note: tVars('farm2sDropNoteFmt', { m: mult }) };
   let pill, action;
   if (inside) {
@@ -10282,6 +10324,9 @@ function _farm2SeasonModel() {
   } else if (!ticket) {
     pill = _evtPill('off', t('evtPillNeedTicket'));
     action = _evtBtn(t('farm2sBuyTicketBtn'), 'closeEventsPanel(); openGramShopPanel()');
+  } else if (!inParty) {
+    pill = _evtPill('off', tVars('farm2sNeedPartyFmt', { n: pMin }));
+    action = _evtBtn(tVars('farm2sNeedPartyFmt', { n: pMin }));
   } else {
     pill = _evtPill('open', t('evtPillReady'));
     action = _evtBtn(t('farm2sEnterBtn'), '_enterFarm2Season()');
@@ -10291,11 +10336,11 @@ function _farm2SeasonModel() {
     facts: [
       [t('evtFactLevel'), `${entry}+`],
       [t('evtFactWhen'), t('eventSchedFear')],
-      [t('evtFactPlayers'), t('farm2sPlayersAny')],
+      [t('evtFactPlayers'), tVars('farm2sPlayersMinFmt', { n: pMin })],
       [t('evtFactAccess'), '🎟 ' + t('farm2sTicketFact')],
     ],
     rules: [
-      tVars('farm2sRule1', { n: entry }), t('farm2sRule2'), tVars('farm2sRule3', { xp, m: mult }), t('farm2Rule4'),
+      tVars('farm2sRule1', { n: entry }), tVars('farm2sRule2Party', { n: pMin }), tVars('farm2sRule3', { xp, m: mult }), tVars('farm2sRuleStronger', { m: (typeof FARM2_SEASON_STAT_MULT !== 'undefined' ? FARM2_SEASON_STAT_MULT : 2) }), t('farm2Rule4'),
     ],
     rewardsHdr: tVars('farm2sDropHdrFmt', { m: mult }),
     rewards: _farm2DropRows(mult, xp),
