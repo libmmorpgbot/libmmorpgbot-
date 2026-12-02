@@ -6035,3 +6035,27 @@ canvas { display:block; width:100%; height:100%; }
 .game-dialog-opt:active { background: rgba(230,148,25,.16); border-color: rgba(230,148,25,.45); }
 .game-dialog-ok { background: linear-gradient(135deg, #2f5a3b, #3f7a4f); color: #d9ffe3; }
 .game-dialog .imod-btns { margin-top: 2px; }
+
+/* ── Окна NPC на узких экранах (iPhone) ────────────────────────────────────
+   Вкладки кузницы — flex-элементы с текстом, и по умолчанию не сжимаются уже
+   своего содержимого: шесть вкладок («Помощники» — самая длинная) выходили
+   шире окна, окно получало горизонтальную прокрутку, и iOS сдвигал всё
+   содержимое вбок. Вкладки теперь сжимаются, а окно по горизонтали не
+   прокручивается вовсе. */
+#npc-dialog { overflow-x: hidden; overscroll-behavior-x: none; }
+.npc-body { min-width: 0; overflow-x: hidden; }
+.craft-tabs { min-width: 0; }
+.craft-tab { white-space: nowrap; }
+/* Вкладки кузницы — своя прокручиваемая полоса: подписи целиком, а если
+   шесть не влезают в узкий экран, полоса листается пальцем внутри себя. */
+#npc-dialog[data-npc="craftsman"] .craft-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+#npc-dialog[data-npc="craftsman"] .craft-tabs::-webkit-scrollbar { display: none; }
+#npc-dialog[data-npc="craftsman"] .craft-tab { flex: 1 0 auto; min-width: 44px; padding-left: 3px; padding-right: 3px; font-size: 10px; letter-spacing: -.2px; touch-action: pan-x; }
+/* Сетка предметов: колонки могут сжиматься (minmax(0,1fr)), длинное имя
+   переносится, а не распирает сетку шире окна. */
+.craft-items-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.craft-item-cell { min-width: 0; }
+.craft-item-cell-name { overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 380px) {
+  .craft-items-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

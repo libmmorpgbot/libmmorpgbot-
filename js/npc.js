@@ -260,6 +260,13 @@ function _craftChanceHTML(chance) {
 function _setCraftsmanTab(tab) {
   _craftsmanTab = tab;
   document.getElementById('npc-body').innerHTML = _buildNpcBody('craftsman');
+  // На узком экране полоса вкладок листается (css: .craft-tabs) — выбранная
+  // не должна оставаться за краем.
+  const strip = document.querySelector('#npc-body .craft-tabs');
+  const act = strip && strip.querySelector('.craft-tab.active');
+  if (strip && act && strip.scrollWidth > strip.clientWidth) {
+    strip.scrollLeft = Math.max(0, act.offsetLeft - (strip.clientWidth - act.offsetWidth) / 2);
+  }
 }
 
 function _craftsmanBody() {
