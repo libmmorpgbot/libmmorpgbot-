@@ -9183,12 +9183,14 @@ const _EVT_META = {
   bossLair:   { color: '#e5484d', art: 'lair',     title: 'bossLairTab',  sub: 'eventSubBossLair',   sched: 'eventSchedBossLair' },
   coop:       { color: '#4caf6b', art: 'coop',     title: 'coopTab',      sub: 'eventSubCoop',       sched: 'eventSchedCoop' },
   farm2:      { color: '#e0a23c', art: 'farm2',    title: 'farm2Tab',     sub: 'eventSubFarm2',      sched: 'eventSchedFarm2' },
+  // Сезонная элитная фарм-зона 2 — общий этаж за билетом (farmEliteSeason).
+  farm2s:     { color: '#ffcf56', art: 'farm2',    title: 'farm2sTab',    sub: 'eventSubFarm2s',     sched: 'eventSchedFarm2s' },
   boss:       { color: '#ffd18a', art: 'boss',     title: 'worldBossTab', sub: 'eventSubBoss',       sched: 'eventSchedBoss' },
   guildWar:   { color: '#8a5cf6', art: 'guildWar', title: 'guildWarTab',  sub: 'eventSubGuildWar',   sched: 'eventSchedGuildWar' },
   // No dedicated art yet — battle.jpg stands in until tournament.jpg exists.
   tournament: { color: '#ffb020', art: 'battle',   title: 'tournamentTab', sub: 'eventSubTournament', sched: 'eventSchedTournament' },
 };
-const _EVT_ORDER = ['a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'boss', 'guildWar', 'tournament'];
+const _EVT_ORDER = ['a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
 
 function _evtModel(tab) {
   return tab === 'boss'       ? _worldBossModel()
@@ -9197,6 +9199,7 @@ function _evtModel(tab) {
        : tab === 'bossLair'   ? _bossLairModel()
        : tab === 'coop'       ? _coopModel()
        : tab === 'farm2'      ? _farm2Model()
+       : tab === 'farm2s'     ? _farm2SeasonModel()
        : tab === 'guildWar'   ? _guildWarModel()
        : tab === 'tournament' ? _tournamentModel()
        : _arena3Model();
@@ -10257,16 +10260,62 @@ function _farm2Model() {
   };
 }
 
+// ── Сезонная элитная фарм-зона 2 ────────────────────────────────────────
+// Не группа и не инстанс: общий этаж за сезонным билетом, вход кнопкой
+// отсюда (или пунктом телепорта в хабе). Пускает сервер (TICKET_ONLY и
+// уровень, server/world.js); здесь — только состояние кнопки.
+function _farm2SeasonModel() {
+  const entry = typeof FARM2_SEASON_ENTRY_LEVEL !== 'undefined' ? FARM2_SEASON_ENTRY_LEVEL : 30;
+  const xp = typeof FARM2_SEASON_XP_PER_KILL !== 'undefined' ? FARM2_SEASON_XP_PER_KILL : 2000;
+  const mult = typeof FARM2_SEASON_DROP_MULT !== 'undefined' ? FARM2_SEASON_DROP_MULT : 2;
+  const ticket = typeof _seasonTicketOn === 'function' && _seasonTicketOn();
+  const inside = !!(typeof dungeon !== 'undefined' && dungeon && dungeon.farmZone2 && dungeon.farmZone2.seasonWing);
+  const tooLow = _evtLvl() < entry;
+  const stat = { label: t('evtStatXpPerKill'), value: String(xp), note: tVars('farm2sDropNoteFmt', { m: mult }) };
+  let pill, action;
+  if (inside) {
+    pill = _evtPill('mine', t('evtPillInZone'));
+    action = _evtBtn(t('evtPillInZone'));
+  } else if (tooLow) {
+    pill = _evtPill('off', tVars('evtPillLvlFmt', { n: entry }));
+    action = _evtBtn(tVars('a3NeedLevelFmt', { n: entry }));
+  } else if (!ticket) {
+    pill = _evtPill('off', t('evtPillNeedTicket'));
+    action = _evtBtn(t('farm2sBuyTicketBtn'), 'closeEventsPanel(); openGramShopPanel()');
+  } else {
+    pill = _evtPill('open', t('evtPillReady'));
+    action = _evtBtn(t('farm2sEnterBtn'), '_enterFarm2Season()');
+  }
+  return {
+    pill, stat, action,
+    facts: [
+      [t('evtFactLevel'), `${entry}+`],
+      [t('evtFactWhen'), t('eventSchedFear')],
+      [t('evtFactPlayers'), t('farm2sPlayersAny')],
+      [t('evtFactAccess'), '🎟 ' + t('farm2sTicketFact')],
+    ],
+    rules: [
+      tVars('farm2sRule1', { n: entry }), t('farm2sRule2'), tVars('farm2sRule3', { xp, m: mult }), t('farm2Rule4'),
+    ],
+    rewardsHdr: tVars('farm2sDropHdrFmt', { m: mult }),
+    rewards: _farm2DropRows(mult, xp),
+  };
+}
+function _enterFarm2Season() {
+  closeEventsPanel();
+  if (typeof _requestEnterLocation === 'function') _requestEnterLocation('farmEliteSeason', t('farm2sTab'));
+}
+
 // The advanced-skill-book roll is ONE shared chance across the FULL 20-book
 // pool (all classes × Q/W/E/R — see _rollFarm2Loot, server/index.js, which
 // picks from the exact same `CRAFT_MATS.filter(m => m.advSkillKey)` set), so
 // this breaks that single chance down per book (equal share of the pool) and
 // renders each one's own class-skill icon, same idea as the original
 // Фарм-зона's per-species _farmSpeciesBookRows above.
-function _farm2AdvBookRows() {
+function _farm2AdvBookRows(mult = 1) {
   const pool = (typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS : []).filter(m => m.advSkillKey);
   if (!pool.length) return '';
-  const perBookPct = _pctSmall(FARM2_ADV_SKILL_BOOK_CHANCE / pool.length * 100);
+  const perBookPct = _pctSmall(FARM2_ADV_SKILL_BOOK_CHANCE * mult / pool.length * 100);
   return pool.map(b => {
     const def = (typeof ADV_SKILL_DEF !== 'undefined' && ADV_SKILL_DEF[b.forClass] || []).find(s => s.key === b.advSkillKey);
     const icon = def && def.img
@@ -10280,10 +10329,10 @@ function _farm2AdvBookRows() {
 // EPIC-tier uniques (see _rollFarm2Loot's `ITEM_DEF.filter(d => d.unique &&
 // d.rarity === 'epic')` pool), broken down per weapon so each class's own
 // drop and art shows up by name instead of one opaque merged line.
-function _farm2UniqueWeaponRows() {
+function _farm2UniqueWeaponRows(mult = 1) {
   const pool = (typeof ITEM_DEF !== 'undefined' ? ITEM_DEF : []).filter(d => d.unique && d.rarity === 'epic');
   if (!pool.length) return '';
-  const perWeaponPct = _pctSmall(FARM2_UNIQUE_WEAPON_CHANCE / pool.length * 100);
+  const perWeaponPct = _pctSmall(FARM2_UNIQUE_WEAPON_CHANCE * mult / pool.length * 100);
   return pool.map(w => _dropRow(_itemIcon(w, 16), w.name, perWeaponPct, '#ff8a3d')).join('');
 }
 
@@ -10291,7 +10340,8 @@ function _farm2UniqueWeaponRows() {
 // the original Фарм-зона's own monster-info panel uses (_farmDropBodyHtml
 // above), so a player can see at a glance WHAT each line actually is instead
 // of reading a name off a plain bullet list.
-function _farm2DropRows() {
+// mult/xp — для сезонной элитной зоны (шансы ×mult, свой опыт за монстра).
+function _farm2DropRows(mult = 1, xpPerKill = null) {
   const boxRare     = typeof BOX_DEF !== 'undefined' ? BOX_DEF.find(b => b.id === 'box_rare') : null;
   const boxUncommon = typeof BOX_DEF !== 'undefined' ? BOX_DEF.find(b => b.id === 'box_uncommon') : null;
   const normStone    = typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS.find(m => m.id === 'norm_stone')  : null;
@@ -10300,19 +10350,19 @@ function _farm2DropRows() {
   const legRec  = typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS.find(m => m.id === 'recl') : null;
 
   const rows = [
-    _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM2_LIBERTY_CHANCE * 100), '#e8c15a'),
-    boxRare     ? _dropRow(_itemIcon(boxRare, 16),     boxRare.name,     _pctSmall(FARM2_BOX_RARE_CHANCE * 100),     '#a58950') : '',
-    boxUncommon ? _dropRow(_itemIcon(boxUncommon, 16), boxUncommon.name, _pctSmall(FARM2_BOX_UNCOMMON_CHANCE * 100), '#90d653') : '',
-    normStone   ? _dropRow(_itemIcon(normStone, 16),   normStone.name,   _pctSmall(FARM2_NORM_STONE_CHANCE * 100),   '#f17e8b') : '',
-    blessStone  ? _dropRow(_itemIcon(blessStone, 16),  blessStone.name,  _pctSmall(FARM2_BLESS_STONE_CHANCE * 100),  '#efc680') : '',
-    epicRec     ? _dropRow(_itemIcon(epicRec, 16),     epicRec.name,     _pctSmall(FARM2_EPIC_RECIPE_CHANCE * 100),  '#c98fef') : '',
-    legRec      ? _dropRow(_itemIcon(legRec, 16),      legRec.name,      _pctSmall(FARM2_LEGENDARY_RECIPE_CHANCE * 100), '#f5c542') : '',
-    _dropRow(iconHTML('star', 16, '#b4eb84'), t('clanPerkXp'), `<b style="color:#b4eb84">${FARM2_XP_PER_KILL}</b>`, '#b4eb84'),
+    _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM2_LIBERTY_CHANCE * mult * 100), '#e8c15a'),
+    boxRare     ? _dropRow(_itemIcon(boxRare, 16),     boxRare.name,     _pctSmall(FARM2_BOX_RARE_CHANCE * mult * 100),     '#a58950') : '',
+    boxUncommon ? _dropRow(_itemIcon(boxUncommon, 16), boxUncommon.name, _pctSmall(FARM2_BOX_UNCOMMON_CHANCE * mult * 100), '#90d653') : '',
+    normStone   ? _dropRow(_itemIcon(normStone, 16),   normStone.name,   _pctSmall(FARM2_NORM_STONE_CHANCE * mult * 100),   '#f17e8b') : '',
+    blessStone  ? _dropRow(_itemIcon(blessStone, 16),  blessStone.name,  _pctSmall(FARM2_BLESS_STONE_CHANCE * mult * 100),  '#efc680') : '',
+    epicRec     ? _dropRow(_itemIcon(epicRec, 16),     epicRec.name,     _pctSmall(FARM2_EPIC_RECIPE_CHANCE * mult * 100),  '#c98fef') : '',
+    legRec      ? _dropRow(_itemIcon(legRec, 16),      legRec.name,      _pctSmall(FARM2_LEGENDARY_RECIPE_CHANCE * mult * 100), '#f5c542') : '',
+    _dropRow(iconHTML('star', 16, '#b4eb84'), t('clanPerkXp'), `<b style="color:#b4eb84">${xpPerKill || FARM2_XP_PER_KILL}</b>`, '#b4eb84'),
     // Золото — calcGoldDrop (shared/definitions.js): уровень монстра, 30%.
     _dropRow('🪙', t('npcGoldLbl'), `${goldAtLevel(FARM2_LVL_MIN)}–${goldAtLevel(FARM2_LVL_MAX)}g · 30%`),
     _zoneOreRow(FARM2_LVL_MIN),
-    _farm2AdvBookRows(),
-    _farm2UniqueWeaponRows(),
+    _farm2AdvBookRows(mult),
+    _farm2UniqueWeaponRows(mult),
   ];
   return `<div class="fi-drops">${rows.join('')}</div>`;
 }
