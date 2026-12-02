@@ -1654,7 +1654,7 @@ function netConnect(onReady) {
         // подтверждения, а ответ сервера ждёт попадания своей стрелы
         // (js/combat.js). Тик, ушедший с сервера до нашего удара, иначе
         // поднимал бы труп, а полоска падала бы раньше, чем долетела стрела.
-        if (!ex._predDead && !ex._hpHeld) ex.hp = se.hp;
+        if (!combatHoldsHp(ex)) ex.hp = se.hp;
         if (se.maxHp !== undefined) ex.maxHp = se.maxHp;
         // Compute facing + move signal from server position delta (not client lerp)
         const sdx = se.x - (ex.targetX ?? ex.x);

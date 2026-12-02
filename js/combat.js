@@ -133,8 +133,29 @@ function _combatApplyNow(kind, d) {
   if (fn) fn(d);
 }
 
+// ── страховка: стрела не держит результат дольше ARROW_HOLD_MAX_MS ─────────
+// Удержание полагалось на то, что каждая стрела рано или поздно приземлится
+// через combatArrowLanded. Одна ветка этого не делала — стрела, задевшая по
+// пути игрока в PvP, удалялась молча, — и всё, что сервер присылал про этого
+// монстра, копилось у стрелы, которой больше нет: урон не показывался,
+// полоска hp замирала, смерть не наступала. Id спавна постоянный, поэтому
+// монстр оставался «неубиваемым» до перезахода.
+//
+// Ветку починили (game.js), но держится теперь не на ней: стрела старше
+// ARROW_HOLD_MAX_MS приземляется принудительно — по таймеру (combatTick) и
+// перед каждым новым результатом по этому монстру (combatResult). Полёт до
+// цели в пределах дальности атаки — до ~0.8 с; дольше держать нечего.
+const ARROW_HOLD_MAX_MS = 900;
+function _flushStaleArrows(id) {
+  const q = _arrowQ.get(id);
+  if (!q) return;
+  const old = performance.now() - ARROW_HOLD_MAX_MS;
+  for (const p of q.slice()) if (!(p._firedAt > old)) combatArrowLanded(p, false);
+}
+
 // Точка входа для enemyHurt / enemyKilled / killReward.
 function combatResult(kind, d) {
+  _flushStaleArrows(d.id);
   const q = _arrowQ.get(d.id);
   if (q && q.length) {
     // После смерти всё про этого монстра — к стреле со смертью. Награда без
@@ -159,6 +180,7 @@ function combatResult(kind, d) {
 // Своя стрела выпущена, удар по enemyId уже отправлен.
 function combatArrowFired(proj) {
   if (!proj || !proj.enemyId) return;
+  proj._firedAt = performance.now();
   proj._res = [];
   proj._hasKill = false;
   let q = _arrowQ.get(proj.enemyId);
@@ -195,7 +217,13 @@ function combatArrowLanded(proj, hit) {
 // некритическому удару по виду монстра запоминается, сколько вышло. Самый
 // слабый возможный удар — увиденный минус 6 (разброс ±3). Образцы
 // забываются, когда меняется своя атака, и через 30 секунд.
-const _dmgSeen = new Map();        // eid → { min, atk, at }
+const _dmgSeen = new Map();        // вид монстра (_kindOf) → { min, atk, at }
+// Вид — не просто eid: у элитных и усиленных вариантов (бездна, подземелья,
+// сезонные зоны) eid бывает тот же, а защита выше. По одному eid оценка с
+// обычного монстра переносилась на элитного, предсказание каждый удар
+// показывало смерть, сервер её откатывал — монстр «умирал и воскресал».
+// maxHp у вариантов разный, он и разводит их.
+function _kindOf(e) { return e ? `${e.eid}|${e.maxHp || 0}|${e.elite ? 1 : 0}` : null; }
 const _sentAt = new Map();         // enemyId → { basic, other } — когда что отправлено
 const DMG_SAMPLE_TTL_MS = 30000;
 const PRED_ROLLBACK_MS = 1200;     // столько ждём подтверждения смерти
@@ -213,15 +241,16 @@ function combatNoteSent(enemyId, kind) {
 }
 
 function combatSampleDmg(enemyId, eid, dmg, isCrit) {
-  if (isCrit || !eid || !(dmg > 1) || !player) return;
+  const kind = _kindOf(serverEnemiesMap.get(enemyId));
+  if (isCrit || !eid || !kind || !(dmg > 1) || !player) return;
   const r = _sentAt.get(enemyId);
   const now = performance.now();
   // Только ответ на обычный удар: недавно был обычный, и не было ничего другого.
   if (!r || now - r.basic > 1500 || now - r.other < 1500) return;
   const atk = player.atk || 0;
-  const s = _dmgSeen.get(eid);
+  const s = _dmgSeen.get(kind);
   if (!s || s.atk !== atk || now - s.at > DMG_SAMPLE_TTL_MS) {
-    _dmgSeen.set(eid, { min: dmg, atk, at: now });
+    _dmgSeen.set(kind, { min: dmg, atk, at: now });
   } else {
     s.min = Math.min(s.min, dmg);
     s.at = now;
@@ -232,13 +261,15 @@ function combatSampleDmg(enemyId, eid, dmg, isCrit) {
 // монстру, или 0, если данных нет.
 function _guaranteedDmg(e) {
   if (!e || !player) return 0;
-  const s = _dmgSeen.get(e.eid);
+  const s = _dmgSeen.get(_kindOf(e));
   if (!s || s.atk !== (player.atk || 0) || performance.now() - s.at > DMG_SAMPLE_TTL_MS) return 0;
   return Math.max(0, s.min - 6);
 }
 
 // ── предсказанная смерть ────────────────────────────────────────────────────
 const _predKills = new Map();      // enemyId → { e, hp, at }
+const _noPredUntil = new Map();    // eid → до какого времени не предсказывать (после отката)
+const NO_PRED_AFTER_MISS_MS = 60000;
 
 // Показать смерть сейчас, если наш удар по enemyId её гарантирует.
 function combatPredictKill(enemyId) {
@@ -250,6 +281,7 @@ function combatPredictKill(enemyId) {
   if (!sent || performance.now() - sent.basic > 1500) return false;
   // Боссы, вышки, особые цели — смерть у них событие, её не угадывают.
   if (e.isBoss || e.eid === 'guildwar_tower' || e.raceBoss) return false;
+  if ((_noPredUntil.get(_kindOf(e)) || 0) > performance.now()) return false;
   const g = _guaranteedDmg(e);
   if (!(g > 0) || e.hp > g) return false;
   _predKills.set(enemyId, { e, hp: e.hp, at: performance.now() });
@@ -285,6 +317,10 @@ function combatPredictRollback(enemyId, hp) {
   const e = p.e;
   e._predDead = false;
   e.hp = hp > 0 ? hp : p.hp;
+  // Оценка подвела (другой вариант монстра с тем же eid, отказ сервера) —
+  // не предсказывать этот вид, пока не наберутся свежие образцы, иначе
+  // монстр умирал бы и воскресал на каждом ударе.
+  if (e.eid) { _dmgSeen.delete(_kindOf(e)); _noPredUntil.set(_kindOf(e), performance.now() + NO_PRED_AFTER_MISS_MS); }
   delete e._deathTimer;
   e._animKey = null; e._aeDie = 0;
   // Труп мог уже уйти из списков (game.js держит предсказанный, но на
@@ -298,9 +334,24 @@ function combatPredictRollback(enemyId, hp) {
 // Каждый кадр: неподтверждённые предсказания старше PRED_ROLLBACK_MS —
 // откат (удар отклонён сервером: ответа на отклонённый удар нет).
 function combatTick() {
+  if (_arrowQ.size) for (const id of [..._arrowQ.keys()]) _flushStaleArrows(id);
   if (!_predKills.size) return;
   const now = performance.now();
   for (const [id, p] of _predKills) if (now - p.at > PRED_ROLLBACK_MS) combatPredictRollback(id);
+}
+
+// Держит ли экран hp этого монстра — спрашивает gameState перед тем, как
+// записать hp с сервера. Флаги на монстре проверяются по самим очередям:
+// флаг, за которым уже нет ни придержанного результата, ни ждущего
+// предсказания, снимается здесь же — зависший флаг не может заморозить
+// полоску hp навсегда.
+function combatHoldsHp(e) {
+  if (e._predDead && !_predKills.has(e.id)) e._predDead = false;
+  if (e._hpHeld) {
+    const q = _arrowQ.get(e.id);
+    if (!q || !q.some(p => p._res && p._res.length)) e._hpHeld = false;
+  }
+  return !!(e._predDead || e._hpHeld);
 }
 
 // Мир заменён целиком (новый этаж, переподключение): монстров, к которым

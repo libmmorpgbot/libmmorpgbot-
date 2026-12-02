@@ -1162,6 +1162,9 @@ function update(dt, realDt) {
             // nothing at all to players.
             if (p.pvpMult && p.pvpKey) netPvpSkillAttack(_hitOpId, p.pvpMult, p.pvpKey);
             spawnBurst(p.x, p.y, p.color, 5);
+            // Стрела по монстру, задевшая игрока, — тоже приземление: всё, что
+            // она держала (ответ сервера по монстру), показать сейчас.
+            if (p._res) combatArrowLanded(p, false);
             continue;
           }
         }

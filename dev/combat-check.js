@@ -23,7 +23,7 @@ vm.runInContext(`
   _combatApply = { hurt: d => { applied.push('hurt:' + d.id); if (d.hp > 0) combatPredictRollback(d.id); const e = serverEnemiesMap.get(d.id); if (e) e.hp = d.hp; },
                    kill: d => { applied.push('kill:' + d.id + (combatPredictConfirm(d.id) ? '(pred)' : '')); },
                    reward: d => applied.push('reward:' + d.id) };
-  function mk(id, hp) { const e = { id, eid: 'rat', hp, x: 50, y: 0, size: 10 }; serverEnemies.push(e); serverEnemiesMap.set(id, e); return e; }
+  function mk(id, hp, eid = 'rat') { const e = { id, eid, hp, x: 50, y: 0, size: 10 }; serverEnemies.push(e); serverEnemiesMap.set(id, e); return e; }
 `, ctx);
 const R = s => vm.runInContext(s, ctx);
 let fails = 0, passes = 0;
@@ -38,7 +38,7 @@ ok(R(`_guaranteedDmg(serverEnemiesMap.get('a'))`) === 84, 'гарантиров�
 // крит и навык не учатся
 R(`combatSampleDmg('a','rat',300,true)`);
 R(`combatNoteSent('a','skill'); combatSampleDmg('a','rat',20,false)`);
-ok(R(`_dmgSeen.get('rat').min`) === 90, 'крит и ответ после навыка в образцы не идут');
+ok(R(`_dmgSeen.get(_kindOf(serverEnemiesMap.get('a'))).min`) === 90, 'крит и ответ после навыка в образцы не идут');
 now += 2000;
 // 2. предсказание + подтверждение
 R(`combatNoteSent('a','basic')`);
@@ -47,18 +47,18 @@ ok(R(`serverEnemiesMap.get('a').hp`) === 0 && R(`fx.join()`) === 'burst,snd', '�
 R(`combatResult('kill', { id: 'a' })`);
 ok(R(`applied.pop()`) === 'kill:a(pred)', 'подтверждение сервера узнаёт предсказанную смерть');
 // 3. откат по enemyHurt
-R(`mk('b', 60); combatNoteSent('b','basic'); combatPredictKill('b')`);
+R(`mk('b', 60, 'bat'); combatNoteSent('b','basic'); combatSampleDmg('b','bat',90,false); combatPredictKill('b')`);
 R(`combatResult('hurt', { id: 'b', hp: 12, dmg: 48 })`);
-ok(R(`serverEnemiesMap.get('b').hp`) === 12 && !R(`serverEnemiesMap.get('b')._predDead`) && R(`serverEnemiesMap.get('b')._deathTimer`) === undefined, 'сервер сказал «жив» — монстр вернулся с hp сервера');
+ok(R(`serverEnemiesMap.get('b')._predDead === false && serverEnemiesMap.get('b').hp`) === 12 && !R(`serverEnemiesMap.get('b')._predDead`) && R(`serverEnemiesMap.get('b')._deathTimer`) === undefined, 'сервер сказал «жив» — монстр вернулся с hp сервера');
 // 4. откат по тишине (удар отклонён)
-R(`mk('c', 40); combatNoteSent('c','basic'); combatPredictKill('c')`);
+R(`mk('c', 40, 'cat'); combatNoteSent('c','basic'); combatSampleDmg('c','cat',90,false); combatPredictKill('c')`);
 now += 1000; R(`combatTick()`);
 ok(R(`serverEnemiesMap.get('c')._predDead`) === true, 'до 1.2 с ждёт');
 now += 300; R(`combatTick()`);
 ok(R(`serverEnemiesMap.get('c').hp`) === 40, 'ответа нет 1.2 с — откат к прежнему hp');
 // 5. удар не ушёл (безопасная зона) — не предсказывать
 now += 5000; R(`mk('d', 10)`);
-R(`_dmgSeen.get('rat').at = performance.now()`);
+R(`_dmgSeen.get(_kindOf(serverEnemiesMap.get('a'))).at = performance.now()`);
 ok(R(`combatPredictKill('d')`) === false, 'удар не отправлен — предсказания нет');
 // 6. боссов не предсказывать
 R(`mk('boss', 10).isBoss = true; combatNoteSent('boss','basic')`);
@@ -79,4 +79,33 @@ ok(R(`applied.join()`) === 'reward:g', 'награда без придержан
 // 9. смена мира: награда применяется, остальное забыто
 R(`applied.length = 0; var p4 = { enemyId: 'g' }; combatArrowFired(p4); combatResult('kill', { id: 'g' }); combatResult('reward', { id: 'g' }); combatReset()`);
 ok(R(`applied.join()`) === 'reward:g', 'combatReset: награда дошла, смерть исчезнувшего мира — нет');
+
+// ── «неубиваемые монстры»: стрела, которая так и не приземлилась ───────────
+// Стрела, задевшая игрока в PvP, удалялась без combatArrowLanded, и всё, что
+// сервер слал про её монстра, копилось у неё навсегда.
+R(`applied.length = 0; mk('s', 300); var lost = { enemyId: 's' }; combatArrowFired(lost);`);
+R(`combatResult('hurt', { id: 's', hp: 200, dmg: 100 })`);
+ok(R(`applied.length`) === 0, 'потерянная стрела сначала держит ответ (как и положено, пока летит)');
+now += 950; R(`combatTick()`);
+ok(R(`applied.join()`) === 'hurt:s', 'через 0.9 с combatTick отдаёт ответ сам — даже если стрела не приземлилась');
+ok(R(`serverEnemiesMap.get('s')._hpHeld`) === false, 'и снимает удержание hp');
+// тот же сценарий, но combatTick не успел (игрок мёртв, update не идёт):
+R(`applied.length = 0; var lost2 = { enemyId: 's' }; combatArrowFired(lost2); combatResult('hurt', { id: 's', hp: 150, dmg: 50 })`);
+now += 2000;
+R(`combatResult('kill', { id: 's' })`);
+ok(R(`applied.join()`) === 'hurt:s,kill:s', 'новый результат сперва выталкивает застрявшую стрелу и показывается сразу');
+// зависший флаг на монстре без очереди не морозит hp из gameState
+R(`mk('h', 100); serverEnemiesMap.get('h')._hpHeld = true; serverEnemiesMap.get('h')._predDead = true;`);
+ok(R(`combatHoldsHp(serverEnemiesMap.get('h'))`) === false, 'флаги без реального удержания снимаются — gameState снова пишет hp');
+// после отката этот вид больше не предсказывается — не «умирает-воскресает»
+now += 5000;
+R(`mk('r1', 50); mk('r2', 50); combatNoteSent('r1','basic'); combatSampleDmg('r1','rat',90,false); combatPredictKill('r1')`);
+R(`combatResult('hurt', { id: 'r1', hp: 20, dmg: 30 })`);
+R(`combatNoteSent('r2','basic')`);
+ok(R(`combatPredictKill('r2')`) === false, 'после отката вид rat не предсказывается');
+// элитный вариант с тем же eid не наследует оценку обычного
+now += 70000;
+R(`mk('n1', 500, 'wolf').maxHp = 500; mk('el', 80, 'wolf'); serverEnemiesMap.get('el').maxHp = 3000; serverEnemiesMap.get('el').elite = true;`);
+R(`combatNoteSent('n1','basic'); combatSampleDmg('n1','wolf',120,false); combatNoteSent('el','basic')`);
+ok(R(`combatPredictKill('el')`) === false, 'оценка с обычного волка не переносится на элитного (тот же eid, другой maxHp)');
 console.log(`\n  ${passes} пройшло, ${fails} впало`); process.exit(fails ? 1 : 0);
