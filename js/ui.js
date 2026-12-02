@@ -9340,6 +9340,7 @@ function openEventsPanel() {
   if (typeof netBossLairSync === 'function') netBossLairSync();
   if (typeof netCoopSync === 'function') netCoopSync();
   if (typeof netFarm2Sync === 'function') netFarm2Sync();
+  if (typeof netFarm2sSync === 'function') netFarm2sSync();
   if (typeof netTournamentSync === 'function') netTournamentSync();
   showEventsList();
 }
@@ -10302,19 +10303,51 @@ function _farm2ZoneMonsterListHtml(season) {
 // Не группа и не инстанс: общий этаж за сезонным билетом, вход кнопкой
 // отсюда (или пунктом телепорта в хабе). Пускает сервер (TICKET_ONLY и
 // уровень, server/world.js); здесь — только состояние кнопки.
+function _farm2sGroupPanelHTML(g) {
+  const openSlots = Math.max(0, (g.maxMembers || 1) - (g.members || []).length);
+  const memberRows = (g.members || []).map(m => `
+    <div class="coop-grp-row">
+      <span class="coop-grp-name">${_esc(m.name)}</span>
+      ${g.isLeader && !g.running ? `<button class="coop-grp-kick" onclick="netFarm2sGroupKick('${_esc(String(m.id))}')">${t('coopKickBtn')}</button>` : (m.you ? `<span class="coop-grp-tag">${t('coopYouTag')}</span>` : '')}
+    </div>`).join('');
+  const openRows = Array.from({ length: openSlots }, () =>
+    `<div class="coop-grp-row coop-grp-empty"><span class="coop-grp-name">${t('coopSlotOpenLbl')}</span></div>`).join('');
+  const leaderRow = `<div class="coop-grp-row"><span class="coop-grp-name">${_esc(g.leaderName)}</span>
+    <span class="coop-grp-tag">${g.isLeader ? t('coopYouTag') : t('coopLeaderTag')}</span></div>`;
+  const mainAction = g.running
+    ? `<button class="db-action" disabled>${t('evtPillInZone')}</button>`
+    : g.isLeader
+      ? (openSlots === 0
+          ? `<button class="db-action" onclick="netFarm2sGroupStart()">${t('coopStartBtn')}</button>`
+          : `<button class="db-action" disabled>${t('coopWaitingMemberLbl')}</button>`)
+      : `<button class="db-action" disabled>${t('coopWaitingLeaderLbl')}</button>`;
+  return `<div class="coop-grp-box">${leaderRow}${memberRows}${openRows}</div>${mainAction}
+    <button class="db-action db-leave" onclick="netFarm2sGroupLeave()">${g.isLeader && !g.running ? t('coopDisbandBtn') : t('coopLeaveGroupBtn')}</button>`;
+}
+function _farm2sOpenGroupsHTML() {
+  const groups = window._farm2sOpenGroups || [];
+  if (!groups.length) return `<div class="coop-open-empty">${t('coopNoGroupsLbl')}</div>`;
+  return `<div class="coop-open-list">${groups.map(gr => `
+    <div class="coop-open-row">
+      <span class="coop-grp-name">${_esc(gr.leaderName)} (${gr.size}/${gr.maxSize})</span>
+      <button class="coop-join-btn" onclick="netFarm2sGroupJoin('${_esc(String(gr.id))}')">${t('coopJoinBtn')}</button>
+    </div>`).join('')}</div>`;
+}
+
+// ── Сезонная элитная фарм-зона 2 ────────────────────────────────────────
+// Как Элитная фарм-зона: «Создать группу» или вступить в открытую, лидер
+// нажимает «Войти», когда группа полная, — сервер переносит всех
+// (server/handlers2/farm2season.js). Нужны сезонный билет, уровень и минуты.
 function _farm2SeasonModel() {
   const entry = typeof FARM2_SEASON_ENTRY_LEVEL !== 'undefined' ? FARM2_SEASON_ENTRY_LEVEL : 30;
   const xp = typeof FARM2_SEASON_XP_PER_KILL !== 'undefined' ? FARM2_SEASON_XP_PER_KILL : 2000;
   const mult = typeof FARM2_SEASON_DROP_MULT !== 'undefined' ? FARM2_SEASON_DROP_MULT : 2;
+  const pMin = typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2;
+  const dayMin = typeof FARM2_SEASON_DAILY_MINUTES !== 'undefined' ? FARM2_SEASON_DAILY_MINUTES : 60;
   const ticket = typeof _seasonTicketOn === 'function' && _seasonTicketOn();
   const inside = !!(typeof dungeon !== 'undefined' && dungeon && dungeon.farmZone2 && dungeon.farmZone2.seasonWing);
+  const group = window._farm2sGroup || null;
   const tooLow = _evtLvl() < entry;
-  const pMin = typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2;
-  // partyMembers — ДРУГИЕ участники (сервер шлёт список без самого игрока), +1 — он сам.
-  const partySize = (typeof partyMembers !== 'undefined' && Array.isArray(partyMembers) && partyMembers.length) ? partyMembers.length + 1 : 0;
-  const inParty = partySize >= pMin;
-  // Дневной лимит времени — остаток присылает сервер (farm2sState).
-  const dayMin = typeof FARM2_SEASON_DAILY_MINUTES !== 'undefined' ? FARM2_SEASON_DAILY_MINUTES : 60;
   const fst = window._farm2sState || null;
   const minLeft = fst && fst.minutesLeft != null ? fst.minutesLeft : null;
   const timeUp = minLeft != null && minLeft <= 0;
@@ -10326,7 +10359,10 @@ function _farm2SeasonModel() {
   let pill, action;
   if (inside) {
     pill = _evtPill('mine', t('evtPillInZone'));
-    action = _evtBtn(t('evtPillInZone'));
+    action = group ? _farm2sGroupPanelHTML(group) : _evtBtn(t('evtPillInZone'));
+  } else if (group) {
+    pill = _evtPill('mine', t('evtPillInGroup'));
+    action = _farm2sGroupPanelHTML(group);
   } else if (tooLow) {
     pill = _evtPill('off', tVars('evtPillLvlFmt', { n: entry }));
     action = _evtBtn(tVars('a3NeedLevelFmt', { n: entry }));
@@ -10336,24 +10372,22 @@ function _farm2SeasonModel() {
   } else if (timeUp) {
     pill = _evtPill('off', t('evtPillNoTime'));
     action = _evtBtn(t('farm2NoTimeLbl'));
-  } else if (!inParty) {
-    pill = _evtPill('off', tVars('farm2sNeedPartyFmt', { n: pMin }));
-    action = _evtBtn(tVars('farm2sNeedPartyFmt', { n: pMin }));
   } else {
     pill = _evtPill('open', t('evtPillReady'));
-    action = _evtBtn(t('farm2sEnterBtn'), '_enterFarm2Season()');
+    action = _evtBtn(t('coopCreateGroupBtn'), 'netFarm2sGroupCreate()')
+      + `<div class="evp-sub-hdr">${t('evtOpenGroupsHdr')}</div>${_farm2sOpenGroupsHTML()}`;
   }
   return {
     pill, stat, action,
     facts: [
       [t('evtFactLevel'), `${entry}+`],
-      [t('evtFactWhen'), t('eventSchedFear')],
-      [t('evtFactPlayers'), tVars('farm2sPlayersMinFmt', { n: pMin })],
+      [t('evtFactPlayers'), String(pMin)],
       [t('evtFactAccess'), '🎟 ' + t('farm2sTicketFact')],
       [t('evtFactLimit'), tVars('farm2sLimitFmt', { n: dayMin })],
     ],
     rules: [
-      tVars('farm2sRule1', { n: entry }), tVars('farm2sRule2Party', { n: pMin }), tVars('farm2sRuleLimit', { n: dayMin }), tVars('farm2sRule3', { xp, m: mult }), tVars('farm2sRuleStronger', { m: (typeof FARM2_SEASON_STAT_MULT !== 'undefined' ? FARM2_SEASON_STAT_MULT : 2) }), t('farm2Rule4'),
+      tVars('farm2sRule1', { n: entry }), tVars('farm2sRuleGroup', { n: pMin }), tVars('farm2sRuleLimit', { n: dayMin }),
+      tVars('farm2sRule3', { xp, m: mult }), tVars('farm2sRuleStronger', { m: (typeof FARM2_SEASON_STAT_MULT !== 'undefined' ? FARM2_SEASON_STAT_MULT : 2) }), t('farm2Rule4'),
     ],
     rewardsHdr: tVars('farm2sDropHdrFmt', { m: mult }),
     rewards: _farm2DropRows(mult, xp),

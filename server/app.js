@@ -1470,6 +1470,8 @@ io.on('connection', (socket) => {
   require('./handlers2/world')(s, safeOn, deps);
   require('./handlers2/modes')(s, safeOn, deps);
   require('./handlers2/coop')(s, safeOn, deps);
+  // Сезонная элитная фарм-зона 2 — группа через «Создать группу».
+  require('./handlers2/farm2season').register(s, safeOn, deps);
   require('./handlers2/trial')(s, safeOn, deps);
   require('./handlers2/offline')(s, safeOn, deps);
   require('./handlers2/skins')(s, safeOn, deps);
@@ -1653,25 +1655,6 @@ async function boot() {
       // modes are gated on the party existing.
       modesRuntime._coopEliminate(socketId);
       if (modesRuntime._farm2Eliminate) modesRuntime._farm2Eliminate(socketId);
-      // Сезонная элитная фарм-зона 2 — только группой: кто вышел из группы, и
-      // те, кто остался в ней меньше чем вдвоём, отправляются в город.
-      // onLeave зовётся ДО того, как ушедшего уберут из группы, поэтому
-      // оставшихся считаем сейчас, а переводим на следующем тике — когда
-      // сама группа уже пересобрана.
-      try {
-        const MIN = require('../shared/definitions').FARM2_SEASON_PARTY_MIN || 2;
-        const members = party.parties.get(party.playerParty.get(socketId));
-        const rest = members ? [...members.keys()].filter(id => id !== socketId) : [];
-        const kick = [socketId, ...(rest.length < MIN ? rest : [])];
-        setImmediate(() => {
-          const fes = world.FLOOR_IDS.farmEliteSeason;
-          for (const sid of kick) {
-            const sk = io.sockets.sockets.get(sid);
-            const ss = sk && sk.data && sk.data.session;
-            if (ss && ss.floor === fes) modesRuntime._returnToHub(sid);
-          }
-        });
-      } catch (err) { console.error('[party:farmEliteSeason]', err.message); }
     },
   });
   // ── Сезонная элитная фарм-зона 2: дневной лимит времени ───────────────

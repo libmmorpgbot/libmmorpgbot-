@@ -1423,23 +1423,12 @@ module.exports = function registerWorld(s, safeOn, deps) {
         : ticket ? 'Нужен сезонный билет'
         : 'Недостаточный уровень', reason);
     }
-    // Сезонная элитная фарм-зона 2 — только группой от FARM2_SEASON_PARTY_MIN
-    // человек (server/party.js). Распалась группа — выводит party.onLeave
-    // (server/app.js).
+    // Сезонная элитная фарм-зона 2 — только через «Создать группу» в
+    // «Событиях»: лидер запускает группу, и сервер переносит всех сам
+    // (server/handlers2/farm2season.js, forceFloor мимо этой проверки).
     if (want === floorIdOf('farmEliteSeason') && want !== s.floor) {
-      const pid0 = deps.playerParty && deps.playerParty.get(s.socket.id);
-      const size = pid0 && deps.parties && deps.parties.get(pid0) ? deps.parties.get(pid0).size : 0;
-      if (size < (FARM2_SEASON_PARTY_MIN || 2)) {
-        s.socket.emit('enterLocationDenied', { target, reason: 'party', n: FARM2_SEASON_PARTY_MIN || 2 });
-        fail(`Вход только группой от ${FARM2_SEASON_PARTY_MIN || 2} человек`, 'party');
-      }
-      // Дневной лимит времени (FARM2_SEASON_DAILY_MINUTES); тратит его тикер
-      // в server/app.js, раз в минуту, пока игрок на этаже.
-      const leftSec = await progression.secondsLeft(t, pid, 'farm2s', (FARM2_SEASON_DAILY_MINUTES || 60) * 60);
-      if (leftSec <= 0) {
-        s.socket.emit('enterLocationDenied', { target, reason: 'time' });
-        fail(`Время в зоне на сегодня закончилось (${FARM2_SEASON_DAILY_MINUTES || 60} мин в день)`, 'time');
-      }
+      s.socket.emit('enterLocationDenied', { target, reason: 'group' });
+      fail('Вход — через «Создать группу» в «Событиях»', 'group');
     }
     const landed = await sendGameStart(t, want);
     // Where the player ACTUALLY IS on the new floor, not where they were on
