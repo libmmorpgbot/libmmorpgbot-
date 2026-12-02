@@ -20,6 +20,7 @@ const seasonTasks = require('../season-tasks');
 const ach = require('../achievements');
 const translate = require('../translate');
 const chat = require('../db/repos/chat');
+const itemsRepo = require('../db/repos/items');
 const chatMod = require('../chat-mod');
 const { SKILL_SELF_HEAL, skillSelfHealOf, BUTTERFLIES_SEC, BUTTERFLIES_DEF_MULT, BUTTERFLIES_DEF_SEC,
         SKILL_HASTE, skillHasteOf, skillBuffOf, skillBuffSecOf, skillTimeLevel, skillCooldownFloorMs, skillBuffAtkOf,
@@ -396,7 +397,26 @@ module.exports = function registerSocial(s, safeOn, deps) {
   const CHAT_COOLDOWN_MS = 3000;
   const MAX_LEN = 100;
 
-  safeOn('chat', ({ text } = {}) => s.act('chat', 'chatError', async (t, pid) => {
+  // Предмет в сообщении. Клиент присылает только id строки своего предмета;
+  // что это за предмет и какие у него статы — читает сервер, из строки ЭТОГО
+  // игрока. Иначе в чат можно было бы «показать» меч +15, которого нет.
+  // Тег [Имя] гарантированно стоит в тексте: по нему клиент рисует плашку,
+  // и старый клиент без поддержки хотя бы видит название.
+  async function _attachItem(t, pid, msg, itemRow) {
+    if (itemRow == null) return { msg, item: null };
+    const rowId = Number(itemRow);
+    if (!Number.isSafeInteger(rowId) || rowId <= 0) fail('Предмет не найден', 'no_item');
+    const item = await itemsRepo.chatItemOf(t, pid, rowId);
+    if (!item) fail('Предмет не найден', 'no_item');
+    const tag = `[${item.name}]`.slice(0, MAX_LEN);
+    if (!msg.includes(tag)) {
+      const base = msg.slice(0, Math.max(0, MAX_LEN - tag.length - 1)).trim();
+      msg = base ? `${base} ${tag}` : tag;
+    }
+    return { msg, item };
+  }
+
+  safeOn('chat', ({ text, itemRow } = {}) => s.act('chat', 'chatError', async (t, pid) => {
     if (typeof text !== 'string') return;
     const now = Date.now();
     if (now - lastChatAt < CHAT_COOLDOWN_MS) return;      // silently dropped
@@ -406,13 +426,13 @@ module.exports = function registerSocial(s, safeOn, deps) {
     // _sanitizeText, а не _sanitizeName: второй режет до длины ИМЕНИ —
     // тридцати двух знаков, — и slice(0, MAX_LEN) ниже уже ничего не делал.
     // Так резались все три канала: общий, клановый и личные.
-    const msg = _sanitizeText(text, MAX_LEN);
-    if (!msg) return;
+    let msg = _sanitizeText(text, MAX_LEN) || '';
+    if (!msg && itemRow == null) return;
     lastChatAt = now;
 
     // Команды модерации (/mute, /ban, /unmute, /unban) в чат не пишутся:
     // отправителю — ответ, всем — объявление, наказанному — новое состояние.
-    if (msg.startsWith('/')) {
+    if (itemRow == null && msg.startsWith('/')) {
       const res = await chatMod.command(s.telegramId, s.username, msg, async (name) => {
         const p = await chat.playerByUsername(t, name);
         return p && p.telegramId ? { telegramId: p.telegramId, username: p.username } : null;
@@ -430,14 +450,22 @@ module.exports = function registerSocial(s, safeOn, deps) {
     const blocked = chatMod.writeBlock(s.telegramId);
     if (blocked) fail(blocked, 'chat_sanction');
 
-    await query(t, `INSERT INTO chat_messages (player_id, username, text) VALUES ($1, $2, $3)`,
-      [pid, s.username, msg]);
+    const att = await _attachItem(t, pid, msg, itemRow);
+    msg = att.msg;
+    const item = att.item && await chat.hasItemColumn('chat_messages') ? att.item : null;
+    if (item) {
+      await query(t, `INSERT INTO chat_messages (player_id, username, text, item) VALUES ($1, $2, $3, $4)`,
+        [pid, s.username, msg, JSON.stringify(item)]);
+    } else {
+      await query(t, `INSERT INTO chat_messages (player_id, username, text) VALUES ($1, $2, $3)`,
+        [pid, s.username, msg]);
+    }
     // Сезон 4, ежедневное: 10 сообщений в общий чат.
     await seasonTasks.bumpIn(t, s, 'chat', 1);
     await ach.bumpIn(t, s, 'chat', 1);
     io.emit('chatMsg', {
       username: s.username, text: msg, time: new Date().toISOString(),
-      role: chatMod.roleOf(s.telegramId),
+      role: chatMod.roleOf(s.telegramId), ...(item ? { item } : {}),
     });
   }));
 
@@ -475,13 +503,15 @@ module.exports = function registerSocial(s, safeOn, deps) {
     // знать, что он в муте/бане, раньше, чем он попробует писать.
     s.socket.emit('chatSanction', chatMod.stateFor(s.telegramId));
     if (chatMod.isBanned(s.telegramId)) return s.socket.emit('chatHistory', []);
+    const col = await chat.hasItemColumn('chat_messages') ? ', m.item' : '';
     const { rows } = await query(t, `
-      SELECT m.username, m.text, m.created_at, p.telegram_id
+      SELECT m.username, m.text, m.created_at, p.telegram_id${col}
         FROM chat_messages m LEFT JOIN players p ON p.id = m.player_id
        ORDER BY m.id DESC LIMIT 50`);
     s.socket.emit('chatHistory', rows.reverse().map(r => ({
       username: r.username, text: r.text, time: r.created_at,
       role: chatMod.roleOf(r.telegram_id),
+      ...(r.item && typeof r.item === 'object' ? { item: r.item } : {}),
     })));
   }));
 
@@ -811,28 +841,29 @@ module.exports = function registerSocial(s, safeOn, deps) {
   // The cooldown is SHARED with the global chat below, deliberately: it is one
   // person's rate of speech, not a per-channel allowance. Two counters would
   // let the same player post twice as often by alternating channels.
-  safeOn('clanChat', ({ text } = {}) => s.act('clanChat', 'chatError', async (t, pid) => {
+  safeOn('clanChat', ({ text, itemRow } = {}) => s.act('clanChat', 'chatError', async (t, pid) => {
     if (typeof text !== 'string') return;
     const now = Date.now();
     if (now - lastChatAt < CHAT_COOLDOWN_MS) return;
     // _sanitizeText, а не _sanitizeName: второй режет до длины ИМЕНИ —
     // тридцати двух знаков, — и slice(0, MAX_LEN) ниже уже ничего не делал.
     // Так резались все три канала: общий, клановый и личные.
-    const msg = _sanitizeText(text, MAX_LEN);
-    if (!msg) return;
+    const raw = _sanitizeText(text, MAX_LEN) || '';
+    if (!raw && itemRow == null) return;
+    const { msg, item } = await _attachItem(t, pid, raw, itemRow);
 
     const m = await clans.clanOf(t, pid);
     if (!m) fail('Вы не состоите в клане', 'no_clan');
     lastChatAt = now;
 
-    const posted = await chat.postClan(t, m.clanId, pid, s.username, msg);
+    const posted = await chat.postClan(t, m.clanId, pid, s.username, msg, item);
     // Delivered to the members who are online, by looking up each one's socket
     // — the same list the panel is built from, so a member who joined a second
     // ago is included and one who left is not.
     const view = await clans.fullView(t, m.clanId);
     for (const member of (view.members || [])) {
       const sock = deps.socketForPlayerId && deps.socketForPlayerId(member.playerId);
-      if (sock) sock.emit('clanChatMsg', { username: posted.username, text: posted.text });
+      if (sock) sock.emit('clanChatMsg', { username: posted.username, text: posted.text, ...(posted.item ? { item: posted.item } : {}) });
     }
   }));
 
@@ -847,27 +878,29 @@ module.exports = function registerSocial(s, safeOn, deps) {
   // Stored once per conversation rather than once per participant, so the two
   // sides cannot drift — and stored at all, which is new: the history was a
   // Map in the process and every restart erased every conversation.
-  safeOn('privMsg', ({ toUsername, text } = {}) => s.act('privMsg', 'privMsgError', async (t, pid) => {
+  safeOn('privMsg', ({ toUsername, text, itemRow } = {}) => s.act('privMsg', 'privMsgError', async (t, pid) => {
     if (typeof text !== 'string' || typeof toUsername !== 'string') return;
     const now = Date.now();
     if (now - lastChatAt < CHAT_COOLDOWN_MS) return;
     // _sanitizeText, а не _sanitizeName: второй режет до длины ИМЕНИ —
     // тридцати двух знаков, — и slice(0, MAX_LEN) ниже уже ничего не делал.
     // Так резались все три канала: общий, клановый и личные.
-    const msg = _sanitizeText(text, MAX_LEN);
-    if (!msg) return;
+    const raw = _sanitizeText(text, MAX_LEN) || '';
+    if (!raw && itemRow == null) return;
+    const { msg, item } = await _attachItem(t, pid, raw, itemRow);
 
     const target = await chat.playerByUsername(t, toUsername);
     if (!target) fail(`Пользователь @${toUsername} не найден`, 'no_user');
     if (target.id === pid) fail('Нельзя написать самому себе', 'self');
     lastChatAt = now;
 
-    const posted = await chat.sendDirect(t, pid, s.username, target.id, msg);
+    const posted = await chat.sendDirect(t, pid, s.username, target.id, msg, item);
+    const extra = posted.item ? { item: posted.item } : {};
     // Both sides see the thread named by the OTHER person, which is how the
     // client indexes its conversation list.
-    s.socket.emit('privMsg', { withUsername: target.username, username: s.username, text: posted.text });
+    s.socket.emit('privMsg', { withUsername: target.username, username: s.username, text: posted.text, ...extra });
     const sock = deps.socketForPlayerId && deps.socketForPlayerId(target.id);
-    if (sock) sock.emit('privMsg', { withUsername: s.username, username: s.username, text: posted.text });
+    if (sock) sock.emit('privMsg', { withUsername: s.username, username: s.username, text: posted.text, ...extra });
   }));
 
   safeOn('privMsgHistory', ({ withUsername } = {}) =>

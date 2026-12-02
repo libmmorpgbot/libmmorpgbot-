@@ -285,6 +285,7 @@ function openSkinItemModal(idx) {
       <button class="imod-btn imod-equip" onclick="skinActivate('${s.id}',1)">${t('skinsActivate')}</button>
       ${qty > 1 ? `<button class="imod-btn" style="background:linear-gradient(135deg,#3a2c0c,#6b4e14);color:#ffd46a" onclick="skinActivate('${s.id}',${qty})">${tVars('skinsActivateAllFmt', { n: qty })}</button>` : ''}
     </div>
+    ${typeof _chatShareBtnHtml === 'function' ? _chatShareBtnHtml(it) : ''}
     <div style="font-size:10px;color:#72685a;text-align:center;margin-top:8px">${_escHtml(t('skinsItemMarketHint'))}</div>
   </div>`;
   document.getElementById('app').appendChild(ov);

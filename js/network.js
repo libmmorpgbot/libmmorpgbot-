@@ -2336,11 +2336,11 @@ function netConnect(onReady) {
     spawnBurst(player.x, player.y, '#ff4', 6);
   });
 
-  socket.on('chatMsg', ({ username, text, role }) => {
+  socket.on('chatMsg', ({ username, text, role, item }) => {
     // Бан в чате: общий канал не показывается вовсе, кроме объявлений
     // модерации — из них игрок и узнаёт, что бан снят.
     if (_chatBanned() && role !== 'system') return;
-    _addChatMsg(username, text, role);
+    _addChatMsg(username, text, role, item);
   });
 
   // Мут/бан в общем чате: { type: 'mute'|'ban', until } или null.
@@ -2377,8 +2377,8 @@ function netConnect(onReady) {
   });
 
   // ── Clan chat ─────────────────────────────────────────────
-  socket.on('clanChatMsg', ({ username, text }) => {
-    _pushChatMsg('clan', _clanChatMsgs, 30, username, text, _nowHHMM());
+  socket.on('clanChatMsg', ({ username, text, item }) => {
+    _pushChatMsg('clan', _clanChatMsgs, 30, username, text, _nowHHMM(), undefined, item);
   });
   socket.on('clanChatHistory', ({ messages }) => {
     _setChannelHistory('clan', _clanChatMsgs, 30, messages);
@@ -2391,9 +2391,9 @@ function netConnect(onReady) {
   // message belongs to regardless of which side originated it. Each partner
   // gets their own persistent entry (_dmConvos) — receiving from someone new
   // never discards whatever conversation you already have open.
-  socket.on('privMsg', ({ withUsername, username, text }) => {
+  socket.on('privMsg', ({ withUsername, username, text, item }) => {
     if (!withUsername) return;
-    _recordDmMessage(withUsername, username, text, _nowHHMM());
+    _recordDmMessage(withUsername, username, text, _nowHHMM(), item);
     // Nothing open yet at all → default to showing this one as a convenience.
     // Otherwise leave whatever conversation the user is already viewing alone.
     if (!_currentDmUser() && typeof _setActiveDmUser === 'function') _setActiveDmUser(withUsername);
@@ -4083,17 +4083,26 @@ function netFaithShield(duration) {
   if (socket?.connected) socket.emit('faithShield', { duration });
 }
 
-function netChat(text) {
-  if (!text || !text.trim() || !socket?.connected) return;
-  socket.emit('chat', { text: text.trim().slice(0, 100) });
+// itemRow — id строки своего предмета (player_items.id), который игрок
+// показывает в сообщении. Сам предмет сервер читает из базы.
+function _chatPayload(text, itemRow) {
+  const out = { text: String(text || '').trim().slice(0, 100) };
+  if (itemRow != null) out.itemRow = itemRow;
+  return out;
 }
-function netClanChat(text) {
-  if (!text || !text.trim() || !socket?.connected) return;
-  socket.emit('clanChat', { text: text.trim().slice(0, 100) });
+function netChat(text, itemRow) {
+  if ((!text || !text.trim()) && itemRow == null) return;
+  if (!socket?.connected) return;
+  socket.emit('chat', _chatPayload(text, itemRow));
 }
-function netPrivMsg(toUsername, text) {
-  if (!toUsername || !text || !text.trim() || !socket?.connected) return;
-  socket.emit('privMsg', { toUsername, text: text.trim().slice(0, 100) });
+function netClanChat(text, itemRow) {
+  if ((!text || !text.trim()) && itemRow == null) return;
+  if (!socket?.connected) return;
+  socket.emit('clanChat', _chatPayload(text, itemRow));
+}
+function netPrivMsg(toUsername, text, itemRow) {
+  if (!toUsername || ((!text || !text.trim()) && itemRow == null) || !socket?.connected) return;
+  socket.emit('privMsg', { toUsername, ..._chatPayload(text, itemRow) });
 }
 function netRequestClanChatHistory() {
   if (socket?.connected) socket.emit('clanChatHistory', {});
@@ -4220,7 +4229,37 @@ function _chatRoleTag(role) {
   return '';
 }
 
-function _renderChatRow(el, username, text, time, role) {
+// ── предмет в сообщении ──────────────────────────────────────────────────
+// Снимок предмета приходит от сервера (items.chatItemOf); в тексте на его
+// месте стоит [Имя]. Это место и становится кликабельной плашкой цвета
+// редкости. Снимки хранятся по номеру, а не в атрибуте: в нём руны и статы,
+// тащить JSON через HTML незачем.
+const _chatItems = new Map();   // ref -> собранный предмет
+let _chatItemSeq = 0;
+const _CHAT_ITEMS_CAP = 400;
+function _chatItemText(text, item) {
+  const esc = _escHtml(text);
+  if (!item || typeof item !== 'object' || !item.id) return esc;
+  const full = (() => {
+    try { return typeof _chatItemFull === 'function' ? _chatItemFull(item) : null; } catch { return null; }
+  })();
+  if (!full) return esc;
+  const ref = ++_chatItemSeq;
+  _chatItems.set(ref, full);
+  if (_chatItems.size > _CHAT_ITEMS_CAP) _chatItems.delete(_chatItems.keys().next().value);
+  const color = (typeof RARITY_COLOR !== 'undefined' && RARITY_COLOR[full.rarity]) || '#ddd';
+  const name = item.name || full.name || '?';
+  const enh = full.enhance ? ` +${full.enhance}` : '';
+  const chip = `<span class="chat-item" data-chat-item="${ref}" style="color:${color};border-color:${color}">${_escHtml(`[${name}]`)}${enh}</span>`;
+  const tag = _escHtml(`[${name}]`);
+  const at = esc.lastIndexOf(tag);
+  return at >= 0 ? esc.slice(0, at) + chip + esc.slice(at + tag.length) : `${esc} ${chip}`;
+}
+function _chatItemAt(ref) {
+  return _chatItems.get(Number(ref)) || null;
+}
+
+function _renderChatRow(el, username, text, time, role, item) {
   time = _hhmm(time);
   const myName = (typeof netUsername !== 'undefined' && netUsername) || '';
   const isMe = myName && username === myName;
@@ -4237,7 +4276,7 @@ function _renderChatRow(el, username, text, time, role) {
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
       </button>
     </div>
-    <div class="chat-text">${_escHtml(text)}</div>
+    <div class="chat-text">${_chatItemText(text, item)}</div>
     <div class="chat-translation" style="display:none"></div>`;
   el.appendChild(row);
 }
@@ -4312,7 +4351,7 @@ function _renderActiveChatList() {
   const el = document.getElementById('chat-msgs');
   if (!el) return;
   el.innerHTML = '';
-  _chatListFor(_currentChatTab()).forEach(m => _renderChatRow(el, m.username, m.text, m.time, m.role));
+  _chatListFor(_currentChatTab()).forEach(m => _renderChatRow(el, m.username, m.text, m.time, m.role, m.item));
   el.scrollTop = el.scrollHeight;
 }
 
@@ -4332,8 +4371,8 @@ function _bumpChatUnread() {
 // _recordDmMessage for Беседа, which has to pick a specific conversation
 // rather than one shared array). If that channel is the one currently on
 // screen it's appended immediately; otherwise just bumps the unread badge.
-function _pushChatMsg(tabKey, list, cap, username, text, time, role) {
-  list.push({ username, text, time, role });
+function _pushChatMsg(tabKey, list, cap, username, text, time, role, item) {
+  list.push({ username, text, time, role, item });
   if (list.length > cap) list.shift();
 
   const activeTabKey = _currentChatTab();
@@ -4345,7 +4384,7 @@ function _pushChatMsg(tabKey, list, cap, username, text, time, role) {
       // Замеряется ДО вставки: после неё scrollHeight уже вырос, и «был ли
       // игрок внизу» ответить нечем.
       const atBottom = _chatAtBottom(el);
-      _renderChatRow(el, username, text, time, role);
+      _renderChatRow(el, username, text, time, role, item);
       while (el.children.length > cap) el.removeChild(el.firstChild);
       _chatScrollIfAtBottom(el, atBottom);
     }
@@ -4359,10 +4398,10 @@ function _pushChatMsg(tabKey, list, cap, username, text, time, role) {
 // conversation is the one currently open; otherwise flags it unread in the
 // chip list (see index.html's _renderDmConvoList) without touching whatever
 // conversation IS currently open.
-function _recordDmMessage(otherUsername, senderUsername, text, time) {
+function _recordDmMessage(otherUsername, senderUsername, text, time, item) {
   const convo = _dmConvo(otherUsername, true);
   convo.username = otherUsername; // keep the canonical casing fresh
-  convo.messages.push({ username: senderUsername, text, time });
+  convo.messages.push({ username: senderUsername, text, time, item });
   if (convo.messages.length > 50) convo.messages.shift();
 
   const isActive = _currentChatTab() === 'dm' && _currentDmUser() && _currentDmUser().toLowerCase() === otherUsername.toLowerCase();
@@ -4372,7 +4411,7 @@ function _recordDmMessage(otherUsername, senderUsername, text, time) {
     const el = document.getElementById('chat-msgs');
     if (el) {
       const atBottom = _chatAtBottom(el);
-      _renderChatRow(el, senderUsername, text, time);
+      _renderChatRow(el, senderUsername, text, time, undefined, item);
       while (el.children.length > 50) el.removeChild(el.firstChild);
       _chatScrollIfAtBottom(el, atBottom);
     }
@@ -4408,8 +4447,8 @@ function _chatChannelError(msg) {
   if (typeof _marketToast === 'function') _marketToast(msg, 'err');
 }
 
-function _addChatMsg(username, text, role) {
-  _pushChatMsg('global', _chatMsgs, _GLOBAL_CHAT_CAP, username, text, _nowHHMM(), role);
+function _addChatMsg(username, text, role, item) {
+  _pushChatMsg('global', _chatMsgs, _GLOBAL_CHAT_CAP, username, text, _nowHHMM(), role, item);
 }
 
 // Shows the most recent chat line in the floating bubble above the chat

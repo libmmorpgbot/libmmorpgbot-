@@ -1016,6 +1016,8 @@ body.tut-on .bpanel.open { padding-bottom:190px; }
 .chat-name-clickable { cursor:pointer; touch-action:manipulation; }
 .chat-role { font-size:9px; font-weight:700; margin-left:4px; padding:0 4px; border-radius:3px; text-transform:lowercase; }
 .chat-role-admin { color:#ff4d4d; border:1px solid #ff4d4d; }
+.chat-item { display:inline-block; padding:0 5px; margin:0 1px; border:1px solid; border-radius:5px; background:rgba(0,0,0,.25); font-weight:700; cursor:pointer; touch-action:manipulation; }
+.chat-item:active { filter:brightness(1.3); }
 .chat-name-clickable:active { text-decoration:underline; }
 .chat-time { font-size:10px; color:#4c3f4d; }
 .chat-text { font-size:13px; color:#d9d0bf; line-height:1.45; word-break:break-word; }
@@ -1199,17 +1201,13 @@ function _chatOpen() {
   // по ним ещё и попадали пальцем мимо поля ввода.
   const nav = document.getElementById('bottom-nav');
   if (nav) nav.style.visibility = 'hidden';
-  // Фокус — после того как панель доехала. Таймер запоминается и снимается
-  // в _chatClose: если чат успели закрыть раньше, focus() на поле уехавшей
-  // за край панели заставлял браузер прокрутить её обратно в кадр (и поднять
-  // клавиатуру) — класса 'open' уже нет, а окно чата так и оставалось на экране.
+  // Поле ввода НЕ получает фокус при открытии: на телефоне фокус поднимает
+  // клавиатуру, и она закрывала половину чата ещё до того, как игрок решил,
+  // будет ли он писать или только читает. Клавиатура — по нажатию на поле.
+  // Таймер оставлен (его снимает _chatClose) — на случай, если фокус когда-
+  // нибудь вернётся для десктопа.
   clearTimeout(_chatFocusTimer);
-  _chatFocusTimer = setTimeout(() => {
-    _chatFocusTimer = 0;
-    const p = document.getElementById('chat-panel');
-    const i = document.getElementById('chat-input');
-    if (i && p && p.classList.contains('open')) i.focus({ preventScroll: true });
-  }, 300);
+  _chatFocusTimer = 0;
 }
 let _chatFocusTimer = 0;
 function _chatClose() {
@@ -1282,6 +1280,8 @@ function _chatReplyTo(username) {
   inp.setSelectionRange(inp.value.length, inp.value.length);
 }
 document.getElementById('chat-msgs')?.addEventListener('click', e => {
+  const itemEl = e.target.closest('[data-chat-item]');
+  if (itemEl) { if (typeof openChatItemModal === 'function') openChatItemModal(itemEl.dataset.chatItem); return; }
   const nameEl = e.target.closest('[data-user]');
   if (nameEl) _chatReplyTo(nameEl.dataset.user);
 });
@@ -1346,6 +1346,8 @@ function _chatSend() {
   const inp = document.getElementById('chat-input');
   const raw = inp.value.trim();
   if (!raw) return;
+  // Предмет, вставленный кнопкой «В чат» (js/ui.js chatShareItem).
+  const itemRow = typeof _chatTakeItemRow === 'function' ? _chatTakeItemRow(raw) : null;
 
   // "@nick text" anywhere routes as a private message and switches to
   // Беседа with that person, regardless of which tab was open — this is
@@ -1355,7 +1357,7 @@ function _chatSend() {
   if (mention) {
     const toUser = mention[1], rest = mention[2].trim();
     _openDmConvo(toUser);
-    if (rest && typeof netPrivMsg === 'function') netPrivMsg(toUser, rest);
+    if (rest && typeof netPrivMsg === 'function') netPrivMsg(toUser, rest, itemRow);
     inp.value = '';
     inp.focus();
     return;
@@ -1366,12 +1368,12 @@ function _chatSend() {
   if (/^\/(mute|ban|unmute|unban|modhelp)\b/i.test(raw)) {
     if (typeof netChat === 'function') netChat(raw);
   } else if (_chatTab === 'clan') {
-    if (typeof netClanChat === 'function') netClanChat(raw);
+    if (typeof netClanChat === 'function') netClanChat(raw, itemRow);
   } else if (_chatTab === 'dm') {
-    if (_activeDmUser && typeof netPrivMsg === 'function') netPrivMsg(_activeDmUser, raw);
+    if (_activeDmUser && typeof netPrivMsg === 'function') netPrivMsg(_activeDmUser, raw, itemRow);
     else if (typeof _chatChannelError === 'function') _chatChannelError(typeof t === 'function' ? t('chatDmNoPartner') : 'Выберите беседу выше или отметьте @ник');
   } else if (typeof netChat === 'function') {
-    netChat(raw);
+    netChat(raw, itemRow);
   }
   inp.value = '';
   inp.focus();

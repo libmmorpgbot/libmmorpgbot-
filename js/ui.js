@@ -864,6 +864,101 @@ function openPeerItemModal(slot) {
   document.getElementById('app').appendChild(ov);
 }
 
+// ── предмет в чате ───────────────────────────────────────────────────────
+// «В чат» в карточке предмета вставляет [Имя] в поле ввода и запоминает,
+// какую строку player_items показываем. Отправляется только id строки —
+// статы сервер читает сам (items.chatItemOf), подделать их нельзя.
+// Поле ввода не фокусируется: клавиатура не должна выскакивать сама, игрок
+// может дописать текст или сразу нажать «отправить».
+let _chatItemRef = null;          // { rowId, tag }
+
+function _chatShareBtnHtml(it) {
+  if (!it || it.rowId == null) return '';
+  return `<div class="imod-btns"><button class="imod-btn" style="background:rgba(120,170,255,.12);color:#9cc4ff;border:1px solid #9cc4ff33" onclick="chatShareItem(${Number(it.rowId)})">💬 ${t('chatShareItemBtn')}</button></div>`;
+}
+
+function _findOwnItemByRow(rowId) {
+  if (!player) return null;
+  const hit = (list) => (list || []).find(x => x && x.rowId === rowId) || null;
+  return hit(player.inventory)
+    || hit(Object.values(player.equipment || {}))
+    || hit(player.storage);
+}
+
+function chatShareItem(rowId) {
+  const it = _findOwnItemByRow(rowId);
+  if (!it) return;
+  const base = typeof itemCatalogBase === 'function' ? itemCatalogBase(it.id) : null;
+  const name = (base && base.name) || it.name || '?';
+  const tag = `[${name}]`;
+  if (typeof closeInvItemModal === 'function') closeInvItemModal();
+  if (typeof _chatOpen === 'function') _chatOpen();
+  const inp = document.getElementById('chat-input');
+  if (!inp) return;
+  // Один предмет на сообщение: прежний тег убираем, чтобы в тексте не висело
+  // название, за которым уже ничего не стоит.
+  let v = inp.value;
+  if (_chatItemRef && _chatItemRef.tag) v = v.split(_chatItemRef.tag).join('').replace(/\s{2,}/g, ' ').trim();
+  const room = Math.max(0, 100 - tag.length - 1);
+  v = v.slice(0, room).trim();
+  inp.value = v ? `${v} ${tag}` : tag;
+  _chatItemRef = { rowId, tag };
+}
+
+// Какой предмет уйдёт с этим текстом. Тег стёрли руками — значит, передумал.
+function _chatTakeItemRow(text) {
+  const ref = _chatItemRef;
+  _chatItemRef = null;
+  return ref && String(text || '').includes(ref.tag) ? ref.rowId : null;
+}
+
+// Снимок с сервера -> полный предмет из каталога (как в инвентаре).
+function _chatItemFull(snap) {
+  if (!snap || !snap.id || typeof _rebuildFromCatalog !== 'function') return null;
+  const it = _rebuildFromCatalog({ ...snap });
+  if (!it || !it.rarity) return null;
+  delete it.rowId;
+  return it;
+}
+
+function openChatItemModal(ref) {
+  const it = typeof _chatItemAt === 'function' ? _chatItemAt(ref) : null;
+  if (!it) return;
+  if (typeof closeInvItemModal === 'function') closeInvItemModal();
+  const skin = it.slot === 'skin' && typeof skinById === 'function' ? skinById(it.skinId || it.id) : null;
+  const rc = (skin && typeof _skinColor === 'function' && _skinColor(skin.rarity)) || RARITY_COLOR[it.rarity] || '#aea599';
+  const enh = it.enhance || 0;
+  let body;
+  if (skin) {
+    body = `<div style="display:flex;justify-content:center;margin:4px 0 8px">${typeof _skinPreviewHtml === 'function' ? _skinPreviewHtml(skin.id, 110, 150) : ''}</div>
+      <div class="imod-stats" style="font-size:12px">${_skinClsTag(it)}<br>${_escHtml(typeof _skinStatsText === 'function' ? _skinStatsText(skin.id, 1, 1) : '')}</div>`;
+  } else if (it.slot === 'rune' && typeof _runeStatRows === 'function') {
+    body = `<div class="imod-stats">${_runeStatRows(it, { canReroll: false })}</div>`;
+  } else {
+    const rows = _itemStatRows(it, _enhBonus(it));
+    // Гнёзда — только посмотреть: щелчок по чужому гнезду ничего не вынимает.
+    const socks = _runeSocketsHtml(it).replace(/\sonclick="[^"]*"/g, '').replace(/cursor:pointer;?/g, '');
+    body = `<div class="imod-stats">${rows.join('<br>') || '—'}${socks}</div>`;
+  }
+  const sub = `<span style="color:${rc}">${_RARITY_NAMES[it.rarity] || it.rarity || ''}</span> · ${_SLOT_NAMES[it.slot] || it.slot || ''}${it.qty > 1 ? ` · ×${it.qty}` : ''}`;
+  const ov = document.createElement('div');
+  ov.id = 'inv-item-modal-ov';
+  ov.className = 'imod-overlay';
+  ov.onclick = closeInvItemModal;
+  ov.innerHTML = `<div class="imod-box" onclick="event.stopPropagation()" style="max-width:340px">
+    <div class="imod-hdr">
+      <span class="imod-big-icon">${_itemIcon(it, 52)}</span>
+      <div class="imod-title-block">
+        <div class="imod-name" style="color:${rc}">${_escHtml(it.name || '?')}${enh ? ` <span style="color:#e69419">+${enh}</span>` : ''}${_starBadge(it)}</div>
+        <div class="imod-sub">${sub}</div>
+      </div>
+      <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
+    </div>
+    ${body}
+  </div>`;
+  document.getElementById('app').appendChild(ov);
+}
+
 function updateProfileUI() {
   if (!player) return;
   const p = player, d = p.charDef;
@@ -6598,6 +6693,7 @@ function openRuneModal(it) {
     </div>
     <div class="imod-stats">${_runeStatRows(it, { canReroll: true })}</div>
     ${_runeRerollAllBar(it)}
+    ${_chatShareBtnHtml(it)}
     <div style="font-size:11px;color:#b19f7b;padding:0 4px 4px">
       Вставляется через гнёзда предмета: откройте вещь и нажмите на гнездо.
       Замочек оставляет характеристику нетронутой и удваивает цену общего перебора.
@@ -6790,6 +6886,7 @@ function openInvItemModal(idx) {
       <button class="imod-btn imod-enhance-btn" onclick="openEnhancePanel('inv',${idx})">${iconHTML('hammer',16,'currentColor')} ${t('enhanceBtnLbl')}</button>
     </div>
     ${_starBtnHtml(it, 'inv', idx)}
+    ${_chatShareBtnHtml(it)}
     <div class="imod-btns">
       ${it.rarity === 'common' ? `<button class="imod-btn imod-sell" onclick="sellCommonItem(${idx})">${t('sellForFmt')}${iconHTML('coin',12,'#e3941d')}</button>` : ''}
     </div>
@@ -7339,6 +7436,7 @@ function openEqItemModal(slot) {
       <button class="imod-btn imod-enhance-btn" onclick="openEnhancePanel('eq','${slot}')">${iconHTML('hammer',16,'currentColor')} ${t('enhanceBtnLbl')}</button>
     </div>
     ${_starBtnHtml(it, 'eq', slot)}
+    ${_chatShareBtnHtml(it)}
   </div>`;
   document.getElementById('app').appendChild(ov);
 }
@@ -11036,6 +11134,7 @@ function _marketRowHtml(l, mode) {
     <div class="market-row-icon" style="position:relative">${_itemIcon(it, 28)}${_starCorner(it)}</div>
     <div class="market-row-info">
       <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${qtySuffix}${_starBadge(it)}</div>
+      ${_skinClsTag(it)}
       <div class="market-row-sub">${sub}</div>
       <div class="market-row-actions">${action}${shareBtn}${compareBtn}</div>
     </div>
@@ -11203,6 +11302,7 @@ function _renderMarketHistoryTab(el) {
       <div class="market-row-icon" style="position:relative">${_itemIcon(it, 28)}${_starCorner(it)}</div>
       <div class="market-row-info">
         <div class="market-row-name" style="color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${it.qty > 1 ? ' ×' + it.qty : ''}${_starBadge(it)}</div>
+        ${_skinClsTag(it)}
         <div class="market-row-sub">${h.counterpart ? '@' + h.counterpart + ' · ' : ''}${date}</div>
         <span class="market-hist-status ${statusCls}">${statusLbl}</span>
       </div>
@@ -11548,6 +11648,7 @@ function openMarketBuyConfirm(listingId) {
         <div class="market-row-icon" style="width:44px;height:44px;position:relative">${_itemIcon(it, 32)}${_starCorner(it, 9)}</div>
         <div style="flex:1;min-width:0">
           <div style="font-weight:700;color:${rc}">${it.name || '?'}${it.enhance ? ' +' + it.enhance : ''}${it.qty > 1 ? ' ×' + it.qty : ''}${_starBadge(it)}</div>
+          ${_skinClsTag(it)}
           <div style="font-size:11px;color:#a3957c;margin-top:2px">${_marketItemStats(it) || '&nbsp;'}</div>
           <div style="font-size:11px;color:#a3957c;margin-top:2px">${tVars('sellerLbl', { u: _escHtml(l.sellerUsername || '?') })}</div>
         </div>
@@ -15013,6 +15114,19 @@ function _marketItemStats(it) {
   if (!it) return '';
   const withEnh = typeof _itemWithEnhance === 'function' ? _itemWithEnhance(it, it.enhance || 0) : it;
   return statStr(_itemWithStars(withEnh)) || '';
+}
+// Скин на рынке: для какого класса. Без этого покупатель видел только имя
+// и редкость и мог купить скин, который его класс не наденет (свой скин
+// даёт бонус целиком, чужой — лишь долю в коллекции, skinTotalBonus).
+// Свой класс подсвечен.
+function _skinClsTag(it) {
+  if (!it || it.slot !== 'skin' || typeof skinById !== 'function') return '';
+  const sk = skinById(it.skinId || it.id);
+  if (!sk) return '';
+  const name = typeof _skinClsName === 'function' ? _skinClsName(sk.cls) : sk.cls;
+  const own = typeof player !== 'undefined' && player && player.type === sk.cls;
+  return `<div class="market-skin-cls" style="font-size:10px;font-weight:700;margin-top:1px;color:${own ? '#ffd98a' : '#9d917f'}">` +
+    `${_escHtml(tVars('skinClsFor', { c: name }))}${own ? ' ✓' : ''}</div>`;
 }
 function _starBadge(it) {
   return it && it.stars ? ` <span style="color:#ffcf4a;white-space:nowrap">${'★'.repeat(it.stars)}</span>` : '';

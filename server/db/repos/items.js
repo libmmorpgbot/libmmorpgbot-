@@ -29,7 +29,7 @@
 
 const { query, queryWithTimeout, RECONCILE_STATEMENT_TIMEOUT_MS, hasColumn } = require('../index');
 const { SERVER_INV_MAX } = require('../../anticheat');
-const { ITEM_DEF, CRAFT_MATS, BOX_DEF, ENHANCEABLE_SLOTS, isStackableItem } =
+const { ITEM_DEF, CRAFT_MATS, BOX_DEF, ENHANCEABLE_SLOTS, isStackableItem, itemCatalogBase } =
   require('../../../shared/definitions');
 
 // ── syncCatalog ─────────────────────────────────────────────────────────────
@@ -637,6 +637,35 @@ async function resolveRow(db, playerId, ref = {}, container = 'inventory') {
 }
 
 
+// ── снимок предмета для чата ────────────────────────────────────────────────
+// Вещь, которую игрок показывает в чате: только своя строка (сумка, надетое,
+// склад), не руна внутри другого предмета. Возвращает то, что нужно клиенту,
+// чтобы собрать карточку (_rebuildFromCatalog): каталожный id и всё, чего в
+// каталоге нет, — заточку, звёзды, содержимое руны, руны в гнёздах, уровень
+// помощника. Плюс имя из каталога — им сервер подписывает сообщение.
+async function chatItemOf(db, playerId, rowId) {
+  const id = Math.floor(Number(rowId));
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const { rows } = await query(db, `
+    SELECT id, container, slot, item_id, enhance, qty${await _runeCols(db)}${await _helperCols(db)}${await _starCols(db)}
+      FROM player_items
+     WHERE id = $1 AND player_id = $2 AND container IN ('inventory', 'equipment', 'storage')
+       ${await _noSocket(db)}`, [id, playerId]);
+  if (!rows.length) return null;
+  const r = _row(rows[0]);
+  const base = itemCatalogBase(r.id);
+  if (!base) return null;
+  const snap = { id: r.id, name: base.name };
+  if (r.enhance) snap.enhance = r.enhance;
+  if (r.stars) snap.stars = r.stars;
+  if (r.qty > 1) snap.qty = r.qty;
+  if (r.rune) snap.rune = r.rune;
+  if (r.hlLevel != null) snap.hlLevel = r.hlLevel;
+  const list = (await socketedRunesOf(db, playerId, [id])).get(id);
+  if (list && list.length) snap.runes = list.map(x => ({ idx: x.idx, id: x.itemId, rune: { stats: x.stats } }));
+  return snap;
+}
+
 // Counts without consuming, same filter. A recipe that cannot proceed should
 // say how many the player actually has — "нужно 30, есть 24" is an answer;
 // "не хватает" is a support ticket.
@@ -1213,6 +1242,6 @@ module.exports = {
   add, removeQty, removeRow, moveTo, moveQty,
   assertDestroyable, marketRefBlocksDelete,
   detachForListing, attachFromListing,
-  ledger, reconcile, historyOfRow, _hasHelperCols, _helperCols,
+  ledger, reconcile, historyOfRow, _hasHelperCols, _helperCols, chatItemOf,
   SERVER_INV_MAX,
 };

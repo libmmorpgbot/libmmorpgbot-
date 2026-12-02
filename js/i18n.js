@@ -1797,6 +1797,8 @@ Object.assign(I18N_UI, {
   maintChatBtn: { ru: 'Вступайте в чат', en: 'Join the chat', uk: 'Вступайте в чат', es: 'Únete al chat', tr: 'Sohbete katıl', pt: 'Entre no chat' },
   maintChatSub: { ru: 'для информации', en: 'for news', uk: 'для інформації', es: 'para informarte', tr: 'bilgi için', pt: 'para informações' },
   catSkins: { ru: 'Скины', en: 'Skins', uk: 'Скіни', es: 'Aspectos', tr: 'Kostümler', pt: 'Skins' },
+  chatShareItemBtn: { ru: 'В чат', en: 'To chat', uk: 'У чат', es: 'Al chat', tr: 'Sohbete', pt: 'No chat' },
+  skinClsFor: { ru: 'Класс: {c}', en: 'Class: {c}', uk: 'Клас: {c}', es: 'Clase: {c}', tr: 'Sınıf: {c}', pt: 'Classe: {c}' },
   skinsToBag: { ru: 'Скины в сумке: активируй их в коллекцию или продай на рынке', en: 'Skins are in your bag: activate them into your collection or sell on the market', uk: 'Скіни в сумці: активуй їх у колекцію або продай на ринку', es: 'Los aspectos están en tu bolsa: actívalos en tu colección o véndelos en el mercado', tr: 'Kostümler çantada: koleksiyona etkinleştir veya pazarda sat', pt: 'As skins estão na bolsa: ative na coleção ou venda no mercado' },
   skinsActivate: { ru: 'Активировать', en: 'Activate', uk: 'Активувати', es: 'Activar', tr: 'Etkinleştir', pt: 'Ativar' },
   skinsActivateFmt: { ru: 'Активировать ({n})', en: 'Activate ({n})', uk: 'Активувати ({n})', es: 'Activar ({n})', tr: 'Etkinleştir ({n})', pt: 'Ativar ({n})' },
