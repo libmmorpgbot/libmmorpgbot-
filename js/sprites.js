@@ -25,16 +25,21 @@ function _classAnims(dir, hasAttack2) {
 // кадр 128×128 (собраны из пака SKYZ0R, CC-BY 4.0). Своих анимаций на каждый
 // навык у них нет — все четыре навыка играют один каст; второго замаха тоже
 // нет (castAnimKey тогда играет обычную атаку). Число кадров — по паку.
-function _skinAnims(id) {
-  const acts = [['idle', 'Idle', 4, 6, true], ['run', 'Running', 10, 15, true], ['attack', 'Attacking', 10, 14, false],
-    ['skillq', 'Cast', 9, 14, false], ['skillw', 'Cast', 9, 14, false], ['skille', 'Cast', 9, 14, false], ['skillr', 'Cast', 9, 14, false]];
+// Оружие и движения скина — по его классу: лучник стреляет из лука (9
+// кадров), маг и чернокнижник колдуют посохом/жезлом (9), остальные бьют
+// клинком (10). «Cast» у Освободителя и ассасина — удар клинком (10).
+function _skinAnims(id, cls) {
+  const atkN = (cls === 'ranger' || cls === 'mage' || cls === 'warlock') ? 9 : 10;
+  const castN = (cls === 'lev' || cls === 'assassin') ? 10 : 9;
+  const acts = [['idle', 'Idle', 4, 6, true], ['run', 'Running', 10, 15, true], ['attack', 'Attacking', atkN, 14, false],
+    ['skillq', 'Cast', castN, 14, false], ['skillw', 'Cast', castN, 14, false], ['skille', 'Cast', castN, 14, false], ['skillr', 'Cast', castN, 14, false]];
   const anims = {};
   for (const [fk, fn] of _FACINGS) {
     for (const [ak, an, n, fps, loop] of acts) {
-      anims[`${fk}-${ak}`] = { src: `images/skins/${id}/${fn} - ${an}.png?v=1`, cols: n, rows: 1, n, fps, loop };
+      anims[`${fk}-${ak}`] = { src: `images/skins/${id}/${fn} - ${an}.png?v=2`, cols: n, rows: 1, n, fps, loop };
     }
   }
-  anims['die'] = { src: `images/skins/${id}/Dying.png?v=1`, cols: 8, rows: 1, n: 8, fps: 10, loop: false };
+  anims['die'] = { src: `images/skins/${id}/Dying.png?v=2`, cols: 8, rows: 1, n: 8, fps: 10, loop: false };
   return anims;
 }
 // Ключ листов, которыми рисуется персонаж: скин, если он надет и известен,
@@ -179,7 +184,7 @@ const SPRITE_DEF = {
 if (typeof SKINS !== 'undefined') {
   // runStride — замерено по Right - Running скинов (опорная нога 10.3–11 px
   // листа за кадр), см. runAnimFps.
-  for (const s of SKINS) SPRITE_DEF[s.id] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, runStride: 10.5, anims: _skinAnims(s.id) };
+  for (const s of SKINS) SPRITE_DEF[s.id] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, runStride: 10.5, anims: _skinAnims(s.id, s.cls) };
 }
 
 const PET_SPRITE_DEF = {

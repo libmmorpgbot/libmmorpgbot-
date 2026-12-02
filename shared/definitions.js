@@ -3175,7 +3175,7 @@ const _SKINS_BY_ID = new Map(SKINS.map(s => [s.id, s]));
 // В CRAFT_MATS — чтобы каталог, рынок и сумка знали его без отдельных списков.
 for (const s of SKINS) {
   CRAFT_MATS.push({ id: s.id, name: 'Скин: ' + s.name, slot: 'skin', rarity: s.rarity,
-    img: `/images/skins/${s.id}/icon.png`, skinId: s.id, skinCls: s.cls, smooth: true });
+    img: `/images/skins/${s.id}/icon.png?v=2`, skinId: s.id, skinCls: s.cls, smooth: true });
 }
 function skinById(id) { return (id && _SKINS_BY_ID.get(id)) || null; }
 const SKIN_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];

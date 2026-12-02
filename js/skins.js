@@ -24,7 +24,7 @@ function _skinPreviewHtml(id, w, h) {
   const z = h / 80;                       // 80 px листа по высоте — фигура с тенью
   const bw = 128 * 4 * z, bh = 128 * z;
   const x = -(64 * z - w / 2), y = -(30 * z);
-  return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:url('images/skins/${id}/Front - Idle.png?v=1');background-size:${bw}px ${bh}px;background-position:${x}px ${y}px"></div>`;
+  return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:url('images/skins/${id}/Front - Idle.png?v=2');background-size:${bw}px ${bh}px;background-position:${x}px ${y}px"></div>`;
 }
 
 function _skinStatsText(id, stars, mult = 1) {
