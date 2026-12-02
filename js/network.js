@@ -2665,6 +2665,14 @@ function netConnect(onReady) {
   // unknown floor key, a failed transaction). Both are handled, because
   // handling only the first leaves every other refusal stuck, and handling
   // only the second loses the reason.
+  // Сезонная элитная фарм-зона 2: остаток минут на сегодня и «время вышло».
+  socket.on('farm2sState', (st) => {
+    window._farm2sState = st || null;
+    if (typeof _eventsPanelOpen === 'function' && _eventsPanelOpen() && typeof _renderEventsBody === 'function') _renderEventsBody();
+  });
+  socket.on('farm2sTimeUp', ({ dailyMinutes } = {}) => {
+    if (typeof _marketToast === 'function') _marketToast(tVars('farm2sTimeUpFmt', { n: dailyMinutes || 60 }), 'err');
+  });
   socket.on('enterLocationDenied', ({ reason } = {}) => {
     _locationDeniedAt = Date.now();
     _abortFloorChange(
@@ -2673,6 +2681,7 @@ function netConnect(onReady) {
       // сезонными комнатами «недостаточный уровень» — загадка, а не подсказка.
       : reason === 'ticket' ? t('locationTicketToast')
       // Сезонная элитная фарм-зона 2 — только группой.
+      : reason === 'time' ? tVars('farm2sTimeUpFmt', { n: (typeof FARM2_SEASON_DAILY_MINUTES !== 'undefined' ? FARM2_SEASON_DAILY_MINUTES : 60) })
       : reason === 'party' ? tVars('locationPartyToast', { n: (typeof FARM2_SEASON_PARTY_MIN !== 'undefined' ? FARM2_SEASON_PARTY_MIN : 2) })
       : t('locationLevelToast'));
   });

@@ -10313,7 +10313,16 @@ function _farm2SeasonModel() {
   // partyMembers — ДРУГИЕ участники (сервер шлёт список без самого игрока), +1 — он сам.
   const partySize = (typeof partyMembers !== 'undefined' && Array.isArray(partyMembers) && partyMembers.length) ? partyMembers.length + 1 : 0;
   const inParty = partySize >= pMin;
-  const stat = { label: t('evtStatXpPerKill'), value: String(xp), note: tVars('farm2sDropNoteFmt', { m: mult }) };
+  // Дневной лимит времени — остаток присылает сервер (farm2sState).
+  const dayMin = typeof FARM2_SEASON_DAILY_MINUTES !== 'undefined' ? FARM2_SEASON_DAILY_MINUTES : 60;
+  const fst = window._farm2sState || null;
+  const minLeft = fst && fst.minutesLeft != null ? fst.minutesLeft : null;
+  const timeUp = minLeft != null && minLeft <= 0;
+  const stat = {
+    label: t('evtStatMinutes'),
+    value: minLeft != null ? tVars('farm2MinutesFmt', { n: minLeft, max: dayMin }) : `?/${dayMin}`,
+    note: `${t('evtStatXpPerKill')}: ${xp} · ${tVars('farm2sDropNoteFmt', { m: mult })}`,
+  };
   let pill, action;
   if (inside) {
     pill = _evtPill('mine', t('evtPillInZone'));
@@ -10324,6 +10333,9 @@ function _farm2SeasonModel() {
   } else if (!ticket) {
     pill = _evtPill('off', t('evtPillNeedTicket'));
     action = _evtBtn(t('farm2sBuyTicketBtn'), 'closeEventsPanel(); openGramShopPanel()');
+  } else if (timeUp) {
+    pill = _evtPill('off', t('evtPillNoTime'));
+    action = _evtBtn(t('farm2NoTimeLbl'));
   } else if (!inParty) {
     pill = _evtPill('off', tVars('farm2sNeedPartyFmt', { n: pMin }));
     action = _evtBtn(tVars('farm2sNeedPartyFmt', { n: pMin }));
@@ -10338,9 +10350,10 @@ function _farm2SeasonModel() {
       [t('evtFactWhen'), t('eventSchedFear')],
       [t('evtFactPlayers'), tVars('farm2sPlayersMinFmt', { n: pMin })],
       [t('evtFactAccess'), '🎟 ' + t('farm2sTicketFact')],
+      [t('evtFactLimit'), tVars('farm2sLimitFmt', { n: dayMin })],
     ],
     rules: [
-      tVars('farm2sRule1', { n: entry }), tVars('farm2sRule2Party', { n: pMin }), tVars('farm2sRule3', { xp, m: mult }), tVars('farm2sRuleStronger', { m: (typeof FARM2_SEASON_STAT_MULT !== 'undefined' ? FARM2_SEASON_STAT_MULT : 2) }), t('farm2Rule4'),
+      tVars('farm2sRule1', { n: entry }), tVars('farm2sRule2Party', { n: pMin }), tVars('farm2sRuleLimit', { n: dayMin }), tVars('farm2sRule3', { xp, m: mult }), tVars('farm2sRuleStronger', { m: (typeof FARM2_SEASON_STAT_MULT !== 'undefined' ? FARM2_SEASON_STAT_MULT : 2) }), t('farm2Rule4'),
     ],
     rewardsHdr: tVars('farm2sDropHdrFmt', { m: mult }),
     rewards: _farm2DropRows(mult, xp),

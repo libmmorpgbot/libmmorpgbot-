@@ -1674,6 +1674,33 @@ async function boot() {
       } catch (err) { console.error('[party:farmEliteSeason]', err.message); }
     },
   });
+  // ── Сезонная элитная фарм-зона 2: дневной лимит времени ───────────────
+  // Раз в минуту каждому, кто стоит на этаже, списывается минута
+  // (player_daily, mode 'farm2s'); у кого кончилось — в город с сообщением.
+  // Вход проверяет остаток сам (enterLocation, handlers2/world.js).
+  {
+    const { FARM2_SEASON_DAILY_MINUTES: FES_MIN = 60 } = require('../shared/definitions');
+    const prog = require('./db/repos/progression');
+    const { tx: dbTx } = require('./db');
+    const tick = setInterval(() => {
+      const fes = world.FLOOR_IDS.farmEliteSeason;
+      for (const sk of io.sockets.sockets.values()) {
+        const ss = sk.data && sk.data.session;
+        if (!ss || ss.floor !== fes || !ss.playerId) continue;
+        dbTx(t => prog.spendSeconds(t, ss.playerId, 'farm2s', 60, FES_MIN * 60))
+          .then(r => {
+            const minutesLeft = Math.max(0, Math.ceil(r.left / 60));
+            sk.emit('farm2sState', { dailyMinutes: FES_MIN, minutesLeft });
+            if (r.left <= 0 && ss.floor === fes) {
+              sk.emit('farm2sTimeUp', { dailyMinutes: FES_MIN });
+              modesRuntime._returnToHub(sk.id);
+            }
+          })
+          .catch(err => console.error('[farm2s:tick]', err.message));
+      }
+    }, 60 * 1000);
+    if (tick.unref) tick.unref();
+  }
   if (modesRuntime._gwRestore) await modesRuntime._gwRestore();
   // Гильдийский босс живёт только в памяти процесса: вызов, застигнутый
   // перезапуском, потерян — Liberty возвращается лидеру (repos/guildboss.js).

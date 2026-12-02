@@ -40,7 +40,7 @@ const { query } = require('../db');
 const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
-  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
+  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
   DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
@@ -1432,6 +1432,13 @@ module.exports = function registerWorld(s, safeOn, deps) {
       if (size < (FARM2_SEASON_PARTY_MIN || 2)) {
         s.socket.emit('enterLocationDenied', { target, reason: 'party', n: FARM2_SEASON_PARTY_MIN || 2 });
         fail(`Вход только группой от ${FARM2_SEASON_PARTY_MIN || 2} человек`, 'party');
+      }
+      // Дневной лимит времени (FARM2_SEASON_DAILY_MINUTES); тратит его тикер
+      // в server/app.js, раз в минуту, пока игрок на этаже.
+      const leftSec = await progression.secondsLeft(t, pid, 'farm2s', (FARM2_SEASON_DAILY_MINUTES || 60) * 60);
+      if (leftSec <= 0) {
+        s.socket.emit('enterLocationDenied', { target, reason: 'time' });
+        fail(`Время в зоне на сегодня закончилось (${FARM2_SEASON_DAILY_MINUTES || 60} мин в день)`, 'time');
       }
     }
     const landed = await sendGameStart(t, want);

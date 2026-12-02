@@ -42,7 +42,7 @@ module.exports = function registerCoopFarm2(s, safeOn, deps) {
     parties, playerParty, safeInterval, safeTimeout, _removeFromParty, _returnToHub,
   } = deps;
   const {
-    COOP_STAGE_LEVELS, FARM2_DAILY_MINUTES, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE,
+    COOP_STAGE_LEVELS, FARM2_DAILY_MINUTES, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_SEASON_DAILY_MINUTES,
   } = require('../../shared/definitions');
   const COOP_ATTEMPTS = modes.COOP_ATTEMPTS;
 
@@ -809,6 +809,12 @@ module.exports = function registerCoopFarm2(s, safeOn, deps) {
         minutesLeft: await modes.farm2MinutesLeft(s.socket.id),
         inRun: !!run,
       });
+      // Сезонная элитная фарм-зона 2 — свой дневной лимит (player_daily 'farm2s').
+      if (s.playerId) {
+        const budget = (FARM2_SEASON_DAILY_MINUTES || 60) * 60;
+        const left = await require('../db/repos/progression').secondsLeft(null, s.playerId, 'farm2s', budget).catch(() => null);
+        s.socket.emit('farm2sState', { dailyMinutes: FARM2_SEASON_DAILY_MINUTES || 60, minutesLeft: left == null ? null : Math.max(0, Math.ceil(left / 60)) });
+      }
       s.socket.emit('farm2GroupState', _farm2GroupStateFor(s.socket.id));
       s.socket.emit('farm2GroupList', { groups: _farm2GroupOpenList() });
     });
