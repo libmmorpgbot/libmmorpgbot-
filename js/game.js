@@ -377,6 +377,10 @@ function _getRoomAt(wx, wy) {
 // выбрасывают ВМЕСТЕ с окном для следующего. Цифра — зеркало серверной, и
 // dev/relog-attack-check.js сторожит именно то, что она не меньше серверной.
 const ATTACK_MIN_INTERVAL = 0.04;
+// Доля замаха, на которой удар уходит на сервер: 8-й кадр из 15 у листов
+// класса. Одна для всех листов — у скинов кадров меньше (см. «когда удар
+// уходит на сервер» в update).
+const ATTACK_HIT_FRAC = 8 / 15;
 
 // ─────────────────────────────────────────────────────────
 //  АВТО-НАВЫКИ (VIP 2)
@@ -865,8 +869,25 @@ function update(dt, realDt) {
     player.animFrame = Math.floor(elapsed / player.castDuration * 10);
   }
 
-  // Fire pending attack on frame 8
-  if (player.pendingAttack && !player.attackFired && player.animFrame >= 8) {
+  // ── когда удар уходит на сервер ────────────────────────────────────────────
+  // Раньше — «на 8-м кадре анимации». У листов класса кадров 15, и 8-й
+  // наступает на 53% замаха. У скинов кадров 9–10 (_skinAnims), и тот же
+  // 8-й — это 80–89%, а при 9 кадрах вообще последний. Окно до конца замаха
+  // сжималось до 11–28 мс: при быстрой скорости атаки это меньше одного
+  // кадра на 60 fps. Если тик перескакивал его, atkAnimTimer успевал
+  // обнулиться, getSpriteAnimKey отдавал бег/стойку, animFrame сбрасывался
+  // в 0 — и удар просто терялся (ниже pendingAttack стирается). Отсюда
+  // «в скинах атаки иногда не проходят»: чаще на слабых телефонах и с
+  // бафами скорости.
+  //
+  // Теперь момент удара считается по времени замаха, а не по номеру кадра:
+  // та же доля 8/15, что у класса, — от листа она не зависит. Замах,
+  // доигравший до конца в этом тике, тоже отдаёт удар (elapsed >= cd).
+  const _cd = player.castDuration || 0;
+  const _hitDue = _cd > 0
+    ? (_cd - player.atkAnimTimer) >= _cd * ATTACK_HIT_FRAC
+    : player.animFrame >= 8;
+  if (player.pendingAttack && !player.attackFired && _hitDue) {
     const pa = player.pendingAttack;
     player.attackFired = true;
     const targetAlive = pa.isPlayer
