@@ -1236,19 +1236,19 @@ function _clanTreasuryHTML(s) {
     </div>`;
 }
 
-function _clanTreasuryGivePrompt() {
+async function _clanTreasuryGivePrompt() {
   const s = _clanStorage;
   const max = (s && s.treasury && s.treasury.nexum) || 0;
   if (!s || !s.members || !s.members.length) {
     _marketToast(t('clanStorageNoEligible'), 'err');
     return;
   }
-  const list = s.members.map((m, i) => `${i + 1}. ${m.username}`).join('\n');
-  const pick = prompt(`Кому выдать Liberty из казны?\n${list}`, '1');
+  const pick = await gamePick(_gdT('clanTreasuryGiveWho', 'Кому выдать Liberty из казны?'), s.members.map(m => m.username));
   if (pick == null) return;
-  const target = s.members[Math.floor(Number(pick)) - 1];
+  const target = s.members[pick];
   if (!target) { _marketToast(t('clanStorageBadPick'), 'err'); return; }
-  const raw = prompt(`Сколько Liberty выдать игроку ${target.username}? (в казне ${max})`, String(max));
+  const raw = await gamePrompt(`Сколько Liberty выдать игроку ${target.username}? (в казне ${max})`,
+    { type: 'number', value: max, min: 1, max, ok: _gdT('giveBtn', 'Выдать') });
   if (raw == null) return;
   const n = Math.floor(Number(raw));
   if (!Number.isFinite(n) || n <= 0) return;
@@ -1305,13 +1305,13 @@ function onClanActivity() {
 // attribute; the name for the confirm text is read back out of clanData
 // (already-parsed JS memory, not re-parsed HTML/JS) so a display name
 // containing quotes can't break out of the inline handler.
-function _clanTransferConfirm(telegramId) {
+async function _clanTransferConfirm(telegramId) {
   const member = clanData && (clanData.members || []).find(x => String(x.telegramId) === String(telegramId));
   const name = member ? member.username : '';
   const msg = typeof tVars === 'function'
     ? tVars('clanTransferAsk', { name })
     : `Сделать «${name}» лидером клана? Вы станете обычным участником.`;
-  if (confirm(msg)) netClanTransferLeader(telegramId);
+  if (await gameConfirm(msg, { danger: true })) netClanTransferLeader(telegramId);
 }
 
 // The clan payload keys members by telegramId, which this client otherwise
@@ -1325,26 +1325,25 @@ function _myTelegramId() {
 // Thousands separators, so a seven-figure price is readable at a glance.
 function _num(n) { return Number(n || 0).toLocaleString('ru-RU'); }
 
-function _clanStorageUnlockConfirm() {
+async function _clanStorageUnlockConfirm() {
   const s = _clanStorage;
   if (!s || s.unlocked) return;
-  if (!confirm(tVars('clanStorageUnlockAsk', { n: _num(s.unlockCost || 0) }))) return;
+  if (!await gameConfirm(tVars('clanStorageUnlockAsk', { n: _num(s.unlockCost || 0) }))) return;
   netClanStorageUnlock();
 }
 
-function _clanStorageGivePrompt(id, name, max) {
+async function _clanStorageGivePrompt(id, name, max) {
   const s = _clanStorage;
   if (!s || !s.members || !s.members.length) {
     _marketToast(t('clanStorageNoEligible'), 'err');
     return;
   }
-  const list = s.members.map((m, i) => `${i + 1}. ${m.username}`).join('\n');
-  const pick = prompt(tVars('clanStorageGiveWho', { name, list }), '1');
+  const pick = await gamePick(tVars('clanStorageGiveWhoPick', { name }), s.members.map(m => m.username));
   if (pick == null) return;
-  const idx = Math.floor(Number(pick)) - 1;
-  const target = s.members[idx];
+  const target = s.members[pick];
   if (!target) { _marketToast(t('clanStorageBadPick'), 'err'); return; }
-  const raw = prompt(tVars('clanStorageGiveHowMany', { name, who: target.username, max }), String(max));
+  const raw = await gamePrompt(tVars('clanStorageGiveHowMany', { name, who: target.username, max }),
+    { type: 'number', value: max, min: 1, max, ok: _gdT('giveBtn', 'Выдать') });
   if (raw == null) return;
   const n = Math.floor(Number(raw));
   if (!Number.isFinite(n) || n <= 0) return;
@@ -1352,8 +1351,8 @@ function _clanStorageGivePrompt(id, name, max) {
   netClanStorageGive(target.telegramId, id, n);
 }
 
-function _clanStorageCancel(telegramId, id) {
-  if (!confirm(t('clanStorageCancelAsk'))) return;
+async function _clanStorageCancel(telegramId, id) {
+  if (!await gameConfirm(t('clanStorageCancelAsk'))) return;
   netClanStorageCancel(telegramId, id);
 }
 
@@ -1362,11 +1361,11 @@ function onClanStorage() {
   if (_clanHomeTab === 3) updateClanUI();
 }
 
-function _clanConfirmLeave() {
-  if (confirm(typeof t === 'function' ? t('clanConfirmLeave') : 'Покинуть клан?')) netClanLeave();
+async function _clanConfirmLeave() {
+  if (await gameConfirm(typeof t === 'function' ? t('clanConfirmLeave') : 'Покинуть клан?', { danger: true })) netClanLeave();
 }
-function _clanConfirmDisband() {
-  if (confirm(typeof t === 'function' ? t('clanConfirmDisband') : 'Расформировать клан? Это нельзя отменить.')) netClanDisband();
+async function _clanConfirmDisband() {
+  if (await gameConfirm(typeof t === 'function' ? t('clanConfirmDisband') : 'Расформировать клан? Это нельзя отменить.', { danger: true })) netClanDisband();
 }
 
 // ── Исключение из клана — через модалку, не через window.confirm ───────────

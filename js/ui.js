@@ -2015,7 +2015,7 @@ function _codexShowMore() {
 // the server re-checks the item/enchant match and slot availability itself
 // regardless. When nothing in the inventory qualifies, this just tells the
 // player exactly what the slot still needs instead of failing silently.
-function tryFillCodexSlot(setId, slotIdx) {
+async function tryFillCodexSlot(setId, slotIdx) {
   if (!player || typeof codexSetById !== 'function') return;
   const set = codexSetById(setId);
   if (!set) return;
@@ -2030,7 +2030,7 @@ function tryFillCodexSlot(setId, slotIdx) {
     return;
   }
   const it = player.inventory[idx];
-  if (!confirm(`Внести «${it.name}${it.enhance ? ' +' + it.enhance : ''}» в набор «${set.name}»? Предмет будет уничтожен без возврата.`)) return;
+  if (!await gameConfirm(`Внести «${it.name}${it.enhance ? ' +' + it.enhance : ''}» в набор «${set.name}»? Предмет будет уничтожен без возврата.`, { danger: true })) return;
   // The confirmation above names this exact item and warns it will be
   // destroyed without return. Sending only the index means the server destroys
   // whatever sits at that position when the message ARRIVES — and a kill or a
@@ -2098,14 +2098,14 @@ function _gemTierText(t) {
     t.atkSpeedPct ? `+${Math.round(t.atkSpeedPct * 100)}% скор. атаки` : '',
   ].filter(Boolean).join(' · ');
 }
-function gemCodexSubmit(id, all) {
+async function gemCodexSubmit(id, all) {
   if (typeof gemCodexCount !== 'function') return;
   const left = gemCodexMax(id) - gemCodexCount(player.codex || {}, id);
   const have = _gemInvCount(id);
   const qty = Math.min(all ? have : 1, left);
   if (qty <= 0) return;
   const mat = CRAFT_MATS.find(m => m.id === id);
-  if (all && qty > 1 && !confirm(`Сдать в кодекс ${qty} шт. «${mat ? mat.name : id}»? Камни будут уничтожены.`)) return;
+  if (all && qty > 1 && !await gameConfirm(`Сдать в кодекс ${qty} шт. «${mat ? mat.name : id}»? Камни будут уничтожены.`)) return;
   netRegisterCodexGem(id, qty);
 }
 function _gemCodexHtml() {
@@ -6997,7 +6997,7 @@ function _disToggleAll() {
   ids.forEach(id => on ? _disSel.delete(id) : _disSel.add(id));
   updateDisassembleUI();
 }
-function _disassembleSelected() {
+async function _disassembleSelected() {
   if (!player) return;
   const picked = _disRows().filter(r => _disSel.has(r.it.rowId));
   if (!picked.length) return;
@@ -7012,20 +7012,20 @@ function _disassembleSelected() {
   const names = pricey.slice(0, 8).map(r => '• ' + r.it.name + (r.it.enhance ? ' +' + r.it.enhance : '')).join('\n');
   const msg = tVars('disassembleManyConfirmFmt', { n: list.length, min: mn, max: mx })
     + (pricey.length ? '\n\n' + t('disassembleValuableLbl') + '\n' + names + (pricey.length > 8 ? '\n…' : '') : '');
-  if (!confirm(msg)) return;
+  if (!await gameConfirm(msg, { danger: true, ok: t('disassembleOneBtn') })) return;
   if (typeof netItemDisassembleMany === 'function') netItemDisassembleMany(list.map(r => r.it.rowId));
   list.forEach(r => _disSel.delete(r.it.rowId));
 }
 
 // Disassembling is irreversible, so it asks first and says exactly what the
 // item is and the range it could pay.
-function _disassembleConfirm(idx) {
+async function _disassembleConfirm(idx) {
   if (!player) return;
   const it = player.inventory[idx];
   if (!it) return;
   const range = _disRange(it);
   if (!range) return;
-  if (!confirm(tVars('disassembleConfirmFmt', { name: it.name, min: range[0], max: range[1] }))) return;
+  if (!await gameConfirm(tVars('disassembleConfirmFmt', { name: it.name, min: range[0], max: range[1] }), { danger: true, ok: t('disassembleOneBtn') })) return;
   if (typeof netItemDisassemble === 'function') netItemDisassemble(idx, it.id, it.enhance || 0);
 }
 
@@ -8401,19 +8401,19 @@ function _seasonShopHTML() {
       ${rows || `<div class="s4-empty">${t('seasonLoading')}</div>`}
     </div>`;
 }
-function _seasonShopBuy(id) {
+async function _seasonShopBuy(id) {
   const o = ((_seasonState || {}).shop || []).find(x => x.id === id);
   if (!o) return;
-  if (!confirm(tVars('seasonShopConfirm', { name: t('seasonShop_' + id), n: o.cost }))) return;
+  if (!await gameConfirm(tVars('seasonShopConfirm', { name: t('seasonShop_' + id), n: o.cost }))) return;
   if (typeof netSeasonShopBuy === 'function') netSeasonShopBuy(id);
 }
 
 // Same "ask, then send the whole stack" shape as bulk actions elsewhere.
-function _seasonBurnBookConfirm(id) {
+async function _seasonBurnBookConfirm(id) {
   const s = _seasonBookStacks().find(x => x.id === id);
   if (!s) return;
   const pts = s.qty * ((_seasonState || {}).bookBurnPoints || 60);
-  if (!confirm(tVars('season2BurnBookConfirm', { name: s.name, n: s.qty, p: pts }))) return;
+  if (!await gameConfirm(tVars('season2BurnBookConfirm', { name: s.name, n: s.qty, p: pts }), { danger: true })) return;
   if (typeof netSeasonBurnBook === 'function') netSeasonBurnBook(id, s.qty);
 }
 
@@ -12458,12 +12458,12 @@ function _confirmPetPkgBuy() {
 // A Допы package with no petChoice (extrapkg6) has nothing to pick, so it
 // never opens _renderPetPicker — this is its whole purchase flow, one
 // confirm() standing in for that modal's own explicit buy step.
-function _buySpecialPkgDirect(pkgId) {
+async function _buySpecialPkgDirect(pkgId) {
   const pkg = _SPECIAL_PET_PKGS_UI.find(p => p.id === pkgId);
   if (!pkg || !player) return;
   const bal = window._gramBalance || 0;
   if (bal < pkgPrice(pkg)) return;
-  if (!confirm(`${pkg.label} — ${tVars('buyForFmt', { price: pkgPrice(pkg) })}?`)) return;
+  if (!await gameConfirm(`${pkg.label} — ${tVars('buyForFmt', { price: pkgPrice(pkg) })}?`, { ok: t('affordableBuyBtn') })) return;
   if (typeof netGramShopBuy === 'function') netGramShopBuy(pkg.id, null);
 }
 

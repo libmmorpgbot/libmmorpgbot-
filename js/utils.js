@@ -48,3 +48,120 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r);
   ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
 }
+
+// ── Игровые окна вместо системных ───────────────────────────────────────────
+// confirm()/prompt()/alert() внутри Telegram открывают системное окно
+// клиента (а в части клиентов не открывают ничего — кнопка просто «молчит»).
+// Здесь — те же вопросы игровой модалкой, в стиле карточек предметов.
+// Всё асинхронно: gameConfirm/gamePrompt/gamePick/gameAlert возвращают
+// Promise. Текст выводится как ТЕКСТ (textContent, переносы строк сохраняются),
+// так что имя игрока с кавычками или тегами ничего не сломает.
+//
+//   if (!await gameConfirm('Покинуть клан?', { ok: 'Покинуть', danger: true })) return;
+//   const n = await gamePrompt('Сколько?', { value: 10, type: 'number', min: 1, max: 99 });
+//   const i = await gamePick('Кому выдать?', ['Вася', 'Петя']);   // индекс или null
+function _gdT(key, fallback) { return typeof t === 'function' ? t(key) : fallback; }
+function _gameDialog({ title, text, ok, cancel, danger, input, options }) {
+  return new Promise(resolve => {
+    document.getElementById('game-dialog-ov')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'game-dialog-ov';
+    ov.className = 'imod-overlay game-dialog-ov';
+    const box = document.createElement('div');
+    box.className = 'imod-box game-dialog';
+    box.onclick = e => e.stopPropagation();
+    let done = false;
+    const finish = v => {
+      if (done) return;
+      done = true;
+      ov.remove();
+      document.removeEventListener('keydown', onKey, true);
+      resolve(v);
+    };
+    const cancelValue = input ? null : options ? null : false;
+    ov.onclick = () => finish(cancelValue);
+    if (title) {
+      const h = document.createElement('div');
+      h.className = 'game-dialog-title';
+      h.textContent = title;
+      box.appendChild(h);
+    }
+    if (text) {
+      const p = document.createElement('div');
+      p.className = 'game-dialog-text';
+      p.textContent = String(text);
+      box.appendChild(p);
+    }
+    let field = null;
+    if (input) {
+      field = document.createElement('input');
+      field.className = 'game-dialog-input';
+      field.type = input.type === 'number' ? 'number' : 'text';
+      if (input.type === 'number') { field.inputMode = 'numeric'; if (input.min != null) field.min = input.min; if (input.max != null) field.max = input.max; }
+      if (input.placeholder) field.placeholder = input.placeholder;
+      field.value = input.value != null ? String(input.value) : '';
+      box.appendChild(field);
+      if (input.type === 'number' && input.max != null) {
+        const quick = document.createElement('div');
+        quick.className = 'game-dialog-quick';
+        [['1', input.min != null ? input.min : 1], ['½', Math.max(1, Math.floor(input.max / 2))], ['MAX', input.max]].forEach(([lbl, v]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          b.onclick = () => { field.value = String(v); field.focus(); };
+          quick.appendChild(b);
+        });
+        box.appendChild(quick);
+      }
+    }
+    if (options) {
+      const list = document.createElement('div');
+      list.className = 'game-dialog-list';
+      options.forEach((o, i) => {
+        const b = document.createElement('button');
+        b.className = 'game-dialog-opt';
+        b.textContent = String(o);
+        b.onclick = () => finish(i);
+        list.appendChild(b);
+      });
+      box.appendChild(list);
+    }
+    const btns = document.createElement('div');
+    btns.className = 'imod-btns';
+    if (cancel !== false) {
+      const c = document.createElement('button');
+      c.className = 'imod-btn imod-equip';
+      c.textContent = cancel || _gdT('cancelBtn', 'Отмена');
+      c.onclick = () => finish(cancelValue);
+      btns.appendChild(c);
+    }
+    if (!options) {
+      const o = document.createElement('button');
+      o.className = 'imod-btn ' + (danger ? 'imod-sell' : 'game-dialog-ok');
+      o.textContent = ok || 'OK';
+      o.onclick = () => finish(input ? field.value : true);
+      btns.appendChild(o);
+    }
+    box.appendChild(btns);
+    ov.appendChild(box);
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); finish(cancelValue); }
+      else if (e.key === 'Enter' && !options) { e.preventDefault(); finish(input ? field.value : true); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(ov);
+    if (field) setTimeout(() => { field.focus(); field.select && field.select(); }, 30);
+  });
+}
+function gameConfirm(text, opts = {}) {
+  return _gameDialog({ title: opts.title, text, ok: opts.ok || _gdT('yesBtn', 'Да'), cancel: opts.cancel, danger: !!opts.danger });
+}
+function gamePrompt(text, opts = {}) {
+  return _gameDialog({ title: opts.title, text, ok: opts.ok || 'OK', cancel: opts.cancel,
+    input: { type: opts.type, value: opts.value, min: opts.min, max: opts.max, placeholder: opts.placeholder } });
+}
+function gamePick(text, options, opts = {}) {
+  return _gameDialog({ title: opts.title, text, options, cancel: opts.cancel });
+}
+function gameAlert(text, opts = {}) {
+  return _gameDialog({ title: opts.title, text, ok: opts.ok || 'OK', cancel: false });
+}

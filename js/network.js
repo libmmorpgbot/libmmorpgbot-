@@ -3320,8 +3320,8 @@ function netWriteAccess(granted) {
 // android/.../MainActivity.kt AndroidBridge) because the widget's session
 // lives in a cross-origin oauth.telegram.org cookie this page cannot touch
 // with document.cookie.
-function _switchTelegramAccount() {
-  if (!confirm('Выйти из текущего аккаунта Telegram и войти под другим?')) return;
+async function _switchTelegramAccount() {
+  if (!await gameConfirm('Выйти из текущего аккаунта Telegram и войти под другим?')) return;
   if (window.AndroidLiberty?.switchAccount) {
     window.AndroidLiberty.switchAccount();
   } else {
