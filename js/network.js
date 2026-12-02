@@ -2799,7 +2799,9 @@ function netConnect(onReady) {
   // The authoritative potion bag, after a purchase or a use.
   // Бонус сезонного билета: есть ли что забрать (кнопка «Билет»), итог
   // «Забрать» и отказ (нет мест, уже получен).
-  socket.on('seasonBonusState', ({ available } = {}) => { _seasonBonusAvail = !!available; });
+  // Кнопку «Билет» (бонус билета: осколки, Liberty, зелья) убрали с экрана по
+  // просьбе владельца — состояние с сервера больше не включает её.
+  socket.on('seasonBonusState', () => { _seasonBonusAvail = false; });
   socket.on('seasonBonus', ({ nexum, shards, buffPotions, cpPotions } = {}) => {
     _seasonBonusAvail = false;
     const ov = document.getElementById('season-bonus-ov');
@@ -4720,6 +4722,9 @@ function netWalletUnlink() {
 function netGramShopBuy(pkgId, petId) {
   if (socket?.connected) socket.emit('gramShopBuy', { pkgId, petId });
 }
+function netGramShopLimits() {
+  if (socket?.connected) socket.emit('gramShopLimits');
+}
 function netGramHistory() {
   if (socket?.connected) socket.emit('gramGetHistory');
 }
@@ -6073,6 +6078,11 @@ function _initGramHandlers(s) {
     }
     if (typeof renderVipPanel === 'function') renderVipPanel();
     netSaveProgressNow();
+  });
+  // Остатки редких товаров (штук на сервере, покупок за неделю).
+  s.on('gramShopLimits', (data) => {
+    window._shopLimits = data || null;
+    if (typeof _renderGramShopPanel === 'function' && document.getElementById('gram-shop-panel')?.style.display === 'flex') _renderGramShopPanel();
   });
   s.on('gramShopResult', (data) => {
     if (typeof onGramShopResult === 'function') onGramShopResult(data);

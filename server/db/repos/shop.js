@@ -33,6 +33,7 @@ const {
   ITEM_DEF, CRAFT_MATS, BOX_DEF, STARTER_BONUS, NEWBIE_BUFF, NEWBIE_BUFF_LAUNCH_AT, MAIL_BONUS,
   SEASON_TICKET_BONUS, SEASON_TICKET_SEASON, CP_POTION, CP_POTION_CAP,
   seasonActive, seasonTicketPeriodOn, shopPackOn, mailBonusOn, seasonShopPoints, rollRuneStats,
+  SEASON_NUMBER, seasonWeekKey,
 } = require('../../../shared/definitions');
 const {
   _VIP_BP, pkgPrice, _GRAM_SHOP_PKGS, _SHOP_CLASS_WEAPONS, _SHOP_ARMOR_SETS, _WING_ID, _STONE_DEFS,
@@ -90,7 +91,7 @@ function _packageContents(pkg, charClass, chosenPet) {
   // this list. One armor-kind and one weapon-kind rune, at the package's
   // rarity, each rolled independently.
   if (pkg.rune) {
-    for (const kind of ['armor', 'weapon']) {
+    for (const kind of (pkg.runeKinds || ['armor', 'weapon'])) {
       const itemId = `rune_${kind}_${pkg.rune}`;
       if (!ITEM_DEF.some(d => d.id === itemId)) continue;
       const stats = rollRuneStats(kind, pkg.rune, _rand);
@@ -168,6 +169,35 @@ async function _grantAll(db, playerId, list) {
   return granted;
 }
 
+// ── ограниченные товары ─────────────────────────────────────────────────────
+// pkg.stock — штук на весь сервер за сезон, pkg.weekly — штук на игрока в
+// неделю. Счётчики — строки kv; «взять одну» — условный upsert в транзакции
+// покупки, так что две одновременные покупки последней штуки не пройдут
+// обе, а отказ в оплате откатывает и счётчик.
+const _stockKey  = pkg => `shop_stock:s${SEASON_NUMBER}:${pkg.id}`;
+const _weeklyKey = (pkg, playerId) => `shop_weekly:${seasonWeekKey()}:${pkg.id}:${playerId}`;
+async function _takeLimited(db, key, max) {
+  const { rows } = await query(db, `
+    INSERT INTO kv (key, value) VALUES ($1, '1')
+    ON CONFLICT (key) DO UPDATE SET value = ((kv.value)::int + 1)::text, updated_at = now()
+     WHERE (kv.value)::int < $2
+    RETURNING value`, [key, max]);
+  return rows.length > 0;
+}
+// Что осталось — для витрины: { stock: {id: left}, weekly: {id: leftForMe} }.
+async function limitsOf(db, playerId) {
+  const lim = _GRAM_SHOP_PKGS.filter(p => p.stock || p.weekly);
+  const keys = lim.flatMap(p => [p.stock ? _stockKey(p) : null, p.weekly ? _weeklyKey(p, playerId) : null]).filter(Boolean);
+  const { rows } = await query(db, 'SELECT key, value FROM kv WHERE key = ANY($1::text[])', [keys]);
+  const used = new Map(rows.map(r => [r.key, Number(r.value) || 0]));
+  const stock = {}, weekly = {};
+  for (const p of lim) {
+    if (p.stock) stock[p.id] = { left: Math.max(0, p.stock - (used.get(_stockKey(p)) || 0)), max: p.stock };
+    if (p.weekly) weekly[p.id] = { left: Math.max(0, p.weekly - (used.get(_weeklyKey(p, playerId)) || 0)), max: p.weekly };
+  }
+  return { stock, weekly };
+}
+
 // ── GRAM shop ───────────────────────────────────────────────────────────────
 async function buyPackage(db, playerId, pkgId, petId) {
   const pkg = _GRAM_SHOP_PKGS.find(p => p.id === pkgId);
@@ -196,6 +226,15 @@ async function buyPackage(db, playerId, pkgId, petId) {
   if (!room.fits) {
     const { SERVER_INV_MAX } = require('../../anticheat');
     err('no_room', `Нужно ${room.need} свободных мест в инвентаре (занято ${room.used}/${SERVER_INV_MAX})`);
+  }
+
+  // Лимиты — до оплаты, в той же транзакции: не прошла оплата — счётчик
+  // откатится вместе с ней.
+  if (pkg.weekly && !await _takeLimited(db, _weeklyKey(pkg, playerId), pkg.weekly)) {
+    err('weekly_limit', 'Этот товар можно купить раз в неделю — загляните с понедельника');
+  }
+  if (pkg.stock && !await _takeLimited(db, _stockKey(pkg), pkg.stock)) {
+    err('sold_out', 'Товар закончился — все штуки на сервере уже раскуплены в этом сезоне');
   }
 
   const price = pkgPrice(pkg);
@@ -450,6 +489,6 @@ async function referralsOf(db, playerId) {
 }
 
 module.exports = {
-  buyPackage, claimStarterBonus, claimMailBonus, seasonBonusAvailable, claimSeasonBonus, referralsOf,
+  buyPackage, limitsOf, claimStarterBonus, claimMailBonus, seasonBonusAvailable, claimSeasonBonus, referralsOf,
   _packageContents, _roomForAll, ShopError,
 };

@@ -292,6 +292,12 @@ module.exports = function registerProgression(s, safeOn) {
     });
   }));
 
+  // Остатки ограниченных товаров магазина (штук на сервере, покупок за
+  // неделю) — витрина спрашивает при открытии и после каждой покупки.
+  safeOn('gramShopLimits', () => s.act('gramShopLimits', 'gramShopError', async (t, pid) => {
+    s.socket.emit('gramShopLimits', await shopRepo.limitsOf(t, pid));
+  }));
+
   safeOn('vipSync', () => s.act('vipSync', 'gramShopError', async (t, pid) => {
     const v = await progression.vipOf(t, pid);
     s.socket.emit('vipUpdate', { level: v.level, deposited: v.deposited, pending: v.pending });
@@ -490,6 +496,7 @@ module.exports = function registerProgression(s, safeOn) {
     await s.pushItems(t); await s.pushBalances(t); await s.pushProgress(t); await s.pushStats(t);
     // Купил билет — у него появилась кнопка «Забрать» бонус сезонного билета.
     if (res.seasonTicket) await s.pushSeasonBonusState(t);
+    if (pkgId && /^shop_/.test(pkgId)) s.socket.emit('gramShopLimits', await shopRepo.limitsOf(t, pid));
     s.socket.emit('gramShopResult', {
       pkgId: res.pkgId, price: res.price, gold: res.gold, nexum: res.nexum,
       bonusSP: res.bonusSP, seasonTicket: res.seasonTicket,

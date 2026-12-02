@@ -133,6 +133,15 @@ const _GRAM_SHOP_PKGS = [
   // `pkg.nexum` кредитуется прямо в buyPackage (server/db/repos/shop.js), без
   // бокса и лишнего инвентарного слота.
   { id:'liberty_bag_pkg', gram:10, nexum:700 },
+  // ── Редкие товары ── ограниченное количество (SHOP_LIMITS ниже):
+  // stock — штук на ВЕСЬ сервер за сезон, weekly — штук на игрока в неделю
+  // (неделя — с понедельника по МСК, seasonWeekKey). Плащ и артефакт —
+  // своего класса покупателя.
+  { id:'shop_cloak_e',     gram:120, classCloak:'epic',    stock:5 },
+  { id:'shop_artifact_e',  gram:120, classArtifact:'epic', stock:5 },
+  { id:'shop_rune_w_e',    gram:60,  rune:'epic', runeKinds:['weapon'], stock:5 },
+  { id:'shop_rune_a_e',    gram:30,  rune:'epic', runeKinds:['armor'],  stock:5 },
+  { id:'shop_star_shards', gram:30,  stones:{ star_shard:5000 }, weekly:1 },
 ];
 
 // Weapon IDs per class and rarity for the shop (reuses ITEM_DEF entries)

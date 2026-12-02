@@ -12051,6 +12051,14 @@ function packPriceHtml(gram, color) {
 // проверка и выдача, здесь только карточка. Порядок на вкладке — по цене
 // (_renderGramShopPanel), сезонный билет — первым.
 const _GRAM_SHOP_PKGS_UI = [
+  // ── Редкое ── зеркало «Редких товаров» server/shop.js: stock — штук на весь
+  // сервер за сезон, weekly — покупок на игрока в неделю. Остатки приходят с
+  // сервера (gramShopLimits → window._shopLimits).
+  { id:'shop_cloak_e',     gram:120, shopTab:'rare', stock:5, rareKind:'cloak',  color:'#c084fc', get label() { return t('shopRareCloakLbl'); } },
+  { id:'shop_artifact_e',  gram:120, shopTab:'rare', stock:5, rareKind:'artifact', color:'#c084fc', get label() { return t('shopRareArtifactLbl'); } },
+  { id:'shop_rune_w_e',    gram:60,  shopTab:'rare', stock:5, rareKind:'runeW',  color:'#ff8a5c', get label() { return t('shopRareRuneWLbl'); } },
+  { id:'shop_rune_a_e',    gram:30,  shopTab:'rare', stock:5, rareKind:'runeA',  color:'#6fc7ff', get label() { return t('shopRareRuneALbl'); } },
+  { id:'shop_star_shards', gram:30,  shopTab:'rare', weekly:1, rareKind:'shards', color:'#7ee0c0', stones:{ star_shard:5000 }, get label() { return t('shopRareShardsLbl'); } },
   // Сезонный билет 6-го сезона — не предметы, а флаг (x4 опыт, +60% дроп, x3 Liberty,
   // сезонные комнаты). Бонусы — строками на карточке
   // (_shopExtraRewardRows), цена — та же константа, что берёт сервер.
@@ -12463,7 +12471,77 @@ function openGramShopPanel() {
   const panel = document.getElementById('gram-shop-panel');
   if (!panel) return;
   panel.style.display = 'flex';
+  document.querySelectorAll('#gram-shop-panel .rating-tab').forEach(b => b.classList.toggle('active', b.id === 'shtab-' + _shopTab));
+  if (typeof netGramShopLimits === 'function') netGramShopLimits();
   _renderGramShopPanel();
+}
+
+// ── Редкое: карточка ограниченного товара ──────────────────────────────────
+// Большая иконка, характеристики, полоска «осталось N из 5 на сервере» или
+// «раз в неделю», кнопка с тремя отказами (раскуплено / уже куплено на этой
+// неделе / не хватает GRAM). Проверяет всё равно сервер.
+function _rareShopItemDef(pkg) {
+  const cls = (player && player.type) || 'lev';
+  const find = fn => (typeof ITEM_DEF !== 'undefined' ? ITEM_DEF.find(fn) : null);
+  if (pkg.rareKind === 'cloak')    return find(d => d.slot === 'cloak' && d.rarity === 'epic' && (d.forClass || []).includes(cls));
+  if (pkg.rareKind === 'artifact') return find(d => d.slot === 'artifact' && d.rarity === 'epic' && (d.forClass || []).includes(cls));
+  if (pkg.rareKind === 'runeW')    return find(d => d.id === 'rune_weapon_epic');
+  if (pkg.rareKind === 'runeA')    return find(d => d.id === 'rune_armor_epic');
+  if (pkg.rareKind === 'shards')   return typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS.find(m => m.id === 'star_shard') : null;
+  return null;
+}
+function _rareShopDesc(pkg, def) {
+  if (pkg.rareKind === 'cloak' || pkg.rareKind === 'artifact') {
+    const d = def || {};
+    return [
+      `HP <b>${d.hp || 0}</b> · ATK <b>${d.atk || 0}</b> · DEF <b>${d.def || 0}</b>`,
+      tVars('shopRareXpDropFmt', { n: Math.round((d.xpPct || 0) * 100) }),
+      `<span style="color:#ff9d7a">${tVars('shopRarePvpFmt', { a: Math.round((d.pvpAtkPct || 0) * 100), d: Math.round((d.pvpDefPct || 0) * 100) })}</span>`,
+      t('shopRareOwnClass'),
+    ];
+  }
+  if (pkg.rareKind === 'runeW') return [t('shopRareRuneWDesc'), t('shopRareRuneRolled')];
+  if (pkg.rareKind === 'runeA') return [t('shopRareRuneADesc'), t('shopRareRuneRolled')];
+  if (pkg.rareKind === 'shards') return [tVars('shopRareShardsDesc', { n: '5 000' })];
+  return [];
+}
+function _rareShopState(pkg, bal) {
+  const L = window._shopLimits || null;
+  const st = pkg.stock ? (L && L.stock && L.stock[pkg.id]) : null;
+  const wk = pkg.weekly ? (L && L.weekly && L.weekly[pkg.id]) : null;
+  const soldOut = !!(st && st.left <= 0);
+  const weekUsed = !!(wk && wk.left <= 0);
+  const canAfford = bal >= pkgPrice(pkg);
+  return { st, wk, soldOut, weekUsed, canAfford, ok: !soldOut && !weekUsed && canAfford };
+}
+function _rareShopCardHtml(pkg, bal) {
+  const def = _rareShopItemDef(pkg);
+  const S = _rareShopState(pkg, bal);
+  const img = def ? (def.img || '') : '';
+  let limit = '';
+  if (pkg.stock) {
+    const left = S.st ? S.st.left : null, max = pkg.stock;
+    const pct = left == null ? 100 : Math.round(left / max * 100);
+    limit = `<div class="rs-limit">
+      <div class="rs-limit-top"><span>${t('shopRareStockLbl')}</span><b>${left == null ? '…' : left} / ${max}</b></div>
+      <div class="rs-bar"><i style="width:${pct}%"></i></div></div>`;
+  } else if (pkg.weekly) {
+    limit = `<div class="rs-limit rs-weekly${S.weekUsed ? ' used' : ''}">🗓 ${S.weekUsed ? t('shopRareWeekUsed') : t('shopRareWeekly')}</div>`;
+  }
+  const btnTxt = S.soldOut ? t('shopRareSoldOut') : S.weekUsed ? t('shopRareBoughtWeek') : S.canAfford ? t('affordableBuyBtn') : t('notEnoughBtn');
+  return `<div class="rs-card${S.soldOut ? ' sold' : ''}" style="--cc:${pkg.color}">
+    <div class="rs-art">${img ? `<img src="${img}" alt="">` : ''}${pkg.rareKind === 'shards' ? '<span class="rs-qty">×5000</span>' : ''}</div>
+    <div class="rs-main">
+      <div class="rs-title">${pkg.label}</div>
+      <div class="rs-tags"><span class="rs-tag">${t(pkg.rareKind === 'shards' ? 'shopRareTagWeekly' : 'shopRareTagLimited')}</span>${def && def.rarity === 'epic' ? `<span class="rs-tag epic">${(typeof _RARITY_NAMES !== 'undefined' && _RARITY_NAMES.epic) || 'Epic'}</span>` : ''}</div>
+      <div class="rs-desc">${_rareShopDesc(pkg, def).map(x => `<div>${x}</div>`).join('')}</div>
+      ${limit}
+      <div class="rs-buy-row">
+        <span class="rs-price"><img src="/images/gram-icon.png" alt="">${pkg.gram}</span>
+        <button class="rs-buy${S.ok ? '' : ' off'}" onclick="${S.ok ? `openGramShopConfirm('${pkg.id}')` : ''}">${btnTxt}</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 function closeGramShopPanel() {
@@ -12477,7 +12555,7 @@ function closeGramShopPanel() {
 // _GRAM_SHOP_PKGS_UI array, tagged shopTab:'empower' — pure material packs
 // that only grant items; the empowerment itself is still done from the
 // Персонаж → Усиление panel, see updateEmpowerUI above).
-let _shopTab = 'packs';
+let _shopTab = 'rare';
 
 function switchShopTab(tab) {
   _shopTab = tab;
@@ -12490,8 +12568,9 @@ function _renderGramShopPanel() {
   const el = document.getElementById('gram-shop-body');
   if (!el) return;
   const bal = window._gramBalance || 0;
-  const balBar = `<div style="background:rgba(230,148,25,0.08);border:1px solid rgba(230,148,25,0.2);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#e6af5e;text-align:center">
-      ${tVars('gramShopBalanceFmt', { bal: `<b>${bal.toFixed(7)}</b>` })}
+  const balBar = `<div class="gs-balance">
+      <img src="/images/gram-icon.png" alt="">
+      <div><div class="gs-balance-lbl">${t('yourBalanceLbl')}</div><div class="gs-balance-val">${bal.toFixed(2)} <span>GRAM</span></div></div>
     </div>`;
   // Паки до конца сезона (shopPackOn): кончился сезон — нет ни карточек, ни
   // вкладок «Допы» и «Усиление», и магазин возвращается на «Паки».
@@ -12500,12 +12579,15 @@ function _renderGramShopPanel() {
     const b = document.getElementById('shtab-' + id);
     if (b) b.style.display = packsOn ? '' : 'none';
   });
-  if (!packsOn && _shopTab !== 'packs') {
+  if (!packsOn && _shopTab !== 'packs' && _shopTab !== 'rare') {
     _shopTab = 'packs';
     document.querySelectorAll('#gram-shop-panel .rating-tab').forEach(b => b.classList.toggle('active', b.id === 'shtab-packs'));
   }
   let body;
-  if (_shopTab === 'empower') {
+  if (_shopTab === 'rare') {
+    body = `<div class="rs-intro">${t('shopRareIntro')}</div>`
+      + _GRAM_SHOP_PKGS_UI.filter(pkg => pkg.shopTab === 'rare').map(pkg => _rareShopCardHtml(pkg, bal)).join('');
+  } else if (_shopTab === 'empower') {
     body = _GRAM_SHOP_PKGS_UI.filter(pkg => pkg.shopTab === 'empower' && shopPackOn(pkg)).map(pkg => _gramShopPkgHtml(pkg, bal)).join('');
   } else if (_shopTab === 'pets') {
     body = _SPECIAL_PET_PKGS_UI.filter(pkg => shopPackOn(pkg)).map(pkg => _specialPetPkgHtml(pkg, bal)).join('');
@@ -12552,7 +12634,7 @@ function _gramShopPkgHtml(pkg, bal) {
     rows += Object.entries(pkg.stones).map(([id, qty]) => ri(_stoneOrMatImg(id), `×${qty}`, '')).join('');
   }
 
-  return `<div class="gram-shop-card" style="border-color:${pkg.color}44">
+  return `<div class="gram-shop-card" style="border-color:${pkg.color}44;--cc:${pkg.color}">
     <div class="gram-shop-card-head">
       ${pkg.seasonTicket ? `<img src="/images/season_ticket.png?v=2" alt="" onclick="_openSeasonTicketInfo()" style="width:64px;height:auto;margin-right:10px;cursor:pointer;filter:drop-shadow(0 2px 6px rgba(255,207,86,.35))">` : ''}
       <div${pkg.seasonTicket ? ' style="flex:1"' : ''}>
@@ -12631,6 +12713,12 @@ function openGramShopConfirm(pkgId) {
     // effect as well as the usual granted-item list.
     const ticketRows = pkg.seasonTicket ? `<div class="vip-items-row">${_shopExtraRewardRows(pkg, ri)}</div>` : '';
     itemsHtml = `${goldLine}${potionLine}${armorLine}${weaponLine}${spLine}${bookLine}${boxLine}${stoneLine}${nexumLine}${ticketRows}`;
+    if (pkg.shopTab === 'rare') {
+      const def = _rareShopItemDef(pkg);
+      itemsHtml = `<div style="display:flex;gap:12px;align-items:center">
+        ${def && def.img ? `<img src="${def.img}" style="width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 0 8px ${pkg.color}88)">` : ''}
+        <div style="color:#c5bfb7">${def ? `<b style="color:${pkg.color}">${def.name}</b>` : ''}${_rareShopDesc(pkg, def).map(x => `<div>${x}</div>`).join('')}</div></div>`;
+    }
   }
   const ov = document.createElement('div');
   ov.className = 'market-modal-overlay';

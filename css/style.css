@@ -5961,3 +5961,57 @@ canvas { display:block; width:100%; height:100%; }
 .dis-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 2px 12px; background: linear-gradient(to top, #120f0b 75%, transparent); font-size: 12px; color: #d8cfbe; }
 .dis-go { padding: 9px 14px; border-radius: 8px; border: 1px solid #50af95; background: #1d4a3b; color: #dffcef; font-weight: 700; font-size: 12px; cursor: pointer; touch-action: manipulation; }
 .dis-go:disabled { opacity: .4; cursor: default; }
+
+/* ── Магазин GRAM: баланс, карточки, «Редкое» ──────────────────────────── */
+.gs-balance { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 14px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(111,199,255,.14), rgba(230,148,25,.10)); border: 1px solid rgba(111,199,255,.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+.gs-balance img { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 0 8px rgba(111,199,255,.5)); }
+.gs-balance-lbl { font-size: 11px; color: #9fb4c4; letter-spacing: .04em; text-transform: uppercase; }
+.gs-balance-val { font-size: 20px; font-weight: 800; color: #e8f6ff; line-height: 1.1; }
+.gs-balance-val span { font-size: 12px; color: #6fc7ff; font-weight: 700; }
+
+.gram-shop-card { position: relative; overflow: hidden; border-radius: 14px; padding: 14px 14px 12px; margin-bottom: 12px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--cc, #e69419) 12%, #15110c) 0%, #120f0b 70%);
+  border: 1px solid color-mix(in srgb, var(--cc, #e69419) 35%, transparent) !important;
+  box-shadow: 0 8px 22px -14px color-mix(in srgb, var(--cc, #e69419) 70%, transparent); }
+.gram-shop-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cc, #e69419); opacity: .8; }
+.gram-shop-title { font-size: 15px; font-weight: 800; letter-spacing: .01em; }
+.gram-shop-price { font-size: 13px; margin-top: 3px; font-weight: 800; }
+.gram-shop-buy-btn { padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 800;
+  background: color-mix(in srgb, var(--cc, #e69419) 16%, transparent); transition: transform .12s ease, background .12s ease; }
+.gram-shop-buy-btn:not(.disabled):active { transform: scale(.96); }
+
+.rs-intro { font-size: 12px; line-height: 1.5; color: #b9a98e; margin: -4px 2px 12px; }
+.rs-card { position: relative; display: flex; gap: 14px; padding: 14px; margin-bottom: 12px; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--cc) 22%, transparent) 0%, transparent 60%), linear-gradient(160deg, #1a1410, #100d0a);
+  border: 1px solid color-mix(in srgb, var(--cc) 45%, transparent);
+  box-shadow: 0 10px 26px -16px color-mix(in srgb, var(--cc) 80%, transparent), inset 0 1px 0 rgba(255,255,255,.04); }
+.rs-card.sold { filter: grayscale(.7); opacity: .65; }
+.rs-art { position: relative; flex: 0 0 84px; height: 84px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle, color-mix(in srgb, var(--cc) 30%, transparent) 0%, rgba(0,0,0,.35) 70%);
+  border: 1px solid color-mix(in srgb, var(--cc) 40%, transparent); }
+.rs-art img { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--cc) 70%, transparent)); animation: rsFloat 3.6s ease-in-out infinite; }
+.rs-qty { position: absolute; bottom: 4px; right: 6px; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 0 4px #000; }
+@keyframes rsFloat { 50% { transform: translateY(-3px); } }
+.rs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.rs-title { font-size: 15px; font-weight: 800; color: var(--cc); }
+.rs-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.rs-tag { font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px;
+  color: #ffd98a; background: rgba(255,207,86,.12); border: 1px solid rgba(255,207,86,.3); }
+.rs-tag.epic { color: #d7b4ff; background: rgba(192,132,252,.14); border-color: rgba(192,132,252,.35); }
+.rs-desc { font-size: 12px; line-height: 1.55; color: #c9bfae; }
+.rs-desc b { color: #f3e6cc; }
+.rs-limit { font-size: 11px; color: #b9a98e; }
+.rs-limit-top { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.rs-limit-top b { color: #f3e6cc; }
+.rs-bar { height: 6px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.rs-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--cc), #ffd98a); }
+.rs-weekly { color: #7ee0c0; } .rs-weekly.used { color: #e8a06a; }
+.rs-buy-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
+.rs-price { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 900; color: #e8f6ff; }
+.rs-price img { width: 20px; height: 20px; object-fit: contain; }
+.rs-buy { padding: 9px 18px; border-radius: 10px; border: none; font-size: 13px; font-weight: 800; cursor: pointer; color: #1a1006;
+  background: linear-gradient(135deg, #ffd98a, var(--cc)); box-shadow: 0 4px 14px -6px var(--cc); transition: transform .12s ease; }
+.rs-buy:active { transform: scale(.96); }
+.rs-buy.off { background: rgba(255,255,255,.08); color: #8a7e6c; box-shadow: none; cursor: default; }

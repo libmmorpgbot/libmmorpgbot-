@@ -444,7 +444,7 @@ function mountAdmin() {
 // name in here that no safeOn registers, so this cannot rot again quietly.
 const HEAVY = new Set([
   'marketBrowse', 'marketMyListings', 'marketHistory', 'marketList', 'marketBuy', 'marketCancel',
-  'gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'gramShopBuy',
+  'gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'gramShopBuy', 'gramShopLimits',
   'craftGear', 'craftClassGear', 'craftBox', 'craftPet', 'craftBuffPotion', 'craftMatUpgrade', 'craftAdvSkillBook', 'bookExchange',
   'craftRune', 'runeSocket', 'runeUnsocket', 'runeReroll', 'runeRerollAll',
   'helperCraft', 'helperFeed',
@@ -516,7 +516,7 @@ for (const [channel, events] of Object.entries({
   marketError: ['marketBrowse', 'marketMyListings', 'marketHistory', 'marketBuy', 'marketCancel', 'marketShare', 'marketShareLeft'],
   marketListError: ['marketList'],
   gramError: ['gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'getReferrals'],
-  gramShopError: ['claimVipRewards', 'vipSync', 'gramShopBuy'],
+  gramShopError: ['claimVipRewards', 'vipSync', 'gramShopBuy', 'gramShopLimits'],
   craftAdvSkillBookError: ['craftAdvSkillBook'],
   bookExchangeError: ['bookExchange'],
   craftGearError: ['craftGear'],

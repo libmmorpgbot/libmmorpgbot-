@@ -1632,7 +1632,7 @@ const ITEM_DEF = [
   // ── Эпические плащи и артефакты (по одному на класс) ──────────────────
   // Вдвое сильнее редких (hp/atk/def, опыт и дроп) и с PvP-бонусами:
   // pvpAtkPct — к атаке по игрокам, pvpDefPct — к защите от игроков
-  // (Room._pvpAtkOf/_pvpDefOf). Крафт — CLASS_GEAR_SALVAGE_RECIPES, ownClass.
+  // (Room._pvpAtkOf/_pvpDefOf). Крафт — CLASS_GEAR_SALVAGE_RECIPES (случайный класс), магазин GRAM — своего класса.
   { id:'cloak_e_lev', name:'Плащ танка', slot:'cloak', classItem:true, forClass:['lev'], img:'/images/cloak/lev_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
   { id:'cloak_e_deathknight', name:'Плащ рыцаря смерти', slot:'cloak', classItem:true, forClass:['deathknight'], img:'/images/cloak/deathknight_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
   { id:'cloak_e_ranger', name:'Плащ лучника', slot:'cloak', classItem:true, forClass:['ranger'], img:'/images/cloak/ranger_e.png', hp:900, atk:78, def:120, xpPct:0.40, dropPct:0.40, pvpAtkPct:0.20, pvpDefPct:0.15, rarity:'epic' },
@@ -3104,12 +3104,13 @@ const CLASS_GEAR_SALVAGE_RECIPES = [
     extra: { rarity:'rare', count:5 } },
   { resultSlot:'artifact', resultRarity:'rare',     costRarity:'uncommon', costCount:50, nexumCost:7000,
     extra: { rarity:'rare', count:5 } },
-  // Эпические: 30 редких + 10 эпических + 30 000 Liberty. ownClass — выдаётся
-  // вещь СВОЕГО класса (у прежних ярусов — случайного из всех классов).
+  // Эпические: 30 редких + 10 эпических + 30 000 Liberty. Как и прежние
+  // ярусы — вещь случайного класса из всех (раньше было ownClass — только
+  // своего; флаг ownClass остался рабочим в craft.js и js/npc.js).
   { resultSlot:'cloak',    resultRarity:'epic',     costRarity:'rare',     costCount:30, nexumCost:30000,
-    extra: { rarity:'epic', count:10 }, ownClass: true },
+    extra: { rarity:'epic', count:10 } },
   { resultSlot:'artifact', resultRarity:'epic',     costRarity:'rare',     costCount:30, nexumCost:30000,
-    extra: { rarity:'epic', count:10 }, ownClass: true },
+    extra: { rarity:'epic', count:10 } },
 ];
 
 // Clan membership cap. Enforced server-side in clanApprove; the client
