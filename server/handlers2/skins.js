@@ -5,6 +5,7 @@
 //             балансы, а если поднялась звезда надетого скина — и статы.
 // skinEquip — надеть скин из коллекции или снять (skinId = null).
 const skins = require('../db/repos/skins');
+const progression = require('../db/repos/progression');
 const { skinById } = require('../../shared/definitions');
 
 const fail = (msg, code) => { throw Object.assign(new Error(code || msg), { userMessage: msg, code }); };
@@ -20,6 +21,11 @@ module.exports = function registerSkins(s, safeOn, deps) {
     await s.pushBalances(t);
     await s.pushItems(t);
     s.socket.emit('gachaResult', { ...res, state: await skins.stateOf(t, pid) });
+    // GRAM-крутка двигает VIP — панель читает уровень из 'vipUpdate'.
+    if (res.vip) {
+      const v = await progression.vipOf(t, pid);
+      s.socket.emit('vipUpdate', { level: v.level, deposited: v.deposited, pending: v.pending });
+    }
     // Легендарка — на весь сервер, как GRAM с элитного монстра.
     const legend = res.results.find(r => r.rarity === 'legendary');
     if (legend && deps.io) {

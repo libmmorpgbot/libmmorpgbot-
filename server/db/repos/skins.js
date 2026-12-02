@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const { query, hasColumn } = require('../index');
 const items = require('./items');
 const money = require('./money');
+const progression = require('./progression');
 const {
   SKINS, skinById, SKIN_RARITIES, SKIN_STAR_MAX, SKIN_DUP_REFUND, GACHA_BANNERS,
 } = require('../../../shared/definitions');
@@ -158,7 +159,11 @@ async function roll(db, playerId, bannerId, count) {
                    VALUES ($1, $2, $3, $4, $5)`,
     [playerId, banner.id, banner.currency, cost, JSON.stringify(results)]);
 
-  return { banner: banner.id, count: n, cost, results, refund: 0, pity, touchedActive: false };
+  // GRAM-крутка засчитывается в VIP (полной ценой, как GRAM-магазин) — через
+  // отметку в только что записанной строке gacha_log, см. creditGachaVip.
+  const vip = banner.currency === 'gram' ? await progression.creditGachaVip(db, playerId) : null;
+
+  return { banner: banner.id, count: n, cost, results, refund: 0, pity, touchedActive: false, vip };
 }
 
 // ── активировать скин из сумки ──────────────────────────────────────────────

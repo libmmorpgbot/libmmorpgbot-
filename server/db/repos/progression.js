@@ -260,6 +260,28 @@ async function addVipSpend(db, playerId, gramAmount) {
   return { level: now, deposited, newTiers: gained };
 }
 
+// ── крутки скинов за GRAM → VIP ─────────────────────────────────────────────
+// Каждая GRAM-крутка (gacha_log, repos/skins.js) засчитывается в VIP полной
+// ценой, как покупка в GRAM-магазине. Один UPDATE и отмечает незасчитанные
+// крутки, и возвращает их сумму: две параллельные транзакции (крутка и вход)
+// не засчитают одну крутку дважды — вторая ждёт блокировку строки и после
+// неё уже не выбирает её. Зовётся при крутке и при входе в игру, так что
+// крутки, сделанные до этой правки, засчитываются при следующем входе.
+// Транзакция вызывающего обязательна: отметка и начисление — вместе или никак.
+async function creditGachaVip(db, playerId) {
+  if (!await hasColumn('gacha_log', 'vip_counted')) return null;   // миграция 059 ещё не прошла
+  const { rows } = await query(db, `
+    UPDATE gacha_log SET vip_counted = true
+     WHERE player_id = $1 AND currency = 'gram' AND NOT vip_counted
+    RETURNING cost`, [playerId]);
+  const sum = rows.reduce((acc, r) => acc + Number(r.cost || 0), 0);
+  if (!(sum > 0)) return null;
+  // addVipSpend молча ничего не делает без строки player_vip — а крутки уже
+  // отмечены. Строка создаётся при регистрации, это страховка.
+  await query(db, 'INSERT INTO player_vip (player_id) VALUES ($1) ON CONFLICT DO NOTHING', [playerId]);
+  return addVipSpend(db, playerId, sum);
+}
+
 // Collects every pending tier. The array is cleared in the SAME statement that
 // reads it, so two clicks cannot both see the same tiers — the second finds an
 // empty array. The old version read, awaited, then cleared, and the window
@@ -990,7 +1012,7 @@ module.exports = {
   disassembleItem, disassembleMany, burnBooks, seasonState, buySeasonShop, seasonShopOf,
   claimSpecialQuest, claimedSpecialQuests,
   bumpQuest, questState, questOnKill, questOnEvent, questOnEnhance, claimQuest,
-  addVipSpend, claimVip, vipOf, grantSeasonTicket,
+  addVipSpend, creditGachaVip, claimVip, vipOf, grantSeasonTicket,
   addSeasonPoints, bumpFarmKill, claimFarmKillPoints, bumpSeasonTask, seasonTasksOf,
   paySeasonReferral, payReferralOnLevel, seasonBoard, seasonOf,
   distributeSeasonPrizes, seasonWinners, claimSeasonPrize,

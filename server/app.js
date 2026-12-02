@@ -970,6 +970,15 @@ io.on('connection', (socket) => {
     // was never wrong). It just was not on the wire.
     const progression = require('./db/repos/progression');
     const clansRepo = require('./db/repos/clans');
+    // Крутки скинов за GRAM, ещё не засчитанные в VIP (сделанные до того, как
+    // их стали засчитывать), — засчитать до того, как VIP уйдёт клиенту.
+    // Сбой здесь не должен ломать вход: незасчитанное останется отмеченным
+    // как незасчитанное и пройдёт при следующем входе или крутке.
+    try {
+      await require('./db').tx(t => progression.creditGachaVip(t, s.playerId));
+    } catch (e) {
+      console.warn(`[vip] крутки → VIP не засчитаны для ${s.playerId}: ${e.message}`);
+    }
     const vip = await progression.vipOf(null, s.playerId);
     const membership = await clansRepo.clanOf(null, s.playerId);
     const clanInfo = membership
