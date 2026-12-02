@@ -8041,7 +8041,7 @@ function _seasonInfoHTML() {
   const rows = list.map(x => {
     const prize = x.prizeGram != null ? `${x.prizeGram} GRAM` : '—';
     const btn = x.mine && !x.claimed && x.prizeGram != null
-      ? `<button class="s4-claim" onclick="_seasonClaimPrize(this)">${t('seasonClaimBtn')}</button>`
+      ? `<button class="s4-claim" onclick="_seasonClaimPrize(this)">${x.topup ? tVars('seasonTopupBtnFmt', { n: x.topup }) : t('seasonClaimBtn')}</button>`
       : '';
     return `<div class="s4-row${x.mine ? ' me' : ''}${x.place <= 3 ? ' top' : ''}">
       <span class="s4-place p${Math.min(x.place, 4)}">${medal(x.place)}</span>

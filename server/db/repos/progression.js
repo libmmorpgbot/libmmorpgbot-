@@ -665,7 +665,7 @@ async function distributeSeasonPrizes(db, season = CURRENT_SEASON) {
 // `mine` — строка того, кто спрашивает: кнопку «Забрать» рисует только она.
 async function seasonWinners(db, season = PAST_SEASON, playerId = null) {
   const { rows } = await query(db, `
-    SELECT s.player_id, s.points, p.username, s.prize_paid_at,
+    SELECT s.player_id, s.points, p.username, s.prize_paid_at, s.prize_gram,
            row_number() OVER (ORDER BY s.points DESC, s.player_id) AS place
       FROM player_season s JOIN players p ON p.id = s.player_id
      WHERE s.season = $1 AND s.points >= $2
@@ -674,11 +674,17 @@ async function seasonWinners(db, season = PAST_SEASON, playerId = null) {
   return rows.map(r => {
     const place = Number(r.place);
     const cash = SEASON_PRIZES[place - 1];
+    const gram = cash ? seasonPrizeGram(cash.usd, season) : null;
+    // Забрал по прежнему курсу (меньше, чем положено теперь) — не «получено»,
+    // а «доплата»: та же кнопка, на разницу.
+    const paid = r.prize_paid_at ? Number(r.prize_gram) || 0 : 0;
+    const topup = r.prize_paid_at && gram != null && gram - paid > 0.005 ? Math.round((gram - paid) * 100) / 100 : 0;
     return {
       place, username: r.username, points: Number(r.points),
       prizeUsd: cash ? cash.usd : null,
-      prizeGram: cash ? seasonPrizeGram(cash.usd, season) : null,
-      claimed: !!r.prize_paid_at,
+      prizeGram: gram,
+      claimed: !!r.prize_paid_at && !topup,
+      topup,
       mine: playerId != null && String(r.player_id) === String(playerId),
     };
   });
@@ -695,18 +701,32 @@ async function claimSeasonPrize(db, playerId, season = PAST_SEASON) {
   if (!lock.rows.length) err('not_winner', 'Вы не в списке победителей');
   const { rows } = await query(db, `
     WITH ranked AS (
-      SELECT player_id, prize_paid_at,
+      SELECT player_id, prize_paid_at, prize_gram,
              row_number() OVER (ORDER BY points DESC, player_id) AS place
         FROM player_season
        WHERE season = $1 AND points >= $2
     )
-    SELECT place, prize_paid_at FROM ranked WHERE player_id = $3`,
+    SELECT place, prize_paid_at, prize_gram FROM ranked WHERE player_id = $3`,
     [season, SEASON_RATING_MIN_POINTS, playerId]);
   const r = rows[0];
   const prize = r ? SEASON_PRIZES[Number(r.place) - 1] : null;
   if (!prize) err('not_winner', 'Вы не в списке победителей');
-  if (r.prize_paid_at) err('already_claimed', 'Награда уже получена');
   const gram = seasonPrizeGram(prize.usd, season);
+  // Уже забрал — доплата, если курс сезона с тех пор стал щедрее (5-й:
+  // было 1.3 USDT за GRAM, стало 1). Своим idemKey: доплата — отдельная
+  // проводка, и повторное нажатие её не задвоит.
+  if (r.prize_paid_at) {
+    const paid = Number(r.prize_gram) || 0;
+    const diff = Math.round((gram - paid) * 100) / 100;
+    if (!(diff > 0.005)) err('already_claimed', 'Награда уже получена');
+    await money.credit(db, playerId, 'gram', diff, {
+      reason: 'season_prize', refType: 'season', refId: String(season),
+      idemKey: `season_prize_topup:${season}:${playerId}:${gram}`,
+    });
+    await query(db, 'UPDATE player_season SET prize_gram = $3 WHERE player_id = $1 AND season = $2',
+      [playerId, season, gram]);
+    return { place: Number(r.place), gram: diff, topup: true };
+  }
   await money.credit(db, playerId, 'gram', gram, {
     reason: 'season_prize', refType: 'season', refId: String(season),
     idemKey: `season_prize:${season}:${playerId}`,

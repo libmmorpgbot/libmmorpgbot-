@@ -619,9 +619,14 @@ const ARM_LEVEL_REQ = { left: 0, top: 20, bottom: 40, right: 60 };
 // (SEASON_NUMBER) просто начинает с пустых строк, а таблица 4-го сезона
 // остаётся как была — по ней раздаются его награды. 5-й сезон кончается
 // 1 декабря 2026 в 18:00 по Москве — в тот же час, что и 4-й.
-const SEASON_NUMBER = 5;
+//
+// Сезон 6 «Новые облики, PvP-статы в экипировке и улучшение шмота звёздами»
+// начался 1 декабря 2026 сразу после конца 5-го и идёт до 1 января 2027,
+// 18:00 МСК. Задания и награды — те же, что в 5-м.
+const SEASON_NUMBER = 6;
 const SEASON4_END_AT = Date.UTC(2026, 10, 1, 15, 0, 0); // 1 Nov 2026, 18:00 MSK (UTC+3)
-const SEASON_END_AT = Date.UTC(2026, 11, 1, 15, 0, 0);  // 1 Dec 2026, 18:00 MSK (UTC+3)
+const SEASON5_END_AT = Date.UTC(2026, 11, 1, 15, 0, 0); // 1 Dec 2026, 18:00 MSK (UTC+3)
+const SEASON_END_AT = Date.UTC(2027, 0, 1, 15, 0, 0);   // 1 Jan 2027, 18:00 MSK (UTC+3)
 function seasonActive(now = Date.now()) { return !SEASON_END_AT || now < SEASON_END_AT; }
 
 // ── Паки в магазине GRAM — до конца сезона ─────────────────────────────────
@@ -871,7 +876,7 @@ const PAST_SEASON = SEASON_NUMBER - 1;
 // Сезон 4 платит так же: те же места и суммы (SEASON_PRIZES), в GRAM по
 // курсу, кнопкой «Забрать» после конца сезона. Показывается последний
 // завершённый сезон; забрать можно за любой завершённый из PRIZE_SEASONS.
-const PRIZE_SEASONS = [3, 4, 5];
+const PRIZE_SEASONS = [3, 4, 5, 6];
 function prizeSeasonShown(now = Date.now()) { return seasonActive(now) ? PAST_SEASON : SEASON_NUMBER; }
 function prizeSeasonClaimable(season, now = Date.now()) {
   return PRIZE_SEASONS.includes(season) && (season < SEASON_NUMBER || !seasonActive(now));
@@ -880,7 +885,9 @@ function prizeSeasonClaimable(season, now = Date.now()) {
 // дальше — по 1.3 (решение владельца). Курс сезона, которого нет в таблице,
 // — GRAM_USDT_RATE.
 const GRAM_USDT_RATE = 1.3;
-const SEASON_GRAM_USDT_RATE = { 3: 1.56, 4: 1.3 };
+// 5-й и 6-й — 1 USDT = 1 GRAM (решение владельца). Кто забрал награду 5-го
+// по прежнему курсу 1.3, получает доплату той же кнопкой (claimSeasonPrize).
+const SEASON_GRAM_USDT_RATE = { 3: 1.56, 4: 1.3, 5: 1, 6: 1 };
 function seasonGramRate(season) { return SEASON_GRAM_USDT_RATE[season] || GRAM_USDT_RATE; }
 function seasonPrizeGram(usd, season = SEASON_NUMBER) {
   return Math.round((Number(usd) || 0) / seasonGramRate(season) * 100) / 100;
@@ -4622,8 +4629,10 @@ const GRAM_PER_LEVEL = 0.0000001;
 // Сезон 5: билет снова в продаже — 15 GRAM, до конца 5-го сезона. Билет
 // 4-го сезона здесь уже не действует (season_ticket_season = 4 ≠ 5), его
 // владельцы покупают новый.
-const SEASON_TICKET_SEASON = 5;
-const SEASON_TICKET_END_AT = SEASON_END_AT;   // билет — до конца 5 сезона
+// Сезон 6: билет 6-го сезона, до конца 6-го. Билет 5-го здесь не действует
+// (season_ticket_season = 5 ≠ 6) — его нужно купить заново.
+const SEASON_TICKET_SEASON = 6;
+const SEASON_TICKET_END_AT = SEASON_END_AT;   // билет — до конца 6 сезона
 function seasonTicketPeriodOn(now = Date.now()) { return !SEASON_TICKET_END_AT || now < SEASON_TICKET_END_AT; }
 // 15 → 7.5 GRAM (14 ноября): цена снижена по просьбе владельца. Баланс GRAM —
 // numeric(24,8), так что дробная цена списывается точно.
@@ -5429,7 +5438,7 @@ if (typeof module !== 'undefined') module.exports = {
   guildBossScaling, guildBossRollReward,
   bossLairReward, bossLairScaling, BOSS_LAIR_BOSSES, bossLairBoss, bossLairUnlocked, BOSS_LAIR_HP_MULT, BOSS_LAIR_ATK_MULT, BOSS_LAIR_NERF_FROM_LEVEL, BOSS_LAIR_NERF_DIV,
   QUEST_DEF,
-  SEASON_NUMBER, SEASON4_END_AT, SEASON_END_AT, seasonActive, SHOP_PACKS_END_AT, shopPackOn, MAIL_BONUS_END_AT, mailBonusOn,
+  SEASON_NUMBER, SEASON4_END_AT, SEASON5_END_AT, SEASON_END_AT, seasonActive, SHOP_PACKS_END_AT, shopPackOn, MAIL_BONUS_END_AT, mailBonusOn,
   SEASON_ENHANCE_POINTS,
   SEASON_ADV_BOOK_POINTS,
   SEASON_BOOK_BURN_POINTS, DISASSEMBLE_LIBERTY,
