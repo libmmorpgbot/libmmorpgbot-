@@ -723,6 +723,35 @@
     .db-orbit .orbit-ring img { --r: -114px; width: 40px; height: 40px; margin: -20px 0 0 -20px; }
     .db-orbit .orbit-core img { width: 150px; }
   }
+  /* ── Сезон 6 ─────────────────────────────────────────────────── */
+  .s6-orbit .orbit-ring img { border-radius: 50%; background: radial-gradient(circle, rgba(255,207,92,.18), rgba(0,0,0,.5) 70%); border: 1px solid rgba(255,207,92,.35); padding: 4px; }
+  .s6-orbit .orbit-core::after { content: '★'; }
+  .s6-rar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 14px; }
+  .s6-rar .card { padding: 10px 12px; border-top: 2px solid var(--rc); }
+  .s6-rar b { display: block; color: var(--rc); font-size: 13.5px; }
+  .s6-rar span { font-size: 12px; color: var(--muted); }
+  .s6-stars { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .s6-stars .card { padding: 14px; text-align: center; }
+  .s6-stars em { display: block; font-style: normal; font-size: 20px; color: #ffcf4a; text-shadow: 0 0 10px rgba(255,207,74,.5); letter-spacing: 2px; }
+  .s6-stars b { display: block; color: var(--gold-bright); } .s6-stars span { font-size: 12px; color: var(--muted); }
+  .s6-epic { display: flex; flex-direction: column; gap: 8px; }
+  .s6-epic-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .s6-epic-row img { width: 100%; max-width: 64px; margin: 0 auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 0 10px rgba(170,110,240,.45)); animation: float 4s ease-in-out infinite; }
+  .s6-epic-row img:nth-child(odd) { animation-delay: -2s; }
+  .s6-hero-stone .db-portrait { height: 130px; }
+  .s6-hero-stone .db-portrait img { width: 96px; image-rendering: pixelated; filter: drop-shadow(0 0 16px rgba(120,200,255,.7)); }
+  .s6-podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 10px; align-items: end; max-width: 460px; margin: 0 auto; }
+  .s6-podium .card { text-align: center; padding: 14px 8px; }
+  .s6-podium .p1 { padding: 24px 8px; border-color: rgba(255,207,74,.6); box-shadow: 0 0 24px -8px rgba(255,207,74,.6); }
+  .s6-podium em { display: block; font-style: normal; font-size: 26px; font-weight: 900; color: #ffcf4a; }
+  .s6-podium .p2 em { color: #d6dde3; } .s6-podium .p3 em { color: #d39a62; }
+  .s6-podium b { display: block; font-size: 18px; color: var(--green); } .s6-podium span { font-size: 11px; color: var(--muted); }
+  .s6-dis-table { padding: 12px 14px; overflow-x: auto; }
+  .s6-dis-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .s6-dis-table th { color: var(--muted); font-weight: 400; font-size: 11.5px; text-align: center; padding: 4px; }
+  .s6-dis-table td { text-align: center; padding: 7px 4px; border-top: 1px solid rgba(196,153,74,.12); color: var(--text); }
+  .s6-dis-table td:first-child { text-align: left; color: var(--gold-bright); }
+  .s6-dis-table td b { color: var(--green); }
 </style>
 </head>
 <body>
@@ -745,41 +774,42 @@
      Новый патч: новая витрина здесь, новый <article class="patch"> первым в
      ленте ниже, строка в .patch-nav — и поднять UPDATES_VERSION в js/ui.js,
      чтобы на кнопке в игре загорелась точка. -->
-<header class="hero db-hero">
+<header class="hero s6-hero">
   <canvas id="fx"></canvas>
   <div class="hero-inner">
-    <div class="orbit db-orbit">
-      <div class="orbit-core"><img src="/images/patches/dungeon-boss.webp?v=2" alt="Владыка Подземелья"></div>
+    <div class="orbit s6-orbit">
+      <div class="orbit-core"></div>
       <div class="orbit-ring">
-        <img src="/images/uniqueset/lev/helmet.png" alt="" style="--a:0deg">
-        <img src="/images/uniqueset/deathknight/helmet.png" alt="" style="--a:51deg">
-        <img src="/images/uniqueset/ranger/helmet.png" alt="" style="--a:103deg">
-        <img src="/images/uniqueset/mage/helmet.png" alt="" style="--a:154deg">
-        <img src="/images/uniqueset/warlock/helmet.png" alt="" style="--a:206deg">
-        <img src="/images/uniqueset/runefighter/helmet.png" alt="" style="--a:257deg">
-        <img src="/images/uniqueset/assassin/helmet.png" alt="" style="--a:309deg">
+        <img src="/images/skins/sk_king/icon.png?v=2" alt="" style="--a:0deg">
+        <img src="/images/skins/sk_eleythia/icon.png?v=2" alt="" style="--a:51deg">
+        <img src="/images/skins/sk_forestlord/icon.png?v=2" alt="" style="--a:103deg">
+        <img src="/images/skins/sk_pyro/icon.png?v=2" alt="" style="--a:154deg">
+        <img src="/images/skins/sk_runelord/icon.png?v=2" alt="" style="--a:206deg">
+        <img src="/images/skins/sk_paladin/icon.png?v=2" alt="" style="--a:257deg">
+        <img src="/images/skins/sk_royal/icon.png?v=2" alt="" style="--a:309deg">
       </div>
     </div>
-    <div class="eyebrow"><span class="dot"></span>Патч · 14 ноября 2026</div>
-    <h1 class="title">Владыка Подземелья</h1>
-    <p class="lede">На площади Подземелья проснулся тот, кого боится сам Владыка Мира. <b>В 20 раз больше здоровья</b>,
-      бьёт издалека и приходит <b>раз в сутки — когда захочет</b>. Кто его добьёт, может унести <b>часть уникального сета</b>.</p>
+    <div class="eyebrow"><span class="dot"></span>Сезон 6 · 1 декабря 2026 — 1 января 2027</div>
+    <h1 class="title">Новые облики, PvP-статы и звёзды</h1>
+    <p class="lede"><b>36 скинов</b> с призывом и коллекцией, <b>эпические плащи и артефакты</b> с бонусами в PvP,
+      <b>звёзды</b> на экипировке и <b>героическая заточка</b> без риска. Очки сезона обнулены — гонка началась заново.</p>
     <div class="hero-chips">
-      <span>💀 ×20 здоровья</span>
-      <span>✦ Дальний бой</span>
-      <span>🕛 Раз в сутки</span>
-      <span><img src="/images/uniqueset/mage/body.png" alt="">1% — уникальный сет</span>
-      <span>⚑ +2000 клану</span>
+      <span><img src="/images/skins/sk_king/icon.png?v=2" alt="">36 скинов</span>
+      <span>★ Звёзды экипировки</span>
+      <span><img src="/images/cloak/ranger_e.png" alt="">PvP +20% / +15%</span>
+      <span><img src="/images/hero.png" alt="">Заточка 100%</span>
+      <span>🏆 Рейтинг кодекса</span>
     </div>
     <div class="cta">
-      <a class="btn primary" href="#p-1114">Что нового ↓</a>
-      <a class="btn" href="#db-loot">Дроп</a>
+      <a class="btn primary" href="#p-1201">Что нового ↓</a>
+      <a class="btn" href="#s6-skins">Скины</a>
     </div>
   </div>
 </header>
 
 <nav class="patch-nav" aria-label="Патчи">
-  <a href="#p-1114" class="on"><i class="pn-dot new"></i><b>14 ноя</b><span>Владыка Подземелья</span></a>
+  <a href="#p-1201" class="on"><i class="pn-dot new"></i><b>1 дек</b><span>Сезон 6</span></a>
+  <a href="#p-1114"><i class="pn-dot"></i><b>14 ноя</b><span>Владыка Подземелья</span></a>
   <a href="#p-1102"><i class="pn-dot"></i><b>2 ноя</b><span>Сезон 5</span></a>
   <a href="#p-1029"><i class="pn-dot"></i><b>29 окт</b><span>Турнир</span></a>
   <a href="#p-1025"><i class="pn-dot"></i><b>25 окт</b><span>Достижения</span></a>
@@ -790,10 +820,189 @@
 </nav>
 
 <main>
+  <!-- ══ Патч · 1 декабря 2026 · Сезон 6 ═════════════════════════════════ -->
+  <article class="patch" id="p-1201">
+    <header class="patch-head reveal">
+      <span class="patch-date new">1 декабря 2026</span>
+      <h2>Сезон 6: Новые облики, PvP-статы в экипировке и улучшение шмота звёздами!</h2>
+      <p class="dek">Очки сезона обнулены, задания и награды — те же. Победители 5 сезона забирают награды кнопкой.
+        В игре появились скины с призывом, звёзды экипировки, эпические плащи и артефакты, героическая заточка и рейтинг кодекса.</p>
+    </header>
+
+    <section class="sec reveal" id="s6-main">
+      <div class="tiles stagger">
+        <div class="card tile"><img src="/images/season_ticket.png?v=2" alt=""><b>Сезон 6</b><span>До 1 января, 18:00 МСК</span></div>
+        <div class="card tile"><img src="/images/skins/sk_eleythia/icon.png?v=2" alt=""><b>36 скинов</b><span>Призыв за Liberty и GRAM</span></div>
+        <div class="card tile"><img src="/images/uniqueset/lev/body.png" alt=""><b>★ Звёзды</b><span>+20% к вещи за звезду</span></div>
+        <div class="card tile"><img src="/images/cloak/mage_e.png" alt=""><b>Эпик плащи</b><span>И артефакты с PvP</span></div>
+        <div class="card tile"><img src="/images/hero.png" alt=""><b>Героическая</b><span>Заточка 100%</span></div>
+        <div class="card tile"><img src="/images/material/shard.png" alt=""><b>Разбор</b><span>Питомцы и руны</span></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-season">
+      <div class="sec-eyebrow">Сезон</div>
+      <h2>Новый сезон — новая гонка</h2>
+      <div class="card fixes">
+        <div class="fix"><span class="tag new">Новое</span><span><b>Сезон 6</b> идёт с 1 декабря до <b>1 января, 18:00 по Москве</b>. Очки у всех обнулены, задания и награды — как в 5 сезоне.</span></div>
+        <div class="fix"><span class="tag fixd">Награды</span><span>Победители <b>5 сезона</b> забирают награду кнопкой <b>«Забрать»</b> в окне сезона — по курсу <b>1 USDT = 1 GRAM</b>. Кто уже забрал по старому курсу, получает <b>доплату</b> той же кнопкой.</span></div>
+        <div class="fix"><span class="tag chg">Билет</span><span><b>Сезонный билет</b> — теперь билет 6 сезона, действует до его конца. Цена — <b>7,5 GRAM</b>.</span></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-skins">
+      <div class="sec-eyebrow">Скины</div>
+      <h2>36 новых обликов</h2>
+      <p class="dek">Скин меняет внешний вид персонажа — его видят все — и даёт характеристики. У каждого скина свой класс: лучник
+        держит лук и стреляет из лука, маг колдует посохом, ассасин бьёт кинжалами. Окно <b>«Скины»</b> — в меню.</p>
+      <div class="wide-shot reveal"><img src="/images/patches/s6-skins.jpg" alt="Все скины по редкостям" loading="lazy"></div>
+      <div class="s6-rar stagger">
+        <div class="card" style="--rc:#aaa599"><b>Обычный</b><span>ATK +5 · DEF +5 · HP +100</span></div>
+        <div class="card" style="--rc:#7ec85a"><b>Необычный</b><span>ATK +12 · DEF +12 · HP +250</span></div>
+        <div class="card" style="--rc:#5096f0"><b>Редкий</b><span>ATK +25 · DEF +25 · HP +500 · опыт +3%</span></div>
+        <div class="card" style="--rc:#aa6ef0"><b>Эпический</b><span>ATK +60 · DEF +60 · HP +1000 · атака +3% · опыт +5% · дроп +3%</span></div>
+        <div class="card" style="--rc:#f0aa28"><b>Легендарный</b><span>ATK +120 · DEF +120 · HP +2000 · атака +6% · опыт +10% · дроп +5% · сила крита +10%</span></div>
+      </div>
+      <div class="card fixes" style="margin-top:16px">
+        <div class="fix"><span class="tag new">Призыв</span><span><b>Обычный</b> — 10 000 Liberty: обычный 75%, необычный 22%, редкий 3%. Гарант редкого на 40-й крутке, в ×10 — минимум один необычный.</span></div>
+        <div class="fix"><span class="tag new">Призыв</span><span><b>Героический</b> — 10 GRAM: редкий 85%, эпический 13,5%, легендарный 1,5%. Гарант легендарного на 60-й крутке, в ×10 — минимум один эпический.</span></div>
+        <div class="fix"><span class="tag new">Сумка</span><span>Скин выпадает <b>в сумку</b>: его можно <b>продать на рынке</b> или <b>активировать</b> — тогда он уходит в коллекцию. Минимальная цена на рынке: <b>3 / 6 / 10 / 30 / 60 GRAM</b> по редкости.</span></div>
+        <div class="fix"><span class="tag new">Звёзды</span><span>Повторная активация — <b>+1 звезда</b> (до 5), каждая звезда <b>+20%</b> к бонусу скина. Сверх пяти звёзд повтор возвращает Liberty.</span></div>
+        <div class="fix"><span class="tag chg">Классы</span><span>Надеть можно только скин <b>своего класса</b> — облик и полный бонус. Скины <b>других классов</b> в коллекции дают <b>50%</b> своего бонуса без надевания.</span></div>
+        <div class="fix"><span class="tag new">Легендарные</span><span>Легендарный скин есть у каждого класса — у Лучника <b>Повелитель леса</b>, у Рунного бойца <b>Рунный владыка</b>.</span></div>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(2,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/s6-gacha.jpg" alt="Призыв скинов" loading="lazy"></div><div class="phone-cap"><b>Призыв</b>за Liberty и за GRAM</div></div>
+        <div><div class="phone"><img src="/images/patches/s6-collection.jpg" alt="Коллекция скинов" loading="lazy"></div><div class="phone-cap"><b>Коллекция</b>бонусы и звёзды</div></div>
+      </div>
+      <p class="dek" style="margin-top:12px;font-size:12px">Графика скинов: SKYZ0R, «400+ Items», CC-BY 4.0.</p>
+    </section>
+
+    <section class="sec reveal" id="s6-stars">
+      <div class="sec-eyebrow">Экипировка</div>
+      <h2>Звёзды: две одинаковые вещи — одна сильнее</h2>
+      <p class="dek">Скрестите две <b>одинаковые</b> вещи, обе заточенные хотя бы <b>до +5</b> и с равным числом звёзд: основная получает
+        <b>+1 звезду</b> и сохраняет заточку, вторая сгорает. Работает для любой редкости.</p>
+      <div class="s6-stars stagger">
+        <div class="card"><em>★</em><b>2 вещи +5</b><span>→ 1 звезда</span></div>
+        <div class="card"><em>★★</em><b>2 вещи ★1</b><span>→ 2 звезды</span></div>
+        <div class="card"><em>★★★</em><b>2 вещи ★2</b><span>→ 3 звезды</span></div>
+        <div class="card"><em>★★★★★</em><b>До 5 звёзд</b><span>Максимум</span></div>
+      </div>
+      <div class="card fixes" style="margin-top:14px">
+        <div class="fix"><span class="tag new">+20%</span><span>Каждая звезда — <b>+20%</b> к атаке, защите, HP и процентам вещи (вместе с заточкой). Пять звёзд — <b>вдвое</b> сильнее.</span></div>
+        <div class="fix"><span class="tag new">Рынок</span><span>Звёзды видны в сумке, на надетом, в карточке и <b>на рынке</b> — в лотах, при покупке, сравнении и в истории.</span></div>
+        <div class="fix"><span class="tag fixd">Важно</span><span>Вещи со звёздами не тратятся крафтом «любые N предметов» — их не скормить случайно.</span></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-epic">
+      <div class="sec-eyebrow">Кузнец</div>
+      <h2>Эпические плащи и артефакты</h2>
+      <p class="dek">По плащу и артефакту для каждого из семи классов — <b>вдвое сильнее редких</b> и с бонусом, который работает
+        только против игроков.</p>
+      <div class="s6-epic">
+        <div class="s6-epic-row stagger">
+          <img src="/images/cloak/lev_e.png" alt=""><img src="/images/cloak/deathknight_e.png" alt=""><img src="/images/cloak/ranger_e.png" alt=""><img src="/images/cloak/mage_e.png" alt=""><img src="/images/cloak/warlock_e.png" alt=""><img src="/images/cloak/runefighter_e.png" alt=""><img src="/images/cloak/assassin_e.png" alt="">
+        </div>
+        <div class="s6-epic-row stagger">
+          <img src="/images/artifact/lev_e.png" alt=""><img src="/images/artifact/deathknight_e.png" alt=""><img src="/images/artifact/ranger_e.png" alt=""><img src="/images/artifact/mage_e.png" alt=""><img src="/images/artifact/warlock_e.png" alt=""><img src="/images/artifact/runefighter_e.png" alt=""><img src="/images/artifact/assassin_e.png" alt="">
+        </div>
+      </div>
+      <div class="s5-karma stagger" style="margin-top:14px">
+        <div class="card"><em>+20%</em><b>Атака в PvP</b><span>Против игроков</span></div>
+        <div class="card"><em class="g">+15%</em><b>Защита в PvP</b><span>Против игроков</span></div>
+        <div class="card"><em class="p">×2</em><b>Статы</b><span>HP 900 · ATK 78 · DEF 120 · опыт и дроп +40%</span></div>
+      </div>
+      <div class="card fixes" style="margin-top:14px">
+        <div class="fix"><span class="tag new">Крафт</span><span>У <b>Кузнеца</b>: <b>30 редких + 10 эпических</b> предметов и <b>30 000 Liberty</b>. Выдаётся вещь вашего класса. Минимальная цена на рынке — 170 GRAM.</span></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-enh">
+      <div class="sec-eyebrow">Заточка</div>
+      <h2>Героическая заточка — без слома</h2>
+      <div class="boss-card s6-hero-stone">
+        <div class="db-portrait"><img src="/images/hero.png" alt="Камень героической заточки"></div>
+        <div>
+          <h3>Камень героической заточки</h3>
+          <p class="dek" style="margin:0"><b>+1 к заточке с шансом 100%</b>, вещь не ломается и не теряет уровень. Новый вариант в окне заточки.</p>
+          <div class="boss-facts"><i>10 камней безопасной заточки</i><i>1 500 звёздных осколков</i><i>Шанс 100%</i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-craft">
+      <div class="sec-eyebrow">Мастер</div>
+      <h2>Обмен книг</h2>
+      <p class="dek">Новая вкладка <b>«Обмен»</b> у мастера: ненужные книги навыков превращаются в нужные.</p>
+      <div class="s5-karma stagger">
+        <div class="card"><em class="p">5 → 1</em><b>Книга на выбор</b><span>Любая обычная книга своего класса</span></div>
+        <div class="card"><em>10 → 1</em><b>Легендарная</b><span>Случайная легендарная книга своего класса, 100%</span></div>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(1,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/s6-exchange.jpg" alt="Вкладка «Обмен»" loading="lazy"></div><div class="phone-cap"><b>Мастер → Обмен</b>отметьте книги и выберите, что получить</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-codex">
+      <div class="sec-eyebrow">Кодекс</div>
+      <h2>Рейтинг кодекса</h2>
+      <p class="dek">Места — по числу <b>закрытых наборов</b> кодекса. Первая десятка получает бонус сразу к <b>атаке, опыту и дропу</b>,
+        пока держит место. Вкладка «Кодекс» — в окне рейтинга.</p>
+      <div class="s6-podium stagger">
+        <div class="card p2"><em>2</em><b>+10%</b><span>атака · опыт · дроп</span></div>
+        <div class="card p1"><em>1</em><b>+15%</b><span>атака · опыт · дроп</span></div>
+        <div class="card p3"><em>3</em><b>+5%</b><span>атака · опыт · дроп</span></div>
+      </div>
+      <p class="dek" style="text-align:center;margin-top:10px">4–10 места — <b>+2%</b></p>
+      <div class="shots stagger" style="grid-template-columns:repeat(1,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/s6-codex.jpg" alt="Рейтинг кодекса" loading="lazy"></div><div class="phone-cap"><b>Рейтинг → Кодекс</b>место и бонус</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="s6-dis">
+      <div class="sec-eyebrow">Разбор</div>
+      <h2>Разбор: питомцы, руны и пачкой</h2>
+      <p class="dek">Персонаж → <b>Разбор</b>: вкладки «Снаряжение / Питомцы / Руны», выбор касанием или сразу всей редкости и одна
+        кнопка <b>«Разобрать выбранные»</b>. Ценные вещи перечисляются в подтверждении.</p>
+      <div class="s6-dis-table card">
+        <table>
+          <tr><th></th><th>Необычн.</th><th>Редкий</th><th>Эпич.</th><th>Легенд.</th></tr>
+          <tr><td>Снаряжение</td><td>1–2</td><td>5–10</td><td><b>20–30</b></td><td>—</td></tr>
+          <tr><td>Руны</td><td><b>20–30</b></td><td><b>100–350</b></td><td><b>1000–2000</b></td><td><b>2000–5000</b></td></tr>
+          <tr><td>Питомцы</td><td><b>667</b></td><td><b>1 667</b></td><td><b>10 000</b></td><td>—</td></tr>
+        </table>
+        <p class="dek" style="margin:8px 0 0;font-size:12px">В Liberty. Питомец — треть цены его крафта, обычный — 167.</p>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(1,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/s6-disassemble.jpg" alt="Разбор" loading="lazy"></div><div class="phone-cap"><b>Персонаж → Разбор</b>выбор пачкой</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="fixes-1201">
+      <div class="sec-eyebrow">Ещё</div>
+      <h2>Изменения</h2>
+      <div class="card fixes">
+        <div class="fix"><span class="tag new">Новое</span><span><b>Полная сумка:</b> лут с монстров больше не падает на землю, а над персонажем пишется <b>«Сумка переполнена»</b>.</span></div>
+        <div class="fix"><span class="tag chg">Изменено</span><span>На <b>1 этаже</b> серые и зелёные вещи падают <b>в 2 раза чаще</b>.</span></div>
+        <div class="fix"><span class="tag chg">Рынок</span><span>Предметы дешевле <b>0,1 GRAM</b> за штуку продаются только пачкой <b>от 10 шт.</b></span></div>
+        <div class="fix"><span class="tag chg">Рынок</span><span>Минимальные цены ниже: книги 2 профессии — <b>3 GRAM</b> (было 10), эпические вещи — <b>8 GRAM</b> (было 15), звёздный осколок — <b>0,02</b> (было 0,05).</span></div>
+        <div class="fix"><span class="tag new">Новое</span><span><b>Уникальное оружие</b> Рунного бойца (Чакрам) и Ассасина (Трезубец) — в крафте из осколков.</span></div>
+        <div class="fix"><span class="tag new">Новое</span><span>Все <b>помощники</b> летают в 8 направлениях и двигаются плавно; новые облики и имена.</span></div>
+        <div class="fix"><span class="tag chg">Изменено</span><span>Монстры в <b>Фарм-зоне 2</b> нападают сами, <b>Элитная фарм-зона</b> снова спокойная. Друзей можно сортировать по уровню и доходу.</span></div>
+        <div class="fix"><span class="tag chg">Изменено</span><span><b>Зимний</b> экран входа, загрузки и техработ.</span></div>
+        <div class="fix"><span class="tag fixd">Исправлено</span><span>Персонаж в скине иногда превращался в <b>кружок</b>.</span></div>
+        <div class="fix"><span class="tag fixd">Исправлено</span><span>Ноги персонажа в скине больше не мельтешат на бегу — шаг совпадает со скоростью.</span></div>
+        <div class="fix"><span class="tag fixd">Исправлено</span><span>У лучников в скинах был <b>меч вместо лука</b> — теперь у каждого скина оружие и движения его класса.</span></div>
+      </div>
+    </section>
+  </article>
+
   <!-- ══ Патч · 14 ноября 2026 · Владыка Подземелья ════════════════════ -->
   <article class="patch" id="p-1114">
     <header class="patch-head reveal">
-      <span class="patch-date new">14 ноября 2026</span>
+      <span class="patch-date">14 ноября 2026</span>
       <h2>Владыка Подземелья</h2>
       <p class="dek">Новый босс на центральной площади Подземелья — сильнейший в игре. Приходит раз в сутки в случайное
         время, а с его тела можно поднять часть уникального сета любого класса.</p>
