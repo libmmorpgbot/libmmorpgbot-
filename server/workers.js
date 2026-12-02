@@ -389,6 +389,11 @@ async function maintain() {
     // несколькими гигабайтами строк «убил моба».
     await query(null, 'SELECT drop_old_log_partitions(2)');
     await gram.expireStaleIntents(null);
+    // Голосовые чата старше двух недель и брошенные загрузки (миграция 061).
+    // До миграции таблицы нет — это не ошибка обслуживания.
+    await require('./db/repos/voice').purge(null).catch(e => {
+      if (e && e.code !== '42P01') throw e;
+    });
   } catch (err) {
     console.error('[workers] maintain:', err);
     await ops.alertError('maintain', 'Ошибка обслуживания БД', err);

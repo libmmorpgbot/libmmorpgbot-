@@ -93,6 +93,9 @@ app.use(helmet({
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
       connectSrc: ["'self'", 'wss:', 'ws:', 'https:'],
       fontSrc: ["'self'", 'data:'],
+      // Голосовые чата: свои записи с сервера (/api/voice) и blob: —
+      // прослушать только что записанное до отправки.
+      mediaSrc: ["'self'", 'blob:', 'data:'],
       frameSrc: ["'self'", 'https://oauth.telegram.org', 'https://telegram.org'],
       frameAncestors: ["'self'", 'https://web.telegram.org', 'https://*.web.telegram.org',
         'https://telegram.org', 'https://*.telegram.org'],
@@ -202,6 +205,26 @@ app.get('/health/ready', async (_req, res) => {
 // them, and before nothing else — there is no catch-all, so an unmatched path
 // is a 404 rather than index.html.
 require('./static').mount(app, { floorRooms: world.floorRooms });
+
+// ── голосовые сообщения чата ────────────────────────────────────────────────
+// Раздаются по случайному токену (server/db/repos/voice.js): его знает только
+// тот, кому пришло сообщение. Запись неизменна, поэтому кэш долгий, но
+// private — в общие кэши по пути чужие голоса класть незачем. Отдаётся
+// целиком: записи до 160 КБ, а Range нужен браузеру для перемотки, которую
+// он делает и по полностью загруженному ответу.
+const voiceRepo = require('./db/repos/voice');
+app.get('/api/voice/:token', async (req, res) => {
+  try {
+    const v = await voiceRepo.fetchVoice(null, String(req.params.token || ''));
+    if (!v) return res.status(404).end();
+    res.setHeader('Content-Type', v.mime);
+    res.setHeader('Cache-Control', 'private, max-age=1209600, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(v.data);
+  } catch {
+    res.status(500).end();
+  }
+});
 
 // ── what breaks in the BROWSER ──────────────────────────────────────────────
 // Half of what a player calls a bug never reaches this process at all. The

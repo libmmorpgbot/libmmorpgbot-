@@ -2336,11 +2336,11 @@ function netConnect(onReady) {
     spawnBurst(player.x, player.y, '#ff4', 6);
   });
 
-  socket.on('chatMsg', ({ username, text, role, item }) => {
+  socket.on('chatMsg', ({ username, text, role, item, voice }) => {
     // Бан в чате: общий канал не показывается вовсе, кроме объявлений
     // модерации — из них игрок и узнаёт, что бан снят.
     if (_chatBanned() && role !== 'system') return;
-    _addChatMsg(username, text, role, item);
+    _addChatMsg(username, text, role, item, voice);
   });
 
   // Мут/бан в общем чате: { type: 'mute'|'ban', until } или null.
@@ -2377,8 +2377,8 @@ function netConnect(onReady) {
   });
 
   // ── Clan chat ─────────────────────────────────────────────
-  socket.on('clanChatMsg', ({ username, text, item }) => {
-    _pushChatMsg('clan', _clanChatMsgs, 30, username, text, _nowHHMM(), undefined, item);
+  socket.on('clanChatMsg', ({ username, text, item, voice }) => {
+    _pushChatMsg('clan', _clanChatMsgs, 30, username, text, _nowHHMM(), undefined, item, voice);
   });
   socket.on('clanChatHistory', ({ messages }) => {
     _setChannelHistory('clan', _clanChatMsgs, 30, messages);
@@ -2391,9 +2391,9 @@ function netConnect(onReady) {
   // message belongs to regardless of which side originated it. Each partner
   // gets their own persistent entry (_dmConvos) — receiving from someone new
   // never discards whatever conversation you already have open.
-  socket.on('privMsg', ({ withUsername, username, text, item }) => {
+  socket.on('privMsg', ({ withUsername, username, text, item, voice }) => {
     if (!withUsername) return;
-    _recordDmMessage(withUsername, username, text, _nowHHMM(), item);
+    _recordDmMessage(withUsername, username, text, _nowHHMM(), item, voice);
     // Nothing open yet at all → default to showing this one as a convenience.
     // Otherwise leave whatever conversation the user is already viewing alone.
     if (!_currentDmUser() && typeof _setActiveDmUser === 'function') _setActiveDmUser(withUsername);
@@ -4085,24 +4085,35 @@ function netFaithShield(duration) {
 
 // itemRow — id строки своего предмета (player_items.id), который игрок
 // показывает в сообщении. Сам предмет сервер читает из базы.
-function _chatPayload(text, itemRow) {
+// voice — токен загруженного голосового (netVoiceUpload ниже).
+function _chatPayload(text, itemRow, voice) {
   const out = { text: String(text || '').trim().slice(0, 100) };
   if (itemRow != null) out.itemRow = itemRow;
+  if (voice) out.voice = voice;
   return out;
 }
-function netChat(text, itemRow) {
-  if ((!text || !text.trim()) && itemRow == null) return;
-  if (!socket?.connected) return;
-  socket.emit('chat', _chatPayload(text, itemRow));
+const _chatEmpty = (text, itemRow, voice) => (!text || !text.trim()) && itemRow == null && !voice;
+function netChat(text, itemRow, voice) {
+  if (_chatEmpty(text, itemRow, voice) || !socket?.connected) return;
+  socket.emit('chat', _chatPayload(text, itemRow, voice));
 }
-function netClanChat(text, itemRow) {
-  if ((!text || !text.trim()) && itemRow == null) return;
-  if (!socket?.connected) return;
-  socket.emit('clanChat', _chatPayload(text, itemRow));
+function netClanChat(text, itemRow, voice) {
+  if (_chatEmpty(text, itemRow, voice) || !socket?.connected) return;
+  socket.emit('clanChat', _chatPayload(text, itemRow, voice));
 }
-function netPrivMsg(toUsername, text, itemRow) {
-  if (!toUsername || ((!text || !text.trim()) && itemRow == null) || !socket?.connected) return;
-  socket.emit('privMsg', { toUsername, ..._chatPayload(text, itemRow) });
+function netPrivMsg(toUsername, text, itemRow, voice) {
+  if (!toUsername || _chatEmpty(text, itemRow, voice) || !socket?.connected) return;
+  socket.emit('privMsg', { toUsername, ..._chatPayload(text, itemRow, voice) });
+}
+// Загрузка записи. cb(error, { t, d }) — ответ сервера через ack; 20 с на
+// случай, если пакет потерялся вместе с соединением.
+function netVoiceUpload(data, durMs, cb) {
+  if (!socket?.connected) return cb('offline');
+  socket.timeout(20000).emit('chatVoiceUpload', { data, durMs }, (err, res) => {
+    if (err) return cb('timeout');
+    if (!res || res.error) return cb((res && res.error) || 'error');
+    cb(null, res);
+  });
 }
 function netRequestClanChatHistory() {
   if (socket?.connected) socket.emit('clanChatHistory', {});
@@ -4259,7 +4270,70 @@ function _chatItemAt(ref) {
   return _chatItems.get(Number(ref)) || null;
 }
 
-function _renderChatRow(el, username, text, time, role, item) {
+// ── голосовое в сообщении ────────────────────────────────────────────────
+// Кнопка ▶, полоска и длительность. Запись грузится только по нажатию:
+// /api/voice/<токен>, тот же сервер. Играет одна запись за раз.
+const _VOICE_TOKEN_RE = /^[0-9a-f]{32}$/;
+function _voiceDurTxt(ms) {
+  const sec = Math.max(1, Math.round((Number(ms) || 0) / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+function _chatVoiceHtml(v) {
+  if (!v || !_VOICE_TOKEN_RE.test(String(v.t || ''))) return '';
+  return `<span class="chat-voice" data-voice="${v.t}" data-dur="${Number(v.d) || 0}">` +
+    `<span class="cv-play">▶</span><span class="cv-bar"><span class="cv-fill"></span></span>` +
+    `<span class="cv-dur">${_voiceDurTxt(v.d)}</span></span>`;
+}
+let _voicePlaying = null;   // { el, audio, raf }
+function _chatVoiceStop() {
+  const p = _voicePlaying;
+  if (!p) return;
+  _voicePlaying = null;
+  try { p.audio.pause(); } catch { /* уже остановлен */ }
+  cancelAnimationFrame(p.raf);
+  const play = p.el.querySelector('.cv-play');
+  if (play) play.textContent = '▶';
+  p.el.classList.remove('playing');
+}
+function _chatVoicePlay(el) {
+  const token = el && el.dataset.voice;
+  if (!token || !_VOICE_TOKEN_RE.test(token)) return;
+  if (_voicePlaying && _voicePlaying.el === el) { _chatVoiceStop(); return; }
+  _chatVoiceStop();
+  const audio = new Audio(`/api/voice/${token}`);
+  const durS = (Number(el.dataset.dur) || 1000) / 1000;
+  const fill = el.querySelector('.cv-fill');
+  const play = el.querySelector('.cv-play');
+  const dur = el.querySelector('.cv-dur');
+  const p = { el, audio, raf: 0 };
+  _voicePlaying = p;
+  el.classList.add('playing');
+  if (play) play.textContent = '❚❚';
+  const tick = () => {
+    if (_voicePlaying !== p) return;
+    // У записей MediaRecorder duration часто Infinity — берём длительность,
+    // которую прислал сервер.
+    const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : durS;
+    if (fill) fill.style.width = `${Math.min(100, (audio.currentTime / total) * 100)}%`;
+    if (dur) dur.textContent = _voiceDurTxt(Math.max(0, total - audio.currentTime) * 1000);
+    p.raf = requestAnimationFrame(tick);
+  };
+  audio.onended = () => {
+    _chatVoiceStop();
+    if (fill) fill.style.width = '0%';
+    if (dur) dur.textContent = _voiceDurTxt(Number(el.dataset.dur));
+  };
+  audio.onerror = () => {
+    _chatVoiceStop();
+    el.classList.add('gone');
+    if (dur) dur.textContent = typeof t === 'function' ? t('voiceGone') : 'удалено';
+  };
+  audio.play().then(() => { p.raf = requestAnimationFrame(tick); }).catch(() => {
+    if (_voicePlaying === p) _chatVoiceStop();
+  });
+}
+
+function _renderChatRow(el, username, text, time, role, item, voice) {
   time = _hhmm(time);
   const myName = (typeof netUsername !== 'undefined' && netUsername) || '';
   const isMe = myName && username === myName;
@@ -4269,14 +4343,17 @@ function _renderChatRow(el, username, text, time, role, item) {
   // Own name isn't clickable — replying to yourself makes no sense, so it
   // skips the data-user attribute the delegated click handler below reads.
   const nameAttr = isMe ? '' : ` data-user="${_escAttr(username)}"`;
+  // Голосовое переводить нечего — кнопки перевода у него нет.
+  const voiceHtml = voice ? _chatVoiceHtml(voice) : '';
+  const trStyle = voiceHtml ? ' style="display:none"' : '';
   row.innerHTML = `<div class="chat-row-hdr">
       <span class="chat-name${isMe ? ' is-me' : ' chat-name-clickable'}"${nameAttr}>${_escHtml(username)}</span>${_chatRoleTag(role)}
       <span class="chat-time">${time}</span>
-      <button class="chat-translate-btn" onclick="_chatTranslateRow(this)" title="Перевести">
+      <button class="chat-translate-btn" onclick="_chatTranslateRow(this)" title="Перевести"${trStyle}>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
       </button>
     </div>
-    <div class="chat-text">${_chatItemText(text, item)}</div>
+    <div class="chat-text">${voiceHtml || _chatItemText(text, item)}</div>
     <div class="chat-translation" style="display:none"></div>`;
   el.appendChild(row);
 }
@@ -4351,7 +4428,7 @@ function _renderActiveChatList() {
   const el = document.getElementById('chat-msgs');
   if (!el) return;
   el.innerHTML = '';
-  _chatListFor(_currentChatTab()).forEach(m => _renderChatRow(el, m.username, m.text, m.time, m.role, m.item));
+  _chatListFor(_currentChatTab()).forEach(m => _renderChatRow(el, m.username, m.text, m.time, m.role, m.item, m.voice));
   el.scrollTop = el.scrollHeight;
 }
 
@@ -4371,8 +4448,8 @@ function _bumpChatUnread() {
 // _recordDmMessage for Беседа, which has to pick a specific conversation
 // rather than one shared array). If that channel is the one currently on
 // screen it's appended immediately; otherwise just bumps the unread badge.
-function _pushChatMsg(tabKey, list, cap, username, text, time, role, item) {
-  list.push({ username, text, time, role, item });
+function _pushChatMsg(tabKey, list, cap, username, text, time, role, item, voice) {
+  list.push({ username, text, time, role, item, voice });
   if (list.length > cap) list.shift();
 
   const activeTabKey = _currentChatTab();
@@ -4384,7 +4461,7 @@ function _pushChatMsg(tabKey, list, cap, username, text, time, role, item) {
       // Замеряется ДО вставки: после неё scrollHeight уже вырос, и «был ли
       // игрок внизу» ответить нечем.
       const atBottom = _chatAtBottom(el);
-      _renderChatRow(el, username, text, time, role, item);
+      _renderChatRow(el, username, text, time, role, item, voice);
       while (el.children.length > cap) el.removeChild(el.firstChild);
       _chatScrollIfAtBottom(el, atBottom);
     }
@@ -4398,10 +4475,10 @@ function _pushChatMsg(tabKey, list, cap, username, text, time, role, item) {
 // conversation is the one currently open; otherwise flags it unread in the
 // chip list (see index.html's _renderDmConvoList) without touching whatever
 // conversation IS currently open.
-function _recordDmMessage(otherUsername, senderUsername, text, time, item) {
+function _recordDmMessage(otherUsername, senderUsername, text, time, item, voice) {
   const convo = _dmConvo(otherUsername, true);
   convo.username = otherUsername; // keep the canonical casing fresh
-  convo.messages.push({ username: senderUsername, text, time, item });
+  convo.messages.push({ username: senderUsername, text, time, item, voice });
   if (convo.messages.length > 50) convo.messages.shift();
 
   const isActive = _currentChatTab() === 'dm' && _currentDmUser() && _currentDmUser().toLowerCase() === otherUsername.toLowerCase();
@@ -4411,7 +4488,7 @@ function _recordDmMessage(otherUsername, senderUsername, text, time, item) {
     const el = document.getElementById('chat-msgs');
     if (el) {
       const atBottom = _chatAtBottom(el);
-      _renderChatRow(el, senderUsername, text, time, undefined, item);
+      _renderChatRow(el, senderUsername, text, time, undefined, item, voice);
       while (el.children.length > 50) el.removeChild(el.firstChild);
       _chatScrollIfAtBottom(el, atBottom);
     }
@@ -4447,8 +4524,8 @@ function _chatChannelError(msg) {
   if (typeof _marketToast === 'function') _marketToast(msg, 'err');
 }
 
-function _addChatMsg(username, text, role, item) {
-  _pushChatMsg('global', _chatMsgs, _GLOBAL_CHAT_CAP, username, text, _nowHHMM(), role, item);
+function _addChatMsg(username, text, role, item, voice) {
+  _pushChatMsg('global', _chatMsgs, _GLOBAL_CHAT_CAP, username, text, _nowHHMM(), role, item, voice);
 }
 
 // Shows the most recent chat line in the floating bubble above the chat

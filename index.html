@@ -505,6 +505,14 @@
   <div id="chat-msgs"></div>
   <div class="cp-foot">
     <input id="chat-input" type="text" maxlength="100" placeholder="Сообщение..." data-i18n-placeholder="chatPlaceholder" autocomplete="off" inputmode="text">
+    <div id="chat-rec" style="display:none">
+      <span class="rec-dot"></span><span id="chat-rec-time">0:00</span>
+      <span class="rec-lbl" data-i18n="voiceRecording">Запись…</span>
+      <button class="rec-cancel" onclick="_voiceCancel()" title="Отмена">✕</button>
+    </div>
+    <button id="chat-mic-btn" onclick="_voiceToggle()" title="Голосовое">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+    </button>
     <button id="chat-send-btn" onclick="_chatSend()">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9"/></svg>
     </button>
@@ -1052,6 +1060,33 @@ body.tut-on .bpanel.open { padding-bottom:190px; }
   display:flex; align-items:center; justify-content:center;
 }
 #chat-send-btn:active { opacity:0.75; }
+#chat-mic-btn {
+  width:38px; height:38px; flex-shrink:0; border:1px solid rgba(100,60,200,0.4); border-radius:50%;
+  background:rgba(255,255,255,0.05); color:#b9a6e8; cursor:pointer; touch-action:manipulation;
+  display:flex; align-items:center; justify-content:center;
+}
+#chat-mic-btn.rec { background:#c0283c; border-color:#ff5a6e; color:#fff; animation:recPulse 1s ease-in-out infinite; }
+@keyframes recPulse { 50% { box-shadow:0 0 0 6px rgba(255,90,110,.25); } }
+#chat-rec {
+  flex:1; display:flex; align-items:center; gap:8px; padding:8px 12px;
+  border:1px solid rgba(255,90,110,.45); border-radius:22px; background:rgba(192,40,60,.12);
+  color:#ffd0d6; font-size:14px; min-width:0;
+}
+#chat-rec .rec-dot { width:9px; height:9px; border-radius:50%; background:#ff4d63; animation:recBlink 1s steps(2) infinite; flex-shrink:0; }
+@keyframes recBlink { 50% { opacity:.2; } }
+#chat-rec .rec-lbl { flex:1; color:#c99aa2; font-size:12px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#chat-rec .rec-cancel { border:none; background:none; color:#ffb3bd; font-size:15px; cursor:pointer; padding:0 2px; }
+.chat-voice {
+  display:inline-flex; align-items:center; gap:8px; padding:5px 10px 5px 6px; min-width:150px;
+  border-radius:16px; background:rgba(120,80,220,.18); border:1px solid rgba(150,110,240,.35);
+  cursor:pointer; touch-action:manipulation; user-select:none;
+}
+.chat-voice .cv-play { width:24px; height:24px; border-radius:50%; background:#7040d0; color:#fff;
+  display:flex; align-items:center; justify-content:center; font-size:10px; flex-shrink:0; }
+.chat-voice .cv-bar { flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.15); overflow:hidden; }
+.chat-voice .cv-fill { display:block; height:100%; width:0; background:#c4a8ff; }
+.chat-voice .cv-dur { font-size:11px; color:#c9bce6; font-variant-numeric:tabular-nums; }
+.chat-voice.gone { opacity:.5; cursor:default; }
 </style>
 <script>
 // ── the client reports what breaks in the client ────────────────────────────
@@ -1213,6 +1248,8 @@ let _chatFocusTimer = 0;
 function _chatClose() {
   clearTimeout(_chatFocusTimer);
   _chatFocusTimer = 0;
+  if (typeof _voiceCancel === 'function') _voiceCancel();
+  if (typeof _chatVoiceStop === 'function') _chatVoiceStop();
   const panel = document.getElementById('chat-panel');
   if (panel) {
     panel.classList.remove('open');
@@ -1280,6 +1317,8 @@ function _chatReplyTo(username) {
   inp.setSelectionRange(inp.value.length, inp.value.length);
 }
 document.getElementById('chat-msgs')?.addEventListener('click', e => {
+  const voiceEl = e.target.closest('[data-voice]');
+  if (voiceEl) { if (!voiceEl.classList.contains('gone') && typeof _chatVoicePlay === 'function') _chatVoicePlay(voiceEl); return; }
   const itemEl = e.target.closest('[data-chat-item]');
   if (itemEl) { if (typeof openChatItemModal === 'function') openChatItemModal(itemEl.dataset.chatItem); return; }
   const nameEl = e.target.closest('[data-user]');
@@ -1342,7 +1381,110 @@ function _updateChatPlaceholder() {
   else inp.placeholder = t('chatPlaceholder');
 }
 
+// ── голосовые сообщения ────────────────────────────────────────────────────
+// Нажал 🎤 — пошла запись, нажал ещё раз (или «отправить») — запись уходит.
+// ✕ — отмена. Через 30 с запись останавливается и отправляется сама.
+// Сначала файл загружается (netVoiceUpload) и получает токен, потом уходит
+// обычное сообщение с этим токеном — в тот канал, где запись начали.
+const VOICE_MAX_MS = 30000;
+const VOICE_MIN_MS = 600;
+const VOICE_MAX_BYTES = 160 * 1024;
+let _vRec = null;
+function _voiceSupported() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
+}
+function _voicePickMime() {
+  const opts = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return '';
+  return opts.find(m => MediaRecorder.isTypeSupported(m)) || '';
+}
+function _voiceErr(key, fallback) {
+  if (typeof _chatChannelError === 'function') _chatChannelError(typeof t === 'function' ? t(key) : fallback);
+}
+function _voiceUi(on) {
+  const inp = document.getElementById('chat-input');
+  const bar = document.getElementById('chat-rec');
+  const mic = document.getElementById('chat-mic-btn');
+  if (inp) inp.style.display = on ? 'none' : '';
+  if (bar) bar.style.display = on ? 'flex' : 'none';
+  if (mic) mic.classList.toggle('rec', !!on);
+  const tm = document.getElementById('chat-rec-time');
+  if (tm) tm.textContent = '0:00';
+}
+function _voiceToggle() {
+  if (_vRec) { _voiceStop(false); return; }
+  _voiceStart();
+}
+async function _voiceStart() {
+  if (!_voiceSupported()) { _voiceErr('voiceUnsupported', 'Запись голоса не поддерживается'); return; }
+  if (_chatTab === 'dm' && !_activeDmUser) { _voiceErr('chatDmNoPartner', 'Выберите беседу'); return; }
+  const inp = document.getElementById('chat-input');
+  if (inp && document.activeElement === inp) inp.blur();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    _voiceErr('voiceNoMic', 'Нет доступа к микрофону');
+    return;
+  }
+  if (_vRec) { stream.getTracks().forEach(tr => tr.stop()); return; }  // двойное нажатие
+  const mime = _voicePickMime();
+  let rec;
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 }); }
+  catch { rec = new MediaRecorder(stream); }
+  const st = { rec, stream, chunks: [], t0: performance.now(), timer: 0, cancelled: false, done: false,
+    tab: _chatTab, dm: _activeDmUser, durMs: 0 };
+  rec.ondataavailable = e => { if (e.data && e.data.size) st.chunks.push(e.data); };
+  rec.onstop = () => _voiceFinish(st);
+  rec.start(250);
+  _vRec = st;
+  _voiceUi(true);
+  st.timer = setInterval(() => {
+    const ms = performance.now() - st.t0;
+    const tm = document.getElementById('chat-rec-time');
+    if (tm) { const sec = Math.floor(ms / 1000); tm.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+    if (ms >= VOICE_MAX_MS) _voiceStop(false);
+  }, 200);
+}
+function _voiceStop(cancel) {
+  const st = _vRec;
+  if (!st) return;
+  _vRec = null;
+  st.cancelled = !!cancel;
+  st.durMs = Math.min(VOICE_MAX_MS, performance.now() - st.t0);
+  clearInterval(st.timer);
+  _voiceUi(false);
+  try {
+    if (st.rec.state !== 'inactive') st.rec.stop(); else _voiceFinish(st);
+  } catch { _voiceFinish(st); }
+}
+function _voiceCancel() { _voiceStop(true); }
+async function _voiceFinish(st) {
+  if (st.done) return;
+  st.done = true;
+  st.stream.getTracks().forEach(tr => tr.stop());
+  if (st.cancelled) return;
+  if (st.durMs < VOICE_MIN_MS) { _voiceErr('voiceTooShort', 'Слишком короткая запись'); return; }
+  const blob = new Blob(st.chunks, { type: st.rec.mimeType || 'audio/webm' });
+  if (!blob.size) { _voiceErr('voiceUploadFail', 'Не удалось отправить голосовое'); return; }
+  if (blob.size > VOICE_MAX_BYTES) { _voiceErr('voiceTooBig', 'Запись слишком большая'); return; }
+  const data = await blob.arrayBuffer();
+  if (typeof netVoiceUpload !== 'function') return;
+  netVoiceUpload(data, Math.round(st.durMs), (err, res) => {
+    if (err) {
+      const known = typeof err === 'string' && !['offline', 'timeout', 'error'].includes(err);
+      if (known && typeof _chatChannelError === 'function') _chatChannelError(err);
+      else _voiceErr('voiceUploadFail', 'Не удалось отправить голосовое');
+      return;
+    }
+    if (st.tab === 'clan') netClanChat('', null, res.t);
+    else if (st.tab === 'dm') { if (st.dm) netPrivMsg(st.dm, '', null, res.t); }
+    else netChat('', null, res.t);
+  });
+}
+
 function _chatSend() {
+  if (_vRec) { _voiceStop(false); return; }
   const inp = document.getElementById('chat-input');
   const raw = inp.value.trim();
   if (!raw) return;
