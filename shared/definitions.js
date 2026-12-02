@@ -2252,7 +2252,7 @@ const FARM2_SEASON_PARTY_MIN = 2;
 const FARM2_SEASON_STAT_MULT = 2;
 // Лимит времени в зоне — минут в сутки на игрока (player_daily, mode 'farm2s',
 // сутки — по дате базы, как у Элитной зоны). Кончились — выводит в город.
-const FARM2_SEASON_DAILY_MINUTES = 60;
+const FARM2_SEASON_DAILY_MINUTES = 120;
 
 // Kill-loot rolls (_rollFarm2Loot, server/index.js) — flat 0-1 chances, one
 // independent roll per kind per kill, same convention as FARM_SHARD_CHANCE/
