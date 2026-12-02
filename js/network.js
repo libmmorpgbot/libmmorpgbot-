@@ -1201,6 +1201,7 @@ function netConnect(onReady) {
       // on every floor load, not just the very first one.
       if (typeof initNpcs === 'function') initNpcs();
     }
+    if (typeof combatReset === 'function') combatReset();
     serverEnemies = (initialEnemies || []).map(e => ({ ...e, targetX: e.x, targetY: e.y }));
     // Атласы «Пограничья» для всех видов этого этажа — сразу, а не когда
     // монстр окажется рядом: пока атлас не пришёл, монстра не видно.
@@ -1649,7 +1650,11 @@ function netConnect(onReady) {
       const ex = serverEnemiesMap.get(se.id);
       if (ex) {
         ex._st = t; // last tick this enemy actually heard from the server — see playerHurt's atkId resync
-        ex.hp = se.hp;
+        // Не трогать hp, пока его держит экран: предсказанная смерть ждёт
+        // подтверждения, а ответ сервера ждёт попадания своей стрелы
+        // (js/combat.js). Тик, ушедший с сервера до нашего удара, иначе
+        // поднимал бы труп, а полоска падала бы раньше, чем долетела стрела.
+        if (!ex._predDead && !ex._hpHeld) ex.hp = se.hp;
         if (se.maxHp !== undefined) ex.maxHp = se.maxHp;
         // Compute facing + move signal from server position delta (not client lerp)
         const sdx = se.x - (ex.targetX ?? ex.x);
@@ -2048,40 +2053,97 @@ function netConnect(onReady) {
     }
   });
 
-  socket.on('enemyHurt', ({ id, hp, dmg, isCrit }) => {
+  // ── результат удара: три пакета, три функции ───────────────────────────
+  // enemyHurt — попадание без смерти, enemyKilled — смерть (тело, вспышка,
+  // звук), killReward — награда за убийство (сервер шлёт её отдельно, когда
+  // транзакция закоммичена — см. onKill в server/handlers2/world.js).
+  //
+  // Сокет их не применяет сам, а отдаёт в combatResult (js/combat.js): если
+  // к этому монстру летит своя стрела, результат придерживается до её
+  // попадания — удар уходит на сервер при выстреле, и ответ обычно
+  // возвращается раньше, чем стрела долетает. Иначе он применяется сразу.
+  function _applyEnemyHurt({ id, hp, dmg, isCrit }) {
     const e = serverEnemiesMap.get(id);
-    if (e) {
-      e.hp = hp; // overrides any optimistic hp=0 if kill was wrong
-      e.hurtTimer = 0.3;
-      // Вздрагивает — отлетает от игрока на пару пикселей и возвращается
-      // (только вид, _updateEnemyObj в js/pixi-world.js); крит по своей цели
-      // ещё и толкает камеру.
-      if (player) {
-        const _dx = e.x - player.x, _dy = e.y - player.y, _l = Math.hypot(_dx, _dy) || 1;
-        // Отброс сильнее, как в «Пепельном крае»: монстр заметно отлетает.
-        e._flinchT = isCrit ? 0.24 : 0.16; e._flinchMax = e._flinchT;
-        e._flinchX = _dx / _l; e._flinchY = _dy / _l; e._flinchPx = isCrit ? 20 : 10;
-      }
-      if (typeof aeOnEnemyHurt === 'function' && player) {
-        const _mine = (id === targetId && !targetIsPlayer)
-          || ((player.atkAnimTimer || 0) > 0 && Math.hypot(e.x - player.x, e.y - player.y) < 450);
-        aeOnEnemyHurt(e, dmg, !!isCrit, _mine);
-      }
-      if (isCrit && id === targetId && !targetIsPlayer && typeof camShake === 'function') camShake(3, 0.14);
-      if (dmg && typeof fxHit === 'function') fxHit(e.x, e.y, !!isCrit, (typeof FX_PAL !== 'undefined' && player && FX_PAL[player.type] && id === targetId) ? FX_PAL[player.type].c3 : null);
-      if (dmg) {
-        _lastOwnDmg = dmg; // track for optimistic kill prediction
-        if (isCrit) dmgNum(e.x, e.y - e.size - 4, `⚡ ${dmg}`, '#ff8c8c', 19);
-        else dmgNum(e.x, e.y - e.size - 4, dmg, '#ff5a5a');
-        if (typeof _applyVampirism === 'function') _applyVampirism(dmg);
-        // No Sound.hit() here: this broadcasts to everyone on the floor for
-        // whoever's attack it was. The player's own hit sound instead fires
-        // client-side the instant their own swing/shot lands — see the
-        // pendingAttack branch in js/game.js — so only their own shots are
-        // ever heard, never other players'.
-      }
+    if (!e) return;
+    // Предсказанная смерть, которую сервер не подтвердил, — откат.
+    if (typeof combatPredictRollback === 'function' && hp > 0) combatPredictRollback(id);
+    e.hp = hp;
+    e.hurtTimer = 0.3;
+    // Вздрагивает — отлетает от игрока на пару пикселей и возвращается
+    // (только вид, _updateEnemyObj в js/pixi-world.js); крит по своей цели
+    // ещё и толкает камеру.
+    if (player) {
+      const _dx = e.x - player.x, _dy = e.y - player.y, _l = Math.hypot(_dx, _dy) || 1;
+      // Отброс сильнее, как в «Пепельном крае»: монстр заметно отлетает.
+      e._flinchT = isCrit ? 0.24 : 0.16; e._flinchMax = e._flinchT;
+      e._flinchX = _dx / _l; e._flinchY = _dy / _l; e._flinchPx = isCrit ? 20 : 10;
     }
-  });
+    if (typeof aeOnEnemyHurt === 'function' && player) {
+      const _mine = (id === targetId && !targetIsPlayer)
+        || ((player.atkAnimTimer || 0) > 0 && Math.hypot(e.x - player.x, e.y - player.y) < 450);
+      aeOnEnemyHurt(e, dmg, !!isCrit, _mine);
+    }
+    if (isCrit && id === targetId && !targetIsPlayer && typeof camShake === 'function') camShake(3, 0.14);
+    if (dmg && typeof fxHit === 'function') fxHit(e.x, e.y, !!isCrit, (typeof FX_PAL !== 'undefined' && player && FX_PAL[player.type] && id === targetId) ? FX_PAL[player.type].c3 : null);
+    if (dmg) {
+      // enemyHurt приходит только ударившему (resolveHit), так что это свой
+      // урон — по нему combat.js учится, сколько мы бьём этого монстра.
+      if (typeof combatSampleDmg === 'function') combatSampleDmg(id, e.eid, dmg, !!isCrit);
+      if (isCrit) dmgNum(e.x, e.y - e.size - 4, `⚡ ${dmg}`, '#ff8c8c', 19);
+      else dmgNum(e.x, e.y - e.size - 4, dmg, '#ff5a5a');
+      if (typeof _applyVampirism === 'function') _applyVampirism(dmg);
+      // No Sound.hit() here: the player's own hit sound fires client-side
+      // the instant their own swing/shot lands — see the pendingAttack
+      // branch in js/game.js.
+    }
+  }
+
+  // Смерть. Без награды: она придёт пакетом killReward.
+  function _applyEnemyKilled({ id, dmg, isCrit, ex, ey, color }) {
+    if (id === targetId && !targetIsPlayer) { targetId = null; targetIsPlayer = false; _chaseArmed = false; }
+    const e = serverEnemiesMap.get(id);
+    const px = ex ?? (e ? e.x : player?.x ?? 0);
+    const py = ey ?? (e ? e.y : player?.y ?? 0);
+    if (dmg) {
+      // Добивающий удар — тоже образец урона: сервер шлёт его полным, не
+      // урезанным до остатка hp. Без этого монстры, которых бьют с одного
+      // удара, никогда не набирали бы образцов для предсказания.
+      if (e && typeof combatSampleDmg === 'function') combatSampleDmg(id, e.eid, dmg, !!isCrit);
+      if (isCrit) dmgNum(px, py - 20, `⚡ ${dmg}`, '#ff8c8c', 19); else dmgNum(px, py - 20, dmg, '#ff5a5a');
+      if (typeof _applyVampirism === 'function') _applyVampirism(dmg);
+    }
+    // Смерть уже показана предсказанием (combatPredictKill) — вспышка, звук
+    // и анимация отыграны, повторять их значило бы убить монстра дважды.
+    const _predicted = typeof combatPredictConfirm === 'function' && combatPredictConfirm(id);
+    if (!_predicted) {
+      spawnBurst(px, py, color || '#f80', 8);
+      if (typeof fxKill === 'function') fxKill(px, py, color || '#ff8a4a');
+      // Убийство своё — если по нему пришёл урон (dmg), то есть добил этот
+      // клиент: сервер шлёт dmg только добившему.
+      if (typeof aeOnEnemyKilled === 'function') aeOnEnemyKilled(px, py, e || {}, !!dmg);
+      const _seen = typeof _isPosVisible !== 'function' || _isPosVisible(px, py);
+      if (typeof Sound !== 'undefined' && _seen) Sound.death();
+    }
+    const dd = e && typeof ENEMY_SPRITE_DEF !== 'undefined' && ENEMY_SPRITE_DEF[e.eid]?.sheets?.death;
+    const pmDie = e && typeof PM_MONSTER !== 'undefined' && PM_MONSTER[e.eid];
+    if (e && (dd || pmDie) && !(_predicted && e._deathTimer !== undefined && e._deathTimer <= 0)) {
+      // Keep the corpse just long enough to play the death animation;
+      // game.js removes it when _deathTimer expires. All targeting/collision
+      // loops skip hp <= 0, so the corpse is inert. Предсказанную смерть не
+      // перезапускаем — анимация уже идёт.
+      e.hp = 0;
+      e.atkAnimTimer = 0; e.hurtTimer = 0; e._moveTimer = 0;
+      if (!_predicted || e._deathTimer === undefined) e._deathTimer = pmDie ? 1.6 : dd.cols / dd.fps + 0.1;
+    } else {
+      serverEnemiesMap.delete(id);
+      if (typeof pixiRemoveEnemy === 'function') pixiRemoveEnemy(id);
+      let j = 0;
+      for (let i = 0; i < serverEnemies.length; i++) {
+        if (serverEnemies[i].id !== id) serverEnemies[j++] = serverEnemies[i];
+      }
+      serverEnemies.length = j;
+    }
+  }
 
   // Floating-text feedback only — the server has already rolled AND granted
   // every one of these (mob loot table, and on a boss kill the box/enchant-
@@ -2099,40 +2161,12 @@ function netConnect(onReady) {
     dmgNum(px, py - 52, `+${qty}× ${def.name}`, boxId === 'box_rare' ? '#ffe0a8' : '#98e456');
   }
 
-  socket.on('enemyKilled', ({ id, xp, gold, goldTotal, level, dmg, isCrit, ex, ey, color, items, eid, rlvl, boxUncommon, boxRare, normStone, blessStone, nexum, gram, bagFull }) => {
-    if (id === targetId && !targetIsPlayer) { targetId = null; targetIsPlayer = false; _chaseArmed = false; }
-    const e = serverEnemiesMap.get(id);
-    const px = ex ?? (e ? e.x : player?.x ?? 0);
-    const py = ey ?? (e ? e.y : player?.y ?? 0);
-    if (dmg) {
-      if (isCrit) dmgNum(px, py - 20, `⚡ ${dmg}`, '#ff8c8c', 19); else dmgNum(px, py - 20, dmg, '#ff5a5a');
-      if (typeof _applyVampirism === 'function') _applyVampirism(dmg);
-    }
-    spawnBurst(px, py, color || '#f80', 8);
-    if (typeof fxKill === 'function') fxKill(px, py, color || '#ff8a4a');
-    // Убийство своё — если по нему пришёл урон (dmg), то есть добил этот
-    // клиент: сервер шлёт dmg только добившему.
-    if (typeof aeOnEnemyKilled === 'function') aeOnEnemyKilled(px, py, e || { eid }, !!dmg);
+  // Награда за убийство — только надписи и состояние; тело убрал
+  // _applyEnemyKilled. Координаты — где монстр умер (ex/ey с сервера).
+  function _applyKillReward({ xp, gold, goldTotal, level, ex, ey, items, eid, rlvl, boxUncommon, boxRare, normStone, blessStone, nexum, gram, bagFull }) {
+    const px = ex ?? player?.x ?? 0;
+    const py = ey ?? player?.y ?? 0;
     const _seen = typeof _isPosVisible !== 'function' || _isPosVisible(px, py);
-    if (typeof Sound !== 'undefined' && _seen) Sound.death();
-    const dd = e && typeof ENEMY_SPRITE_DEF !== 'undefined' && ENEMY_SPRITE_DEF[e.eid]?.sheets?.death;
-    const pmDie = e && typeof PM_MONSTER !== 'undefined' && PM_MONSTER[e.eid];
-    if (dd || pmDie) {
-      // Keep the corpse just long enough to play the death animation;
-      // game.js removes it when _deathTimer expires. All targeting/collision
-      // loops skip hp <= 0, so the corpse is inert.
-      e.hp = 0;
-      e.atkAnimTimer = 0; e.hurtTimer = 0; e._moveTimer = 0;
-      e._deathTimer = pmDie ? 1.6 : dd.cols / dd.fps + 0.1;
-    } else {
-      serverEnemiesMap.delete(id);
-      if (typeof pixiRemoveEnemy === 'function') pixiRemoveEnemy(id);
-      let j = 0;
-      for (let i = 0; i < serverEnemies.length; i++) {
-        if (serverEnemies[i].id !== id) serverEnemies[j++] = serverEnemies[i];
-      }
-      serverEnemies.length = j;
-    }
     // `xp` is what this kill actually paid THIS player — clan bonus, potion and
     // death penalty already applied server-side — and `level` is the state it
     // produced. The client used to apply those multipliers and run the level
@@ -2140,7 +2174,7 @@ function netConnect(onReady) {
     if (xp && player) player.kills++;
     if (player && level) applyLevelState(level);
     if (eid && player && typeof onEnemyKill === 'function') {
-      const _eDef = ENEMY_DEF.find(e => e.eid === eid);
+      const _eDef = ENEMY_DEF.find(d => d.eid === eid);
       if (_eDef) onEnemyKill(_eDef.name);
     }
     if (rlvl && player && typeof onEnterArm === 'function') onEnterArm(rlvl);
@@ -2180,7 +2214,12 @@ function netConnect(onReady) {
     // race10Result. Здесь она дожила до сих пор.
     if (nexum && player) dmgNum(px, py - 52, '+' + nexum + ' Liberty', '#ffe9a8');
     if (gram && player) dmgNum(px, py - 68, '+' + gram.toFixed(7) + ' GRAM', '#4fd67a');
-  });
+  }
+
+  _combatApply = { hurt: _applyEnemyHurt, kill: _applyEnemyKilled, reward: _applyKillReward };
+  socket.on('enemyHurt',   d => { if (d) combatResult('hurt', d); });
+  socket.on('enemyKilled', d => { if (d) combatResult('kill', d); });
+  socket.on('killReward',  d => { if (d) combatResult('reward', d); });
 
   // Enemies that left the room without dying on screen — currently only
   // Room.js's fearReleaseLane, for whatever a Fear wave hadn't killed yet
@@ -3096,6 +3135,7 @@ function _scheduleWorldWipe() {
   if (_worldWipeTimer) return;
   _worldWipeTimer = setTimeout(() => {
     _worldWipeTimer = null;
+    if (typeof combatReset === 'function') combatReset();
     serverEnemies = [];
     serverEnemiesMap.clear();
     otherPlayers = new Map();
@@ -3947,6 +3987,7 @@ function netSkillAtkBuff(key) {
 function netSkillAttack(enemyId, multiplier, key) {
   if (!socket?.connected) return;
   socket.emit('skillAttack', { enemyId, key });
+  if (typeof combatNoteSent === 'function') combatNoteSent(enemyId, 'skill');
 }
 // ── Learning and upgrading ──────────────────────────────────────────────────
 // Requests, not results. The server counts the books, rolls the upgrade chance
@@ -4605,6 +4646,7 @@ function netAttack(enemyId, splash) {
   if (typeof inSafeZone === 'function' && player && inSafeZone(player.x, player.y)) return;
   if (invisTimer > 0) { invisTimer = 0; socket.emit('playerInvis', { invis: false }); }
   socket.emit('attack', splash ? { enemyId, splash: true } : { enemyId });
+  if (typeof combatNoteSent === 'function') combatNoteSent(enemyId, splash ? 'splash' : 'basic');
 }
 
 function netCastAnim(key) {

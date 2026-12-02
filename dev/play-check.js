@@ -116,9 +116,10 @@ function makeScreen(sock) {
   sock.on('enemyHurt', ({ id, hp } = {}) => {
     const e = scr.enemies.get(id); if (e) { e.hp = hp; e.alive = hp > 0; }
   });
-  sock.on('enemyKilled', k => {
-    // What the client does: remove the body, add the reward.
-    scr.enemies.delete(k.id);
+  // What the client does: remove the body on 'enemyKilled', add the reward on
+  // 'killReward' (two packets — see onKill in server/handlers2/world.js).
+  sock.on('enemyKilled', k => { scr.enemies.delete(k.id); });
+  sock.on('killReward', k => {
     scr.kills++;
     if (Number.isFinite(k.goldTotal)) scr.gold = k.goldTotal;
     scr.goldGained += k.gold || 0;
@@ -128,7 +129,7 @@ function makeScreen(sock) {
   // Which species died. The kill packet carries `eid`, which is what lets the
   // quest section below pick a quest the bot can actually finish.
   scr.killedEids = [];
-  sock.on('enemyKilled', k => { if (k && k.eid) scr.killedEids.push(k.eid); });
+  sock.on('killReward', k => { if (k && k.eid) scr.killedEids.push(k.eid); });
   scr.questSyncs = [];
   sock.on('questSync', q => scr.questSyncs.push(q));
   scr.fearWaves = [];

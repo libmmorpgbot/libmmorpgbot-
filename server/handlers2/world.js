@@ -726,13 +726,26 @@ module.exports = function registerWorld(s, safeOn, deps) {
       }
     }
 
+    // ── смерть — сразу, награда — потом ──────────────────────────────────────
+    // Убийце его 'enemyKilled' уходил ПОСЛЕ транзакции награды: опыт, золото,
+    // лут, квест, достижения, карма, клан — десяток запросов подряд плюс
+    // ожидание соединения из пула. Всё это время монстр стоял на экране
+    // именно у того, кто его добил (остальные видели смерть сразу, строкой
+    // выше): «стрела долетела, а он не умирает, как будто задержка».
+    //
+    // Смерть и награда — разные факты. Смерть известна уже сейчас и в базе
+    // не нуждается; награда приходит отдельным пакетом 'killReward', когда
+    // транзакция закоммичена. Заодно ушли два прежних пути, где тело
+    // убиралось вторым пакетом (срыв награды, сопартийцы).
+    s.socket.emit('enemyKilled', {
+      id: result.enemyUid, at: result.at,
+      dmg: result.dmg, isCrit: result.isCrit,
+      ex: result.ex, ey: result.ey, color: result.color,
+    });
+
     // A guild-war tower is captured rather than killed, and a race boss ends
     // the round — neither pays a reward.
     if (result.captured || result.raceBoss) {
-      s.socket.emit('enemyKilled', {
-        id: result.enemyUid, ex: result.ex, ey: result.ey, color: result.color,
-        dmg: result.dmg, isCrit: result.isCrit,
-      });
       if (result.captured && deps.modes && deps.modes._gwApplyCapture) deps.modes._gwApplyCapture(result);
       return;
     }
@@ -953,19 +966,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
     });
     if (!done) {
       // ── награда не прошла, но моб МЁРТВ ─────────────────────────────────
-      // Рассылка «всем, кто видит тело» идёт выше и явно ИСКЛЮЧАЕТ убийцу —
-      // его собственный пакет уезжает ниже, уже после транзакции. Значит при
-      // любом её срыве (замена сессии, доменный отказ, deadlock, провал
-      // COMMIT) труп оставался ровно у того, кто его и сделал. Навсегда: про
-      // мёртвого моба сервер больше ничего не пришлёт.
-      //
-      // Тело убирается всегда. Награда и смерть — разные факты, и второй
-      // не должен зависеть от первого.
-      s.socket.emit('enemyKilled', {
-        id: result.enemyUid, at: result.at,
-        dmg: result.dmg, isCrit: result.isCrit,
-        ex: result.ex, ey: result.ey, color: result.color,
-      });
+      // Тело у убийцы уже убрано: 'enemyKilled' ушёл до транзакции (см.
+      // «смерть — сразу, награда — потом» в начале onKill).
       // act записал саму ошибку. Эта строка — про то, что увидел ИГРОК:
       // убийство без выплаты это не то же самое, что убийство.
       console.warn(`[kill] ${s.username || s.playerId}: награда не прошла, `
@@ -1003,15 +1005,15 @@ module.exports = function registerWorld(s, safeOn, deps) {
 
     const _bagFull = reward.items.some(i => i.dropped);
     const _got = id => reward.items.some(i => i.id === id && !i.dropped);
-    s.socket.emit('enemyKilled', {
+    // Только награда: смерть убийца получил ещё до транзакции.
+    s.socket.emit('killReward', {
       id: result.enemyUid, at: result.at,
       gold: done.paidGold, goldTotal: reward.gold,
       // Сколько ДОШЛО, а не сколько причиталось: под штрафом за смерть
       // grantXp начисляет половину, и цифра над трупом обязана это показать.
       xp: (reward.xp && Number.isFinite(reward.xp.granted)) ? reward.xp.granted : done.paidXp,
       level: reward.xp || null,
-      dmg: result.dmg, isCrit: result.isCrit,
-      ex: result.ex, ey: result.ey, color: result.color,
+      ex: result.ex, ey: result.ey,
       eid: result.eid, rlvl: result.rlvl,
       items: reward.items.filter(i => !i.dropped),
       // Сумка переполнена: не влезшее НЕ ложится на пол (см. ниже), а клиент
@@ -1100,11 +1102,14 @@ module.exports = function registerWorld(s, safeOn, deps) {
         if (r.xp && r.xp.levelsGained > 0) ach.onLevel(mate, r.xp.lvl, r.xp.levelsGained);
         await mate.pushBalances(t);
         if (r.xp && r.xp.levelsGained > 0) { await mate.pushStats(t); await mate.pushProgress(t); }
-        mate.socket.emit('enemyKilled', {
+        // Только доля награды. Тело сопартиец уже видел исчезнувшим — он
+        // в числе viewersOfEnemy (рядом стоит, раз ему вообще платят), а
+        // второй 'enemyKilled' давал вторую вспышку и второй звук смерти.
+        mate.socket.emit('killReward', {
           id: result.enemyUid, gold: mGold, goldTotal: r.gold,
           xp: (r.xp && Number.isFinite(r.xp.granted)) ? r.xp.granted : mXp,
           level: r.xp || null,
-          ex: result.ex, ey: result.ey, color: result.color,
+          ex: result.ex, ey: result.ey,
           eid: result.eid, rlvl: result.rlvl,
         });
       }).catch(() => { /* act reports it; one mate's failure is not the kill's */ });

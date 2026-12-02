@@ -188,7 +188,11 @@ async function main() {
     if (!victim) break;
     me.x = victim.x; me.y = victim.y;
     victim.hp = 1;
-    const p = once(b.sock, 'enemyKilled', 8000).catch(() => null);
+    // Смерть и награда — два пакета (world.js onKill): тело убирается
+    // 'enemyKilled' сразу, деньги приходят 'killReward' после транзакции.
+    let deathAt = 0, rewardAt = 0;
+    const pd = once(b.sock, 'enemyKilled', 8000).then(d => { deathAt = Date.now(); return d; }).catch(() => null);
+    const p = once(b.sock, 'killReward', 8000).then(r => { rewardAt = Date.now(); return r; }).catch(() => null);
     // Відро токенів скидається у повне. Сервер приймає удари потоком не
     // швидшим за швидкість атаки гравця (Room._attackAllowed), а цикл нижче
     // б'є одразу після відповіді. Ця перевірка про ЗДОБИЧ і про те, кому вона
@@ -198,6 +202,11 @@ async function main() {
     me._lastAtk = 0; me._atkBudgetAt = null; me._atkBudget = 0;
     b.sock.emit('attack', { enemyId: victim.id });
     const k = await p;
+    const death = await pd;
+    if (!killed && death) {
+      ok(death.id === victim.id, "'enemyKilled' про того самого монстра");
+      ok(deathAt <= rewardAt, "смерть приходить не пізніше за нагороду — тіло не чекає бази");
+    }
     if (!k || k.id !== victim.id) break;
     if (!killed) { killed = k; killedVictimId = victim.id; }   // the first, for shape
     if (k.gold > 0) paid = k;                           // the first paying one
@@ -209,7 +218,7 @@ async function main() {
     }
   }
 
-  ok(!!killed, "'enemyKilled' надіслано — без нього труп не зникає з екрана");
+  ok(!!killed, "'killReward' надіслано — нагорода за вбивство дійшла");
   if (killed) {
     eq(killed.id, killedVictimId, 'у пакеті той самий монстр');
     ok(Number.isFinite(killed.ex) && Number.isFinite(killed.ey),
@@ -268,7 +277,7 @@ async function main() {
     const g0 = (await money.balancesOf(null, a.pid)).gold;
     me.x = cand.x; me.y = cand.y;
     cand.hp = 1;
-    const p1 = once(b.sock, 'enemyKilled', 8000).catch(() => null);
+    const p1 = once(b.sock, 'killReward', 8000).catch(() => null);
     // Відро токенів скидається у повне. Сервер приймає удари потоком не
     // швидшим за швидкість атаки гравця (Room._attackAllowed), а цикл нижче
     // б'є одразу після відповіді. Ця перевірка про ЗДОБИЧ і про те, кому вона
@@ -291,7 +300,7 @@ async function main() {
       gBefore2 = (await money.balancesOf(null, a.pid)).gold;
       cand.hp = 1;
       await wait(250);
-      const p2 = once(b.sock, 'enemyKilled', 8000).catch(() => null);
+      const p2 = once(b.sock, 'killReward', 8000).catch(() => null);
       // Відро токенів скидається у повне. Сервер приймає удари потоком не
     // швидшим за швидкість атаки гравця (Room._attackAllowed), а цикл нижче
     // б'є одразу після відповіді. Ця перевірка про ЗДОБИЧ і про те, кому вона

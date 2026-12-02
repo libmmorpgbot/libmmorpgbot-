@@ -179,7 +179,6 @@ let _clanIconCv = null, _clanIconKey = null;
 // Rendered clan-tag-text bitmap cache (own player) — see _buildClanTagBitmap
 let _clanTagBitmap = null, _prevClanTagKey = '';
 // last damage dealt by player — used for optimistic kill prediction on arrow hit
-let _lastOwnDmg = 0;
 
 // Reusable sentinel for pvp closest-target — avoids per-frame object spread
 const _pvpSentinel = { _socketId: null, x: 0, y: 0 };
@@ -761,6 +760,7 @@ function update(dt, realDt) {
   if (player.hurtTimer > 0) player.hurtTimer -= dt;
   if (swingTimer > 0)       swingTimer -= dt;
   if (player.atkAnimTimer > 0) player.atkAnimTimer -= dt;
+  combatTick();
 
   // Cancel attack animation immediately if target already dead
   if (player.pendingAttack && !player.attackFired && player.atkAnimTimer > 0) {
@@ -904,11 +904,19 @@ function update(dt, realDt) {
         }
       } else {
         if (player.charDef.atkType === 'ranged') {
-          // For ranged: fire projectile carrying enemyId; netAttack sent on visual hit
+          // Удар уходит на сервер В МОМЕНТ ВЫСТРЕЛА, а стрела только
+          // показывает его. Раньше netAttack ждал, пока стрела долетит
+          // (~0.5 с), и только потом начинался круг до сервера — монстр
+          // «не умирал», хотя стрела уже попала. Ответ сервера теперь
+          // придерживается до попадания (combatArrowFired, js/combat.js).
           const _e = serverEnemiesMap.get(pa.id);
-          fireProj(_e?.x ?? pa.x, _e?.y ?? pa.y, pa.id);
+          netAttack(pa.id);
+          combatArrowFired(fireProj(_e?.x ?? pa.x, _e?.y ?? pa.y, pa.id));
         } else {
           netAttack(pa.id);
+          // Добивающий удар показывается сразу, не дожидаясь сервера, если
+          // он гарантирован (combatPredictKill, js/combat.js).
+          combatPredictKill(pa.id);
           // "Безумие" (advanced deathknight E) — while active, every basic
           // melee hit also splashes onto nearby enemies at 50% damage
           // (netAttack's splash flag — server/game/Room.js's attackEnemy is
@@ -1112,9 +1120,9 @@ function update(dt, realDt) {
         }
       }
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-      if (p.life <= 0 || isWall(p.x, p.y)) continue;
+      if (p.life <= 0 || isWall(p.x, p.y)) { if (p._res) combatArrowLanded(p, false); continue; }
       // Cancel projectile early if its locked target is already dead
-      if (p.enemyId && (serverEnemiesMap.get(p.enemyId)?.hp || 0) <= 0) continue;
+      if (p.enemyId && (serverEnemiesMap.get(p.enemyId)?.hp || 0) <= 0) { if (p._res) combatArrowLanded(p, false); continue; }
       if (p.isPlayer) {
         const ps = p.size; let hit = false; let hitEnemy = null;
         for (let k = 0; k < serverEnemies.length; k++) {
@@ -1127,14 +1135,14 @@ function update(dt, realDt) {
           spawnBurst(p.x, p.y, p.color, 5);
           const _atkId = p.enemyId || hitEnemy?.id;
           if (_atkId) {
-            netAttack(_atkId);
-            // Optimistic feedback — no waiting for server round-trip
+            // Мгновенная вспышка попадания — без ожидания сервера.
             const _he = serverEnemiesMap.get(_atkId);
-            if (_he && _he.hp > 0) {
-              _he.hurtTimer = 0.3; // instant hurt flash
-              // Predict kill if last known damage would finish it
-              if (_lastOwnDmg > 0 && _lastOwnDmg >= _he.hp) _he.hp = 0;
-            }
+            if (_he && _he.hp > 0) _he.hurtTimer = 0.3;
+            // Стрела обычной атаки свой удар уже отправила при выстреле — здесь
+            // только показывается ответ сервера (или предсказание, если ответ
+            // ещё не пришёл). Снаряд без отправленного удара — как раньше.
+            if (p._res) combatArrowLanded(p, true);
+            else netAttack(_atkId);
           }
           continue;
         }
@@ -1624,7 +1632,9 @@ function update(dt, realDt) {
     let j = 0;
     for (let i = 0; i < serverEnemies.length; i++) {
       const e = serverEnemies[i];
-      if (e._deathTimer !== undefined && e._deathTimer <= 0) {
+      // Предсказанный труп ждёт подтверждения сервера (или отката) —
+      // убирать его рано: при откате монстр должен вернуться на место.
+      if (e._deathTimer !== undefined && e._deathTimer <= 0 && !e._predDead) {
         serverEnemiesMap.delete(e.id);
         if (typeof pixiRemoveEnemy === 'function') pixiRemoveEnemy(e.id);
         continue;
