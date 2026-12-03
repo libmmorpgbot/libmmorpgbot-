@@ -5979,7 +5979,7 @@ function openElitePanel() {
 }
 
 // ─────────────────────────────────────────────────────────
-//  МОРОЗ — снеговик раз в час и рейтинг мороза.
+//  МОРОЗ — снеговик каждые 40-60 минут и рейтинг мороза.
 //  Кнопка в левой колонке под «Бонусом» (getFrostBtnPos, js/input.js),
 //  окно — openFrostPanel. Данные: snowmanStatus (рассылка при появлении и
 //  смерти), frostRating (рейтинг и свои льдинки, server/handlers2/progression.js).
@@ -5991,12 +5991,20 @@ let _frostTick = null;
 
 function _frostNow() { return Date.now() + _frostClockSkew; }
 
+// Коридоры — по уровню двери (ARM_LEVEL_REQ): «Локация 1 / 20 / 40 ур.».
+const _FROST_ARM_LVL = { left: 1, top: 20, bottom: 40 };
+function _frostLocName(key) {
+  const lvl = _FROST_ARM_LVL[key];
+  if (lvl) return tVars('frostLocFmt', { n: lvl });
+  return _eliteLocName(key);
+}
+
 // Строка под названием на кнопке: где снеговик (жив) или через сколько.
 function _frostHudLine() {
   const st = _frostStatus;
   if (!st) return null;
   const now = _frostNow();
-  if (st.aliveFloor) return { text: '● ' + _eliteLocName(st.aliveFloor), color: '#9fe4ff', alive: true };
+  if (st.aliveFloor) return { text: '● ' + _frostLocName(st.aliveFloor), color: '#9fe4ff', alive: true };
   if (st.nextAt && st.nextAt > now) {
     const left = _eliteFmtLeft(st.nextAt - now);
     return { text: '⏱ ' + (left.startsWith('00:') ? left.slice(3) : left), color: '#d8f1ff', alive: false };
@@ -6013,7 +6021,7 @@ function onSnowmanStatus(st) {
 
 function onSnowmanSpawned({ floor }) {
   if (typeof showEventBossBanner === 'function') {
-    showEventBossBanner(tVars('frostSpawnedMsg', { loc: _eliteLocName(floor) }), '#7fd4ff');
+    showEventBossBanner(tVars('frostSpawnedMsg', { loc: _frostLocName(floor) }), '#7fd4ff');
   }
 }
 
@@ -6102,7 +6110,7 @@ function _frostTimerHtml() {
   if (st.aliveFloor) {
     const hp = Number.isFinite(st.hp) ? `<div class="elp-timer-sub">❄ ${st.hp} / ${st.maxHp}</div>` : '';
     return `<div class="elp-timer-lbl elp-on">${t('frostAliveNow')}</div>
-      <div class="frp-loc"><span class="elp-dot frp-dot"></span>${_escHtml(_eliteLocName(st.aliveFloor))}</div>${hp}`;
+      <div class="frp-loc"><span class="elp-dot frp-dot"></span>${_escHtml(_frostLocName(st.aliveFloor))}</div>${hp}`;
   }
   if (st.nextAt && st.nextAt > now) {
     return `<div class="elp-timer-lbl">${t('frostNextIn')}</div>
@@ -6180,10 +6188,7 @@ function openFrostPanel() {
     { ico: '❤️', val: SNOWMAN_HP.toLocaleString('ru-RU'), lbl: t('frostRewHp') },
     { ico: '⚔️', val: '1', lbl: t('frostRewDmg') },
   ].map(r => `<div class="elp-rew frp-rew"><span class="elp-rew-emo">${r.ico}</span><div class="elp-rew-val">${r.val}</div><div class="elp-rew-lbl">${r.lbl}</div></div>`).join('');
-  const locs = [
-    tVars('eliteFloorFmt', { n: 1 }), tVars('eliteFloorFmt', { n: 2 }), tVars('eliteFloorFmt', { n: 3 }),
-    tVars('eliteFloorFmt', { n: 4 }), t('farmZoneLbl'), t('farmHighLbl'),
-  ].map(l => `<span class="elp-chip frp-chip">${_escHtml(l)}</span>`).join('');
+  const locs = ['left', 'top', 'bottom', 'farmZone', 'farmHigh'].map(_frostLocName).map(l => `<span class="elp-chip frp-chip">${_escHtml(l)}</span>`).join('');
   ov.innerHTML = `<div class="elp-card frp-card" onclick="event.stopPropagation()">
     <button class="elp-x" onclick="_closeFrostPanel()">✕</button>
     <div class="elp-scroll ov-scroll">

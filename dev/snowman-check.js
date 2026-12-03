@@ -7,11 +7,13 @@
 // Заказ: «снеговики на карте, это элитные монстры, появляются каждый час,
 // здоровье 1000, по нему фиксированный урон 1, каждый кто ударил хотя бы раз
 // получает 1 льдинку, а добивший 5 штук; рейтинг мороза».
+// Позже: «в случайной локации 1, 20, 40 уровня, Фарм зона 1, Фарм зона 2;
+// время спавна от 40 до 60 минут; при появлении надпись "снеговик появился"».
 //
 // Без базы: комнаты настоящие, льдинки (repos/frost.js) не трогаются —
 // проверяется то, что комната отдаёт обработчику для выдачи.
 
-const { SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL } = require('../shared/definitions');
+const { SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS } = require('../shared/definitions');
 const Room = require('../server/game/Room');
 const { FLOOR_IDS } = require('../server/game/floors');
 const snowman = require('../server/game/snowman');
@@ -32,6 +34,12 @@ console.log('\nsnowman-check');
 eq(SNOWMAN_HP, 1000, 'здоровье 1000');
 eq(SNOWMAN_ICE_HIT, 1, 'за удар — 1 льдинка');
 eq(SNOWMAN_ICE_KILL, 5, 'добившему — 5 льдинок');
+
+eq(SNOWMAN_RESPAWN_MIN_MS, 40 * 60e3, 'следующий — не раньше чем через 40 минут');
+eq(SNOWMAN_RESPAWN_MAX_MS, 60 * 60e3, 'и не позже чем через 60');
+eq(JSON.stringify(snowman.SNOWMAN_FLOORS.slice().sort((a, b) => a - b)),
+  JSON.stringify([FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.farmZone, FLOOR_IDS.farmHigh].sort((a, b) => a - b)),
+  'локации: 1, 20, 40 уровня, Фарм зона 1 и 2 (без 60-го)');
 
 const rooms = new Map();
 for (const f of snowman.SNOWMAN_FLOORS) {
@@ -109,23 +117,35 @@ head('урон и ударившие');
 // ════════════════════════════════════════════════════════════════════════════
 head('расписание');
 {
-  let clock = Date.UTC(2026, 11, 3, 10, 17, 0);
+  const T0 = Date.UTC(2026, 11, 3, 10, 17, 0);
+  let clock = T0;
   snowman._setClock(() => clock);
+  const inWindow = (at, from) => at >= from + SNOWMAN_RESPAWN_MIN_MS && at <= from + SNOWMAN_RESPAWN_MAX_MS;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < 2000; i++) { const d = snowman.respawnAt(T0) - T0; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+  ok(lo >= SNOWMAN_RESPAWN_MIN_MS && hi <= SNOWMAN_RESPAWN_MAX_MS, `срок всегда в 40-60 мин (${(lo / 60e3).toFixed(1)}-${(hi / 60e3).toFixed(1)})`);
+  ok(hi - lo > 15 * 60e3, 'и действительно случайный, а не один и тот же');
+
   snowman.init({ io, roomOf });
   let st = snowman.publicStatus();
   eq(st.aliveFloor, null, 'после старта сервера никого нет');
-  eq(st.nextAt, Date.UTC(2026, 11, 3, 11, 0, 0), 'следующий — в начале следующего часа');
-  clock = Date.UTC(2026, 11, 3, 11, 0, 0);
+  ok(inWindow(st.nextAt, T0), 'первый — через 40-60 минут после старта');
+  clock = st.nextAt;
   emitted.length = 0;
   const s1 = snowman.spawnNow();
-  ok(s1 && s1.enemy, 'в 11:00 появляется');
-  ok(emitted.some(([ev]) => ev === 'snowmanSpawned'), 'всем сообщено о появлении');
+  ok(s1 && s1.enemy, 'в срок появляется');
+  ok(emitted.some(([ev]) => ev === 'snowmanSpawned'), 'всем — плашка о появлении');
+  const chatLine = emitted.find(([ev]) => ev === 'chatMsg');
+  ok(chatLine && /Снеговик появился: (Локация (1|20|40) ур\.|Фарм зона( 2)?)!/.test(chatLine[1].text),
+    'в чат — «Снеговик появился: <где>»', chatLine && chatLine[1].text);
   st = snowman.publicStatus();
   ok(st.aliveFloor && st.hp === SNOWMAN_HP, 'статус: где стоит и сколько здоровья', JSON.stringify(st));
-  eq(st.nextAt, Date.UTC(2026, 11, 3, 12, 0, 0), 'следующий срок — 12:00');
-  clock = Date.UTC(2026, 11, 3, 12, 0, 0);
-  eq(snowman.spawnNow(), null, 'в 12:00 прежний ещё жив — второго не ставит');
-  eq(snowman.publicStatus().nextAt, Date.UTC(2026, 11, 3, 13, 0, 0), 'срок сдвинут на 13:00');
+  eq(st.nextAt, null, 'пока жив — следующего срока нет');
+  eq(snowman.spawnNow(), null, 'второго, пока жив первый, не ставит');
+
+  clock += 3 * 3600e3;                 // простоял три часа, никто не добил
+  ok(snowman.aliveFloor() != null, 'не добили — стоит дальше');
+  const tDeath = clock;
   emitted.length = 0;
   s1.enemy.hp = 0;
   const sr = rooms.get(s1.floor);
@@ -133,8 +153,19 @@ head('расписание');
   sr._tick();
   sr.removePlayer('w');
   ok(emitted.some(([ev, m]) => ev === 'snowmanStatus' && m.aliveFloor === null), 'смерть разослана статусом');
-  clock = Date.UTC(2026, 11, 3, 13, 0, 0);
-  ok(snowman.spawnNow(), 'в 13:00 появляется новый');
+  st = snowman.publicStatus();
+  ok(inWindow(st.nextAt, tDeath), 'следующий — через 40-60 минут после смерти', `${((st.nextAt - tDeath) / 60e3).toFixed(1)} мин`);
+  clock = st.nextAt;
+  ok(snowman.spawnNow(), 'в срок появляется новый');
+
+  // Локация случайная: за много появлений встречаются все пять.
+  const seen = new Set();
+  for (let i = 0; i < 200 && seen.size < 5; i++) {
+    for (const r of rooms.values()) { const e = r._snowmanId && r._enemyMap.get(r._snowmanId); if (e) e.hp = 0; r._snowmanId = null; }
+    const x = snowman.spawnNow();
+    if (x) seen.add(x.floor);
+  }
+  eq(seen.size, 5, 'появляется во всех пяти локациях');
   snowman.stop();
   snowman._setClock(null);
 }
