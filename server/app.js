@@ -1071,6 +1071,8 @@ io.on('connection', (socket) => {
       walletEverLinked: !!wallet.everLinked,
       build: version.COMMIT,
     });
+    // Идёт отсчёт до техработ — вошедшему тоже таймер на экран.
+    maintenance.sendSoonTo(socket);
 
     // Итог оффлайн-фарма — своим пакетом ПОСЛЕ authOk: клиент к этому
     // моменту уже собрал персонажа из savedData, и окну «пока вас не было»

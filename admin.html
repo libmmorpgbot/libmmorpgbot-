@@ -282,6 +282,12 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         <div class="action-grid">
           <button class="btn btn-red" id="maint-on-btn" onclick="enableMaintenance()">Включить</button>
           <button class="btn btn-green" id="maint-off-btn" onclick="disableMaintenance()">Отключить</button>
+          <button class="btn" id="maint-soon-btn" onclick="scheduleMaintenance()" style="background:#b8741a">⏳ Через 10 минут</button>
+          <button class="btn" id="maint-cancel-btn" onclick="cancelMaintenance()" style="display:none">Отменить отсчёт</button>
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-top:8px">
+          «Через 10 минут» — у всех игроков на экране появится отсчёт до техработ и объявление в чате;
+          когда время выйдет, техработы включатся сами.
         </div>
         <div style="font-size:11px;color:var(--text2);margin-top:8px">
           Пока включено, в игру сможет зайти только аккаунт с TG_ADMIN_ID (см. переменные окружения
@@ -857,17 +863,62 @@ async function loadComboWeek() {
 }
 
 // ── Технические работы ─────────────────────────────────────
+let _maintTick = null, _maintAt = null, _maintSkew = 0;
+function _maintFmt(ms) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function _maintRenderSoon() {
+  const el = document.getElementById('maint-status');
+  if (!el || !_maintAt) return;
+  const left = _maintAt - (Date.now() + _maintSkew);
+  if (left <= 0) { clearInterval(_maintTick); _maintTick = null; _maintAt = null; setTimeout(loadMaintenance, 1500); return; }
+  el.textContent = '⏳ Техработы начнутся через ' + _maintFmt(left) + ' — у игроков на экране отсчёт';
+}
 async function loadMaintenance() {
   const el = document.getElementById('maint-status');
   const onBtn = document.getElementById('maint-on-btn');
   const offBtn = document.getElementById('maint-off-btn');
+  const soonBtn = document.getElementById('maint-soon-btn');
+  const cancelBtn = document.getElementById('maint-cancel-btn');
   if (!el) return;
   try {
     const d = await (await api('/admin/maintenance')).json();
     el.textContent = d.on ? '🔴 Включены — вход закрыт для всех, кроме админа' : '🟢 Выключены — сервер доступен всем';
     if (onBtn)  { onBtn.disabled = d.on;    onBtn.style.opacity  = d.on    ? '.5' : '1'; }
     if (offBtn) { offBtn.disabled = !d.on;  offBtn.style.opacity = !d.on  ? '.5' : '1'; }
+    const soon = !d.on && d.scheduledAt;
+    if (soonBtn) { soonBtn.disabled = !!(d.on || soon); soonBtn.style.opacity = (d.on || soon) ? '.5' : '1'; }
+    if (cancelBtn) cancelBtn.style.display = soon ? '' : 'none';
+    if (_maintTick) { clearInterval(_maintTick); _maintTick = null; }
+    _maintAt = soon ? d.scheduledAt : null;
+    if (_maintAt) {
+      _maintSkew = (d.now || Date.now()) - Date.now();
+      _maintRenderSoon();
+      _maintTick = setInterval(_maintRenderSoon, 1000);
+    }
   } catch(e) { el.textContent = '—'; }
+}
+
+async function scheduleMaintenance() {
+  if (!confirm('Запустить отсчёт 10 минут до технических работ? Игроки увидят таймер и объявление в чате, а через 10 минут всех, кроме админа, отключит.')) return;
+  try {
+    const r = await api('/admin/maintenance/schedule', { method:'POST' });
+    const d = await r.json();
+    if (r.ok) toast('Отсчёт запущен: техработы через 10 минут');
+    else toast(d.error || 'Ошибка', false);
+  } catch(e) { toast('Ошибка', false); }
+  loadMaintenance();
+}
+
+async function cancelMaintenance() {
+  try {
+    const r = await api('/admin/maintenance/cancel', { method:'POST' });
+    const d = await r.json();
+    if (r.ok) toast('Отсчёт отменён');
+    else toast(d.error || 'Ошибка', false);
+  } catch(e) { toast('Ошибка', false); }
+  loadMaintenance();
 }
 
 async function enableMaintenance() {

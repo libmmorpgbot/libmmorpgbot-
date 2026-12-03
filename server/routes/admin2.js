@@ -1546,7 +1546,20 @@ module.exports = function registerAdminRoutes(app, deps) {
   }, 'boss_clear_drops');
 
   // ── maintenance ──────────────────────────────────────────────────────────
-  app.get('/admin/maintenance', guard, (req, res) => res.json({ on: maintenance.isOn() }));
+  app.get('/admin/maintenance', guard, (req, res) => res.json({
+    on: maintenance.isOn(), scheduledAt: maintenance.scheduledAt(), now: Date.now() }));
+  // Отсчёт: через 10 минут режим включится сам; у игроков на экране — таймер.
+  app.post('/admin/maintenance/schedule', guard, csrf, async (req, res) => {
+    if (maintenance.isOn()) return res.status(400).json({ error: 'Техработы уже включены' });
+    const at = maintenance.schedule(10 * 60 * 1000);
+    await adminAuth.audit(who(req), 'maintenance_schedule', { meta: { by: who(req), at } });
+    res.json({ ok: true, scheduledAt: at });
+  });
+  app.post('/admin/maintenance/cancel', guard, csrf, async (req, res) => {
+    const had = maintenance.cancelSchedule();
+    await adminAuth.audit(who(req), 'maintenance_cancel', { meta: { by: who(req), had } });
+    res.json({ ok: true, cancelled: had });
+  });
   app.post('/admin/maintenance/on', guard, csrf, async (req, res) => {
     maintenance.set(true);
     await adminAuth.audit(who(req), 'maintenance_on', { meta: { by: who(req) } });

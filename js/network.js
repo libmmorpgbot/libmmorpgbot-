@@ -6220,6 +6220,9 @@ function _initGramHandlers(s) {
   s.on('frostRatingError', ({ msg } = {}) => {
     if (typeof onFrostRatingError === 'function') onFrostRatingError(msg);
   });
+  s.on('maintenanceSoon', (d) => {
+    if (typeof onMaintenanceSoon === 'function') onMaintenanceSoon(d || {});
+  });
   s.on('frostShopResult', (d) => {
     if (typeof onFrostShopResult === 'function') onFrostShopResult(d || {});
   });

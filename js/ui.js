@@ -9004,7 +9004,7 @@ function _positionUpdatesBtn() {
 // Новый патч — поднять UPDATES_VERSION: у всех, кто его ещё не открывал,
 // загорится точка на кнопке. Хранится у игрока в браузере — это удобство, а
 // не данные, и без хранилища точка просто горит, пока панель не открыта.
-const UPDATES_VERSION = '2026-12-02';
+const UPDATES_VERSION = '2026-12-03';
 const _UPD_SEEN_KEY = 'liberty_updates_seen';
 function _updatesSeen() {
   try { return localStorage.getItem(_UPD_SEEN_KEY) === UPDATES_VERSION; } catch { return false; }
@@ -15070,8 +15070,7 @@ function _gramMsg(text, type) { _gramSay(text, type); }
 // text — consistent with the rest of the UI, which never uses emoji as an
 // icon, and the badge/eyebrow/display-font title read as a considered
 // moment rather than a plain text popup.
-const WHATS_NEW_VERSION = 'tr32';
-const WHATS_NEW_ICON = 'trophy';
+const WHATS_NEW_VERSION = 'frost1';
 function openWhatsNewModal() {
   const existing = document.getElementById('whatsnew-ov');
   if (existing) existing.remove();
@@ -15079,23 +15078,26 @@ function openWhatsNewModal() {
   ov.className = 'market-modal-overlay whatsnew-modal-overlay';
   ov.id = 'whatsnew-ov';
   ov.onclick = () => closeWhatsNewModal();
+  const hp = typeof SNOWMAN_HP !== 'undefined' ? SNOWMAN_HP : 1000;
+  const hit = typeof SNOWMAN_ICE_HIT !== 'undefined' ? SNOWMAN_ICE_HIT : 1;
+  const kill = typeof SNOWMAN_ICE_KILL !== 'undefined' ? SNOWMAN_ICE_KILL : 5;
   ov.innerHTML = `
-    <div class="market-modal-sheet whatsnew-modal-sheet gold" onclick="event.stopPropagation()">
+    <div class="market-modal-sheet whatsnew-modal-sheet frost" onclick="event.stopPropagation()">
       <div class="whatsnew-hero">
         <button class="whatsnew-close" onclick="closeWhatsNewModal()">✕</button>
-        <div class="whatsnew-badge">${iconHTML(WHATS_NEW_ICON, 28, '#ffcf5c')}</div>
+        <img class="whatsnew-snowman" src="/images/monsters/Snowman/snowman.png" alt="">
         <div class="whatsnew-eyebrow">${t('whatsNewTitle')}</div>
-        <div class="whatsnew-title">${t('whatsNewTrTitle')}</div>
+        <div class="whatsnew-title">${t('whatsNewFrTitle')}</div>
         <div class="whatsnew-chips">
-          <span><b>${TOURNAMENT_SIZE}</b>${t('whatsNewTrChipSize')}</span>
-          <span><b>+1</b>${t('whatsNewTrChipWin')}</span>
-          <span><b>+${TOURNAMENT_CLAN_XP_PER_WIN}</b>${t('whatsNewTrChipClan')}</span>
+          <span><b>${hp}</b>${t('whatsNewFrChipHp')}</span>
+          <span><b>+${hit} ❄</b>${t('whatsNewFrChipHit')}</span>
+          <span><b>+${kill} ❄</b>${t('whatsNewFrChipKill')}</span>
         </div>
       </div>
       <div class="whatsnew-body">
-        <div class="whatsnew-desc">${t('whatsNewTrDesc')}</div>
-        <button class="whatsnew-cta" onclick="closeWhatsNewModal(); if (typeof openTournamentPanel === 'function') openTournamentPanel()">${t('whatsNewTrOpen')}</button>
-        <button class="whatsnew-cta ghost" onclick="closeWhatsNewModal()">${t('whatsNewCloseBtn')}</button>
+        <div class="whatsnew-desc">${t('whatsNewFrDesc')}</div>
+        <button class="whatsnew-cta" onclick="closeWhatsNewModal(); if (typeof openFrostPanel === 'function') openFrostPanel()">${t('whatsNewFrOpen')}</button>
+        <button class="whatsnew-cta ghost" onclick="closeWhatsNewModal(); if (typeof openUpdatesPanel === 'function') openUpdatesPanel()">${t('whatsNewAllUpdates')}</button>
       </div>
     </div>`;
   document.body.appendChild(ov);
@@ -15612,4 +15614,42 @@ function onItemStarResult(res) {
 function onItemStarError(msg) {
   _starBusy = false;
   if (msg && typeof _marketToast === 'function') _marketToast(msg, 'err');
+}
+
+// ─────────────────────────────────────────────────────────
+//  ТЕХРАБОТЫ — отсчёт на экране (server/maintenance.js schedule)
+// ─────────────────────────────────────────────────────────
+// Админ нажал «Через 10 минут» — сервер шлёт 'maintenanceSoon' { at, now }
+// всем в игре и каждому вошедшему, пока идёт отсчёт; at = null — отменили.
+// Своя полоса вверху экрана (не evt-boss-banner: тот перебивают сообщения
+// режимов, а этот отсчёт должен висеть до конца). Время сервера пересчитано
+// на часы устройства — у телефона они могут уйти на минуты.
+let _maintSoonAt = 0, _maintSoonTick = null;
+function _maintSoonEl() {
+  let el = document.getElementById('maint-soon-bar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'maint-soon-bar';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function onMaintenanceSoon(d) {
+  const at = d && d.at ? Number(d.at) : 0;
+  const skew = d && d.now ? Number(d.now) - Date.now() : 0;
+  _maintSoonAt = at ? at - skew : 0;
+  clearInterval(_maintSoonTick); _maintSoonTick = null;
+  const el = _maintSoonEl();
+  if (!_maintSoonAt) { el.style.display = 'none'; return; }
+  const paint = () => {
+    const left = Math.max(0, _maintSoonAt - Date.now());
+    const sec = Math.ceil(left / 1000);
+    const time = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    el.innerHTML = `<span class="msb-ico">🔧</span><span>${tVars('maintSoonFmt', { time: `<b>${time}</b>` })}</span>`;
+    el.classList.toggle('urgent', left <= 60000);
+    el.style.display = 'flex';
+    if (left <= 0) { clearInterval(_maintSoonTick); _maintSoonTick = null; el.innerHTML = `<span class="msb-ico">🔧</span><span>${t('maintSoonNow')}</span>`; }
+  };
+  paint();
+  _maintSoonTick = setInterval(paint, 1000);
 }

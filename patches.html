@@ -724,6 +724,20 @@
     .db-orbit .orbit-core img { width: 150px; }
   }
   /* ── Сезон 6 ─────────────────────────────────────────────────── */
+  /* ── Мороз (3 декабря): снеговик в центре орбиты, снежинки вокруг ── */
+  .fr-orbit .orbit-core { background: radial-gradient(circle, rgba(200,235,255,.55) 0%, rgba(90,170,230,.25) 35%, rgba(60,120,200,.1) 55%, transparent 70%); }
+  .fr-orbit .orbit-core::after { content: ''; }
+  .fr-orbit::before { border-color: rgba(140,205,255,.5); }
+  .fr-orbit .fr-core { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -52px 0 0 -48px; object-fit: contain;
+    image-rendering: pixelated; z-index: 1; filter: drop-shadow(0 0 14px rgba(150,215,255,.8)); }
+  .fr-orbit .orbit-ring img { width: 40px; height: 40px; margin: -20px 0 0 -20px; filter: drop-shadow(0 0 10px rgba(130,200,255,.8)); }
+  .fr-hero .eyebrow .dot { background: #7fd4ff; box-shadow: 0 0 10px #7fd4ff; }
+  .fr-shop { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .fr-shop .card { display: flex; align-items: center; gap: 10px; padding: 12px; }
+  .fr-shop img { width: 40px; height: 40px; object-fit: contain; flex-shrink: 0; }
+  .fr-shop b { display: block; font-size: 14px; }
+  .fr-shop span { font-size: 13px; color: #9fd8ff; font-weight: 800; }
+  @media (max-width: 520px) { .fr-shop { grid-template-columns: 1fr; } }
   .s6-orbit .orbit-ring img { border-radius: 50%; background: radial-gradient(circle, rgba(255,207,92,.18), rgba(0,0,0,.5) 70%); border: 1px solid rgba(255,207,92,.35); padding: 4px; }
   .s6-orbit .orbit-core::after { content: '★'; }
   .s6-rar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 14px; }
@@ -774,41 +788,41 @@
      Новый патч: новая витрина здесь, новый <article class="patch"> первым в
      ленте ниже, строка в .patch-nav — и поднять UPDATES_VERSION в js/ui.js,
      чтобы на кнопке в игре загорелась точка. -->
-<header class="hero s6-hero">
+<header class="hero fr-hero">
   <canvas id="fx"></canvas>
   <div class="hero-inner">
-    <div class="orbit s6-orbit">
+    <div class="orbit fr-orbit">
       <div class="orbit-core"></div>
+      <img class="fr-core" src="/images/monsters/Snowman/snowman.png" alt="Снеговик">
       <div class="orbit-ring">
-        <img src="/images/skins/sk_king/icon.png?v=2" alt="" style="--a:0deg">
-        <img src="/images/skins/sk_eleythia/icon.png?v=2" alt="" style="--a:51deg">
-        <img src="/images/skins/sk_forestlord/icon.png?v=2" alt="" style="--a:103deg">
-        <img src="/images/skins/sk_pyro/icon.png?v=2" alt="" style="--a:154deg">
-        <img src="/images/skins/sk_runelord/icon.png?v=2" alt="" style="--a:206deg">
-        <img src="/images/skins/sk_paladin/icon.png?v=2" alt="" style="--a:257deg">
-        <img src="/images/skins/sk_royal/icon.png?v=2" alt="" style="--a:309deg">
+        <img src="/images/material/snowflake.png" alt="" style="--a:0deg">
+        <img src="/images/material/snowflake.png" alt="" style="--a:72deg">
+        <img src="/images/material/snowflake.png" alt="" style="--a:144deg">
+        <img src="/images/material/snowflake.png" alt="" style="--a:216deg">
+        <img src="/images/material/snowflake.png" alt="" style="--a:288deg">
       </div>
     </div>
-    <div class="eyebrow"><span class="dot"></span>Сезон 6 · 1 декабря 2026 — 1 января 2027</div>
-    <h1 class="title">Новые облики, PvP-статы и звёзды</h1>
-    <p class="lede"><b>70 скинов</b> с призывом и коллекцией, <b>эпические плащи и артефакты</b> с бонусами в PvP,
-      <b>звёзды</b> на экипировке и <b>героическая заточка</b> без риска. Очки сезона обнулены — гонка началась заново.</p>
+    <div class="eyebrow"><span class="dot"></span>Событие «Мороз» · 3 декабря 2026</div>
+    <h1 class="title">Снеговики пришли в Liberty</h1>
+    <p class="lede">На карте появляется <b>элитный Снеговик</b> на 1000 ударов. Каждый, кто ударил, получает <b>снежинки</b>,
+      добивший — больше всех. Снежинки дают <b>атаку, защиту и здоровье</b> в Кодексе и меняются на товары в <b>магазине снежинок</b>.</p>
     <div class="hero-chips">
-      <span><img src="/images/skins/sk_king/icon.png?v=2" alt="">70 скинов</span>
-      <span>★ Звёзды экипировки</span>
-      <span><img src="/images/cloak/ranger_e.png" alt="">PvP +20% / +15%</span>
-      <span><img src="/images/hero.png" alt="">Заточка 100%</span>
-      <span>🏆 Рейтинг кодекса</span>
+      <span><img src="/images/monsters/Snowman/snowman.png" alt="">Элитный снеговик</span>
+      <span><img src="/images/material/snowflake.png" alt="">Снежинки</span>
+      <span>📖 Кодекс: до +1000</span>
+      <span>🛒 Магазин снежинок</span>
+      <span>🏆 Рейтинг мороза</span>
     </div>
     <div class="cta">
-      <a class="btn primary" href="#p-1201">Что нового ↓</a>
-      <a class="btn" href="#s6-skins">Скины</a>
+      <a class="btn primary" href="#p-1203">Что нового ↓</a>
+      <a class="btn" href="#p-1201">Сезон 6</a>
     </div>
   </div>
 </header>
 
 <nav class="patch-nav" aria-label="Патчи">
-  <a href="#p-1201" class="on"><i class="pn-dot new"></i><b>1 дек</b><span>Сезон 6</span></a>
+  <a href="#p-1203" class="on"><i class="pn-dot new"></i><b>3 дек</b><span>Мороз</span></a>
+  <a href="#p-1201"><i class="pn-dot"></i><b>1 дек</b><span>Сезон 6</span></a>
   <a href="#p-1114"><i class="pn-dot"></i><b>14 ноя</b><span>Владыка Подземелья</span></a>
   <a href="#p-1102"><i class="pn-dot"></i><b>2 ноя</b><span>Сезон 5</span></a>
   <a href="#p-1029"><i class="pn-dot"></i><b>29 окт</b><span>Турнир</span></a>
@@ -820,10 +834,83 @@
 </nav>
 
 <main>
+  <!-- ══ Патч · 3 декабря 2026 · Мороз: снеговики ═══════════════════════ -->
+  <article class="patch" id="p-1203">
+    <header class="patch-head reveal">
+      <span class="patch-date new">3 декабря 2026</span>
+      <h2>Мороз: элитные Снеговики, снежинки, Кодекс и магазин снежинок</h2>
+      <p class="dek">В случайный момент в одной из пяти локаций появляется Снеговик — о нём объявляют в чате.
+        Бейте его всей толпой: снежинки получает каждый, кто ударил хотя бы раз.</p>
+    </header>
+
+    <section class="sec reveal" id="fr-main">
+      <div class="tiles stagger">
+        <div class="card tile"><img src="/images/monsters/Snowman/snowman.png" alt="" style="image-rendering:pixelated"><b>1000 HP</b><span>Любой удар — ровно 1</span></div>
+        <div class="card tile"><img src="/images/material/snowflake.png" alt=""><b>+1 ❄</b><span>Каждому, кто ударил</span></div>
+        <div class="card tile"><img src="/images/material/snowflake.png" alt=""><b>+5 ❄</b><span>Тому, кто добил</span></div>
+        <div class="card tile"><img src="/images/hero.png" alt=""><b>Магазин</b><span>Заточка, очки, крутки</span></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="fr-snowman">
+      <div class="sec-eyebrow">Событие</div>
+      <h2>Элитный Снеговик</h2>
+      <div class="card fixes">
+        <div class="fix"><span class="tag new">Где</span><span>Появляется в случайной локации: <b>1 уровень</b>, <b>20 уровень</b>, <b>40 уровень</b>, <b>Фарм зона</b> или <b>Фарм зона 2</b>. В чате пишется «☃ Снеговик появился: …».</span></div>
+        <div class="fix"><span class="tag new">Когда</span><span>В <b>случайный момент</b> после того, как предыдущего победили — таймера нет, следите за чатом.</span></div>
+        <div class="fix"><span class="tag new">Бой</span><span><b>1000 здоровья</b>, каждый удар снимает <b>ровно 1</b> — сила персонажа не важна, важно участие. Добить в одиночку не выйдет: зовите всех.</span></div>
+        <div class="fix"><span class="tag new">Награда</span><span>Каждый, кто ударил хотя бы раз, — <b>1 снежинка</b>, добивший — <b>5 снежинок</b>. Снежинки падают сразу <b>в рюкзак</b>; если он полон — ждут места и приходят при открытии окна «Мороз».</span></div>
+        <div class="fix"><span class="tag new">Рейтинг</span><span>Кнопка <b>«Мороз»</b> слева: где сейчас снеговик, ваши снежинки и <b>рейтинг мороза</b> по всем заработанным снежинкам.</span></div>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(2,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/frost-world.jpg" alt="Снеговик на карте" loading="lazy"></div><div class="phone-cap"><b>Снеговик</b>бьют все вместе</div></div>
+        <div><div class="phone"><img src="/images/patches/frost-panel.jpg" alt="Окно «Мороз»" loading="lazy"></div><div class="phone-cap"><b>Окно «Мороз»</b>снежинки и магазин</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="fr-codex">
+      <div class="sec-eyebrow">Кодекс</div>
+      <h2>Снежинки в Кодекс — навсегда</h2>
+      <p class="dek">В Кодексе три отдельных набора, в каждый можно сдать <b>до 1000 снежинок</b>. Бонус растёт с каждой снежинкой.</p>
+      <div class="s5-karma stagger">
+        <div class="card"><em>+1</em><b>Атака</b><span>за 1 снежинку · до +1000</span></div>
+        <div class="card"><em class="g">+1</em><b>Защита</b><span>за 1 снежинку · до +1000</span></div>
+        <div class="card"><em class="p">+10</em><b>Здоровье</b><span>за 1 снежинку · до +10 000</span></div>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(1,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/frost-codex.jpg" alt="Снежинки в Кодексе" loading="lazy"></div><div class="phone-cap"><b>Кодекс → Снежинки</b>+1 / +10 / +100 / все</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="fr-shop">
+      <div class="sec-eyebrow">Магазин</div>
+      <h2>Магазин снежинок</h2>
+      <p class="dek">В окне «Мороз». Каждого товара — <b>2 штуки в неделю</b>, лимит обновляется в понедельник в 00:00 МСК.</p>
+      <div class="fr-shop stagger">
+        <div class="card"><img src="/images/hero.png" alt=""><div><b>Героическая заточка</b><span>100 ❄</span></div></div>
+        <div class="card"><span style="font-size:32px;line-height:40px;width:40px;text-align:center">⭐</span><div><b>Очко навыков</b><span>30 ❄</span></div></div>
+        <div class="card"><img src="/images/skins/sk_king/icon.png?v=2" alt=""><div><b>Крутка скинов за Либерти</b><span>50 ❄</span></div></div>
+        <div class="card"><img src="/images/material/libertybag.png" alt=""><div><b>Мешок Либерти</b><span>20 ❄</span></div></div>
+      </div>
+      <p class="dek" style="margin-top:10px">Крутка — обычный призыв за Liberty с теми же шансами и гарантом, только Liberty не тратятся.</p>
+    </section>
+
+    <section class="sec reveal" id="fixes-1203">
+      <div class="sec-eyebrow">Ещё</div>
+      <h2>Изменения</h2>
+      <div class="card fixes">
+        <div class="fix"><span class="tag new">Новое</span><span>Перед <b>техническими работами</b> в игре теперь показывается <b>отсчёт</b> — успеете закончить бой и сделку.</span></div>
+        <div class="fix"><span class="tag fixd">Исправлено</span><span>В режиме <b>Страха</b> некоторые монстры становились <b>бессмертными</b> и не получали урон.</span></div>
+        <div class="fix"><span class="tag fixd">Исправлено</span><span>Исправлены частые ошибки в отрисовке мира.</span></div>
+      </div>
+      <p class="dek" style="margin-top:12px;font-size:12px">Графика: снеговик — azzarc, снежинка — mkwong98 (OpenGameArt, CC0).</p>
+    </section>
+  </article>
+
   <!-- ══ Патч · 1 декабря 2026 · Сезон 6 ═════════════════════════════════ -->
   <article class="patch" id="p-1201">
     <header class="patch-head reveal">
-      <span class="patch-date new">1 декабря 2026</span>
+      <span class="patch-date">1 декабря 2026</span>
       <h2>Сезон 6: Новые облики, PvP-статы в экипировке и улучшение шмота звёздами!</h2>
       <p class="dek">Очки сезона обнулены, задания и награды — те же. Победители 5 сезона забирают награды кнопкой.
         В игре появились скины с призывом, звёзды экипировки, эпические плащи и артефакты, героическая заточка и рейтинг кодекса.</p>

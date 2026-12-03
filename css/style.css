@@ -3041,13 +3041,24 @@ canvas { display:block; width:100%; height:100%; }
 }
 .whatsnew-modal-sheet.gold .whatsnew-eyebrow { color: #e3a53a; }
 .whatsnew-modal-sheet.gold .whatsnew-cta:not(.ghost) { background: linear-gradient(135deg, #f0b84a, #ffe08a); }
+/* Морозный вариант — снеговик вместо значка (событие «Мороз»). */
+.whatsnew-modal-sheet.frost { overflow-y: auto; }
+.whatsnew-modal-sheet.frost .whatsnew-hero { padding-top: 18px; background: radial-gradient(120% 90% at 50% -15%, rgba(110,190,255,.28), transparent 62%); }
+.whatsnew-snowman { display: block; width: 96px; height: 96px; margin: 0 auto 8px; object-fit: contain; image-rendering: pixelated;
+  filter: drop-shadow(0 0 16px rgba(140,210,255,.7)); animation: wnSnow 2.6s ease-in-out infinite; }
+@keyframes wnSnow { 50% { transform: translateY(-4px) scale(1.03); } }
+.whatsnew-modal-sheet.frost .whatsnew-eyebrow { color: #7fd4ff; }
+.whatsnew-modal-sheet.frost .whatsnew-chips > span { background: rgba(120,200,255,.08); border-color: rgba(127,212,255,.35); color: #9fc4dc; }
+.whatsnew-modal-sheet.frost .whatsnew-chips b { color: #e4f6ff; }
+.whatsnew-modal-sheet.frost .whatsnew-desc { color: #a9c4d6; }
+.whatsnew-modal-sheet.frost .whatsnew-cta:not(.ghost) { background: linear-gradient(135deg, #3d9be0, #9fe0ff); color: #06202f; }
 .whatsnew-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
-.whatsnew-chips span {
+.whatsnew-chips > span {
   display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 7px 10px; border-radius: 12px;
   font-size: 10.5px; color: #a3957c; background: rgba(255,207,92,.07); border: 1px solid rgba(255,207,92,.28);
   animation: achPop .5s cubic-bezier(.2,.9,.3,1.25) both;
 }
-.whatsnew-chips span:nth-child(2) { animation-delay: .1s; } .whatsnew-chips span:nth-child(3) { animation-delay: .2s; }
+.whatsnew-chips > span:nth-child(2) { animation-delay: .1s; } .whatsnew-chips > span:nth-child(3) { animation-delay: .2s; }
 .whatsnew-chips b { font-family: var(--font-display); font-size: 19px; line-height: 1.1; color: #ffcf5c; }
 .whatsnew-medals { display: flex; justify-content: center; gap: 8px; margin: 14px 0 6px; }
 .whatsnew-medals img {
@@ -6133,3 +6144,13 @@ canvas { display:block; width:100%; height:100%; }
 @media (max-width: 380px) {
   .craft-items-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Отсчёт до техработ (js/ui.js onMaintenanceSoon) — поверх всего, но не ловит касания. */
+#maint-soon-bar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 92px); white-space: nowrap; left: 50%; transform: translateX(-50%);
+  z-index: 9000; display: none; align-items: center; gap: 6px; max-width: 92vw; padding: 6px 11px; border-radius: 10px;
+  background: rgba(40, 24, 6, .95); border: 1px solid #e0a040; color: #ffe2b0; font-size: 12px; font-weight: 700;
+  box-shadow: 0 4px 18px rgba(0,0,0,.55); pointer-events: none; text-align: center; line-height: 1.3; }
+#maint-soon-bar b { color: #fff; font-variant-numeric: tabular-nums; font-size: 14px; }
+#maint-soon-bar .msb-ico { font-size: 14px; }
+#maint-soon-bar.urgent { border-color: #ff5a4f; background: rgba(60, 12, 10, .96); animation: msb-pulse 1s ease-in-out infinite; }
+@keyframes msb-pulse { 50% { box-shadow: 0 0 18px rgba(255, 80, 70, .7); } }

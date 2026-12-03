@@ -105,6 +105,9 @@ function _evictAll() {
 }
 
 function set(on) {
+  // Режим включили или выключили руками — запланированный отсчёт больше не
+  // нужен (включили раньше срока или передумали).
+  _clearSchedule(false);
   const was = _on;
   _on = !!on;
   _writeFlag(_on);
@@ -117,6 +120,62 @@ function set(on) {
   return _on;
 }
 
+// ── «Через 10 минут» ────────────────────────────────────────────────────────
+// Кнопка в админке не закрывает игру сразу, а ставит отсчёт: всем, кто в игре
+// (и кто войдёт за эти минуты), приходит 'maintenanceSoon' { at, now } — на
+// экране висит «Технические работы через 09:59», в чат — объявление. Когда
+// время выходит, режим включается сам (set(true): выставить всех, кроме
+// админов, и закрыть вход).
+//
+// Отсчёт живёт в памяти процесса: перезапуск за эти минуты его снимает (и
+// клиенты, переподключившись, отсчёта уже не получат). Обычный порядок —
+// отсчёт → режим → выкатка, так что перезапуск между ними не по плану.
+let _soonAt = 0;
+let _soonTimer = null;
+
+function _broadcastSoon() {
+  if (_io) _io.emit('maintenanceSoon', { at: _soonAt || null, now: Date.now() });
+}
+
+function _clearSchedule(announce) {
+  const had = !!_soonAt;
+  if (_soonTimer) clearTimeout(_soonTimer);
+  _soonTimer = null;
+  _soonAt = 0;
+  if (had) _broadcastSoon();
+  if (had && announce) {
+    if (_io) _io.emit('chatMsg', { username: 'СОБЫТИЕ', text: '✅ Технические работы отменены — играем дальше!', time: new Date().toISOString() });
+    ops.send('alerts', '✅ <b>Отсчёт до техработ отменён</b>').catch(() => {});
+  }
+  return had;
+}
+
+// delayMs — через сколько включить режим. Повторный вызов переставляет срок.
+function schedule(delayMs) {
+  const ms = Math.max(10 * 1000, Math.min(Number(delayMs) || 0, 60 * 60 * 1000));
+  if (_soonTimer) clearTimeout(_soonTimer);
+  _soonAt = Date.now() + ms;
+  _soonTimer = setTimeout(() => { _soonTimer = null; _soonAt = 0; set(true); }, ms);
+  if (_soonTimer.unref) _soonTimer.unref();
+  _broadcastSoon();
+  const min = Math.max(1, Math.round(ms / 60000));
+  if (_io) {
+    _io.emit('chatMsg', { username: 'СОБЫТИЕ',
+      text: `🔧 Через ${min} мин. начнутся технические работы — игра будет недоступна. Завершите бои и сделки!`,
+      time: new Date().toISOString() });
+  }
+  ops.send('alerts', `⏳ <b>Техработы через ${min} мин.</b> — режим включится сам`).catch(() => {});
+  return _soonAt;
+}
+
+function cancelSchedule() { return _clearSchedule(true); }
+function scheduledAt() { return _soonAt || null; }
+
+// Только что вошедшему — текущий отсчёт, если он идёт.
+function sendSoonTo(socket) {
+  if (_soonAt && socket) socket.emit('maintenanceSoon', { at: _soonAt, now: Date.now() });
+}
+
 // Путь наружу — чтобы админка и проверки могли сказать, ГДЕ лежит флаг, а не
 // только включён он или нет.
-module.exports = { isOn, set, attach, FLAG_PATH };
+module.exports = { isOn, set, attach, schedule, cancelSchedule, scheduledAt, sendSoonTo, FLAG_PATH };
