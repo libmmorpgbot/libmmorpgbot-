@@ -6188,6 +6188,7 @@ function _frostRatingHtml(data) {
 
 function onFrostRatingData(data) {
   _frostData = data || null;
+  if (data && data.shop !== undefined) _frostShopState = data.shop;
   if (data && data.status) onSnowmanStatus(data.status);
   const list = document.getElementById('frost-list');
   if (list) list.innerHTML = data && data.ready === false ? `<div class="rating-empty">${t('frostNotReady')}</div>` : _frostRatingHtml(data);
@@ -6218,32 +6219,47 @@ function onFrostRatingError(msg) {
 
 // ── Магазин снежинок (FROST_SHOP, repos/frost.js buy) ──────────────────────
 let _frostShopBusy = false;
+let _frostShopState = null;   // { week, limit, bought: { offerId: n } } — с сервера
+// Крутка скинов — три скина баннера в ряд, средний крупнее и спереди.
+const _FROST_SPIN_SKINS = ['sk_mystic', 'sk_king', 'sk_pyro'];
 function _frostShopIcon(o) {
+  if (o.gacha) {
+    return `<span class="frs-skins">${_FROST_SPIN_SKINS.map((id, i) =>
+      `<img class="frs-skin${i === 1 ? ' mid' : ''}" src="/images/skins/${id}/icon.png?v=2" alt="">`).join('')}</span>`;
+  }
   if (o.item) {
     const d = typeof _anyItemDef === 'function' ? _anyItemDef(o.item) : null;
     if (d && d.img) return `<img class="frs-img" src="${d.img}" alt="">`;
   }
   if (o.bonusSP) return '<span class="frs-emo">⭐</span>';
-  if (o.gacha) return '<span class="frs-emo">🎰</span>';
   return '<span class="frs-emo">🎁</span>';
 }
 function _frostShopName(o) {
   const key = { frost_hero: 'frostShopHero', frost_sp: 'frostShopSp', frost_spin: 'frostShopSpin', frost_bag: 'frostShopBag' }[o.id];
   return key ? t(key) : o.name;
 }
+function _frostShopLeft(o) {
+  const st = _frostShopState;
+  const limit = st ? st.limit : (typeof FROST_SHOP_WEEK_LIMIT !== 'undefined' ? FROST_SHOP_WEEK_LIMIT : 2);
+  const bought = st && st.bought ? Number(st.bought[o.id] || 0) : 0;
+  return { left: Math.max(0, limit - bought), limit, known: !!st };
+}
 function _frostShopHtml() {
   if (typeof FROST_SHOP === 'undefined') return '';
   const have = typeof _gemInvCount === 'function' ? _gemInvCount('snowflake') : 0;
   const cards = FROST_SHOP.map(o => {
-    const btn = (q) => `<button class="frs-btn${q > 1 ? ' x' : ''}" ${have >= o.price * q && !_frostShopBusy ? '' : 'disabled'}
-      onclick="frostShopBuy('${o.id}', ${q})">${q > 1 ? '×' + q + ' · ' : ''}${o.price * q} ❄</button>`;
-    return `<div class="frs-card">
+    const { left, limit, known } = _frostShopLeft(o);
+    const can = known && left > 0 && have >= o.price && !_frostShopBusy;
+    const lim = known ? tVars('frostShopLeftFmt', { n: left, max: limit }) : '…';
+    return `<div class="frs-card${known && left <= 0 ? ' out' : ''}">
       <div class="frs-ico">${_frostShopIcon(o)}</div>
       <div class="frs-name">${_escHtml(_frostShopName(o))}</div>
-      <div class="frs-btns">${btn(1)}${btn(10)}</div>
+      <div class="frs-lim${known && left <= 0 ? ' out' : ''}">${lim}</div>
+      <div class="frs-btns"><button class="frs-btn" ${can ? '' : 'disabled'}
+        onclick="frostShopBuy('${o.id}', 1)">${known && left <= 0 ? t('frostShopSoldOut') : o.price + ' ❄'}</button></div>
     </div>`;
   }).join('');
-  return `<div class="frs-have">${tVars('frostShopHaveFmt', { n: have })}</div><div class="frs-grid">${cards}</div>`;
+  return `<div class="frs-have">${tVars('frostShopHaveFmt', { n: have })}<span class="frs-reset">${t('frostShopWeekNote')}</span></div><div class="frs-grid">${cards}</div>`;
 }
 function _frostRenderShop() {
   const el = document.getElementById('frost-shop');
@@ -6251,7 +6267,7 @@ function _frostRenderShop() {
 }
 async function frostShopBuy(id, qty) {
   const o = typeof frostShopOffer === 'function' ? frostShopOffer(id) : null;
-  if (!o || _frostShopBusy) return;
+  if (!o || _frostShopBusy || _frostShopLeft(o).left < qty) return;
   const cost = o.price * qty;
   if (!await gameConfirm(tVars('frostShopConfirmFmt', { what: _frostShopName(o), n: qty, cost }))) return;
   _frostShopBusy = true; _frostRenderShop();
@@ -6261,6 +6277,7 @@ async function frostShopBuy(id, qty) {
 }
 function onFrostShopResult(d) {
   _frostShopBusy = false;
+  if (d.shop) _frostShopState = d.shop;
   const o = typeof frostShopOffer === 'function' ? frostShopOffer(d.offerId) : null;
   // Крутка показывает выпавшие скины своим окном (gachaResult, js/skins.js) —
   // поднимаем его над окном «Мороз».

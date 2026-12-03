@@ -133,34 +133,57 @@ const submit = async (pid, id, qty) => {
   const has = async id => (await query(null, `SELECT coalesce(sum(qty),0)::int AS n FROM player_items WHERE player_id = $1 AND item_id = $2`, [sh.id, id])).rows[0].n;
   ok(D.frostShopOffer('frost_hero').price === 100 && D.frostShopOffer('frost_sp').price === 30
     && D.frostShopOffer('frost_spin').price === 50 && D.frostShopOffer('frost_bag').price === 20, 'цены: 100 / 30 / 50 / 20');
+  ok(D.FROST_SHOP_WEEK_LIMIT === 2, 'лимит — 2 штуки каждого товара в неделю');
+  let st = await frost.shopState(null, sh.id);
+  ok(st && st.limit === 2 && Object.values(st.bought).every(n => n === 0), 'в начале недели куплено 0 всего', st);
   let r2 = await buy('frost_hero', 1);
   ok(r2.ok && await has('hero_stone') === 1 && await bag(sh.id) === 900, '100 ❄ → 1 героическая заточка', r2);
+  ok(r2.ok && r2.res.shop && r2.res.shop.bought.frost_hero === 1, 'ответ несёт свежий счётчик недели', r2.ok && r2.res.shop);
+  r2 = await buy('frost_hero', 2);
+  ok(!r2.ok && r2.code === 'limit' && await bag(sh.id) === 900, 'осталась 1 — заказ на 2 отклонён, ничего не списано', r2);
+  r2 = await buy('frost_hero', 1);
+  ok(r2.ok && await has('hero_stone') === 2 && await bag(sh.id) === 800, 'вторая заточка за неделю — можно');
+  r2 = await buy('frost_hero', 1);
+  ok(!r2.ok && r2.code === 'limit' && await bag(sh.id) === 800 && await has('hero_stone') === 2, 'третья за неделю — отказ, снежинки на месте', r2);
   r2 = await buy('frost_bag', 2);
-  ok(r2.ok && await has('liberty_bag') === 2 && await bag(sh.id) === 860, '2 × 20 ❄ → 2 мешка Либерти', r2);
+  ok(r2.ok && await has('liberty_bag') === 2 && await bag(sh.id) === 760, '2 × 20 ❄ → 2 мешка Либерти (лимит у каждого товара свой)', r2);
   const sp0 = (await query(null, 'SELECT bonus_sp FROM player_progress WHERE player_id = $1', [sh.id])).rows[0].bonus_sp;
   r2 = await buy('frost_sp', 3);
+  ok(!r2.ok && r2.code === 'bad_qty', 'заказ больше недельного лимита (3) — отказ', r2);
+  r2 = await buy('frost_sp', 2);
   const sp1 = (await query(null, 'SELECT bonus_sp FROM player_progress WHERE player_id = $1', [sh.id])).rows[0].bonus_sp;
-  ok(r2.ok && sp1 - sp0 === 3 && await bag(sh.id) === 770, '3 × 30 ❄ → +3 очка навыков', { sp0, sp1 });
+  ok(r2.ok && sp1 - sp0 === 2 && await bag(sh.id) === 700, '2 × 30 ❄ → +2 очка навыков', { sp0, sp1 });
   const money = require('../server/db/repos/money');
   await tx(t => money.credit(t, sh.id, 'nexum', 50000, { reason: 'test', refType: 'test', refId: 'x', idemKey: 'frosttest:' + sh.id }));
   const lib0 = (await money.balancesOf(null, sh.id)).nexum;
   r2 = await buy('frost_spin', 1);
-  ok(r2.ok && r2.res.gacha && r2.res.gacha.results.length === 1 && await bag(sh.id) === 720, '50 ❄ → 1 крутка скинов, скин в рюкзаке', r2.ok ? r2.res.gacha.results : r2);
+  ok(r2.ok && r2.res.gacha && r2.res.gacha.results.length === 1 && await bag(sh.id) === 650, '50 ❄ → 1 крутка скинов, скин в рюкзаке', r2.ok ? r2.res.gacha.results : r2);
   const lib1 = (await money.balancesOf(null, sh.id)).nexum;
   ok(lib0 != null && String(lib0) === String(lib1), 'Liberty за крутку не списаны (50 000 до и после)', { lib0, lib1 });
   const gl = (await query(null, `SELECT currency, cost::int AS cost FROM gacha_log WHERE player_id = $1 ORDER BY id DESC LIMIT 1`, [sh.id])).rows[0];
   ok(gl && gl.currency === 'snowflake' && gl.cost === 50, 'в журнале крутки: валюта snowflake, 50', gl);
   r2 = await buy('frost_spin', 10);
-  ok(r2.ok && r2.res.gacha.results.length === 10 && await bag(sh.id) === 220, 'крутка ×10 за 500 ❄', r2.ok ? r2.res.gacha.count : r2);
-  r2 = await buy('frost_spin', 3);
-  ok(r2.ok && r2.res.qty === 1 && await bag(sh.id) === 170, 'крутка — только ×1 или ×10 (3 → ×1)', r2.ok && r2.res.qty);
-  r2 = await buy('frost_hero', 2);
-  ok(!r2.ok && r2.code === 'not_enough' && await bag(sh.id) === 170 && await has('hero_stone') === 1,
-    'не хватает снежинок — отказ, ничего не списано и не выдано', r2);
+  ok(!r2.ok && r2.code === 'bad_qty' && await bag(sh.id) === 650, 'крутки ×10 больше нет', r2);
+  r2 = await buy('frost_spin', 1);
+  ok(r2.ok && await bag(sh.id) === 600, 'вторая крутка за неделю');
+  r2 = await buy('frost_spin', 1);
+  ok(!r2.ok && r2.code === 'limit' && await bag(sh.id) === 600, 'третья крутка — лимит недели', r2);
+  st = await frost.shopState(null, sh.id);
+  ok(Object.values(st.bought).every(n => n === 2), 'за неделю куплено по 2 каждого товара', st.bought);
+  // Следующая неделя (через 7 дней) — счётчики с нуля.
+  const next = Date.now() + 7 * 86400000;
+  ok(Object.values((await frost.shopState(null, sh.id, next)).bought).every(n => n === 0), 'на следующей неделе снова 0 из 2');
+  let r3;
+  try { r3 = { ok: true, res: await tx(t => frost.buy(t, sh.id, 'frost_sp', 1, next)) }; } catch (e) { r3 = { ok: false, code: e.code }; }
+  ok(r3.ok && await bag(sh.id) === 570, 'на следующей неделе покупать снова можно', r3);
+  // Не хватает снежинок — отказ, и попытка не съела лимит.
+  const sn = await mkPlayer('shop2');
+  await tx(async t => { await items.lockPlayer(t, sn.id); await items.add(t, sn.id, 'snowflake', { qty: 50, source: 'test' }); });
+  try { r3 = { ok: true, res: await tx(t => frost.buy(t, sn.id, 'frost_hero', 1)) }; } catch (e) { r3 = { ok: false, code: e.code }; }
+  ok(!r3.ok && r3.code === 'not_enough' && (await frost.shopState(null, sn.id)).bought.frost_hero === 0,
+    'не хватает снежинок — отказ, лимит не потрачен', r3);
   r2 = await buy('frost_sp', 0);
   ok(!r2.ok && r2.code === 'bad_qty', 'количество 0 — отказ');
-  r2 = await buy('frost_sp', 101);
-  ok(!r2.ok && r2.code === 'bad_qty', 'больше 100 за раз — отказ');
   r2 = await buy('nope', 1);
   ok(!r2.ok && r2.code === 'bad_offer', 'несуществующий товар — отказ');
   // Полный рюкзак: мешок новой стопкой не влезает — снежинки возвращаются.
@@ -170,9 +193,11 @@ const submit = async (pid, id, qty) => {
     SELECT $1, 'inventory', $2, 0, 1 FROM generate_series(1, $3)`, [sh.id, weapon2, SERVER_INV_MAX - usedR[0].n]);
   await query(null, `DELETE FROM player_items WHERE player_id = $1 AND item_id = 'hero_stone'`, [sh.id]);
   await query(null, `INSERT INTO player_items (player_id, container, item_id, enhance, qty) VALUES ($1, 'inventory', $2, 0, 1)`, [sh.id, weapon2]);
-  r2 = await buy('frost_hero', 1);
-  ok(!r2.ok && r2.code === 'no_room' && await bag(sh.id) === 170, 'рюкзак полон — отказ, снежинки на месте', r2);
-  r2 = await buy('frost_bag', 1);
+  const buyN = async (id) => { try { return { ok: true, res: await tx(t => frost.buy(t, sh.id, id, 1, next)) }; } catch (e) { return { ok: false, code: e.code }; } };
+  r2 = await buyN('frost_hero');
+  ok(!r2.ok && r2.code === 'no_room' && await bag(sh.id) === 570, 'рюкзак полон — отказ, снежинки на месте', r2);
+  ok((await frost.shopState(null, sh.id, next)).bought.frost_hero === 0, 'и лимит недели не потрачен');
+  r2 = await buyN('frost_bag');
   ok(r2.ok && await has('liberty_bag') === 3, 'в имеющуюся стопку мешков — можно и при полном рюкзаке');
 
   console.log('');
@@ -180,6 +205,7 @@ const submit = async (pid, id, qty) => {
     ? `  \x1b[32m${pass} пройшло, 0 впало\x1b[0m\n`
     : `  \x1b[31m${pass} пройшло, ${fail} впало\x1b[0m\n`);
   await query(null, 'DELETE FROM gacha_log WHERE player_id = ANY($1::bigint[])', [made]);
+  await query(null, 'DELETE FROM frost_shop_buys WHERE player_id = ANY($1::bigint[])', [made]);
   await query(null, 'DELETE FROM frost_log WHERE player_id = ANY($1::bigint[])', [made]);
   await query(null, 'DELETE FROM frost_rating WHERE player_id = ANY($1::bigint[])', [made]);
   await wipeItemsAll(made);

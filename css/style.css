@@ -4786,6 +4786,14 @@ canvas { display:block; width:100%; height:100%; }
 .frs-btn.x { background: linear-gradient(180deg, #2c6f9e, #1d4f74); border-color: #173d5a; font-size: 11.5px; }
 .frs-btn:disabled { opacity: .4; cursor: default; }
 #skn-result-ov.frs-over { position: fixed; z-index: 260; }
+.frs-reset { display: block; margin-top: 2px; font-size: 11px; color: #7fa8c2; }
+.frs-skins { display: flex; align-items: flex-end; justify-content: center; height: 60px; margin-top: -12px; }
+.frs-skin { width: 48px; height: 48px; object-fit: contain; margin: 0 -12px;
+  filter: drop-shadow(0 0 4px rgba(0,0,0,.6)) brightness(.85); }
+.frs-skin.mid { width: 62px; height: 62px; position: relative; z-index: 1; filter: drop-shadow(0 0 8px rgba(255,210,110,.55)); }
+.frs-lim { margin: -4px 0 6px; font-size: 11px; font-weight: 700; color: #9fd8ff; }
+.frs-lim.out { color: #ff9f9f; }
+.frs-card.out .frs-ico { filter: grayscale(.7) opacity(.6); }
 /* «Мороз»: снежинка в карточке награды, недоставленные, кнопка в Кодекс. */
 .frp-rew-img { width: 30px; height: 30px; vertical-align: middle; filter: drop-shadow(0 0 6px rgba(120,200,255,.6)); }
 .frp-pending { margin-top: 6px; font-size: 12px; font-weight: 700; color: #ffd27a; }

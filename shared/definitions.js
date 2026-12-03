@@ -829,12 +829,12 @@ const SNOWMAN_RESPAWN_MIN_MS = 40 * 60 * 1000;
 const SNOWMAN_RESPAWN_MAX_MS = 60 * 60 * 1000;
 
 // Магазин снежинок (окно «Мороз», repos/frost.js buy): снежинки из рюкзака
-// меняются на товар. Цена — за одну штуку товара; покупать можно пачкой
-// (qty до FROST_SHOP_MAX_QTY), крутку — ×1 или ×10, как на баннере (×10 —
-// с гарантом баннера).
+// меняются на товар. Цена — за одну штуку товара. Каждого товара — не больше
+// FROST_SHOP_WEEK_LIMIT штук в неделю на игрока; неделя — с понедельника 00:00
+// МСК (seasonWeekKey, как у магазина сезона).
 //   item     — предмет в рюкзак (qty штук)
 //   bonusSP  — очки навыков (bonus_sp, как у GRAM-магазина)
-//   gacha    — бесплатная крутка баннера скинов (тот же бросок и гарант,
+//   gacha    — бесплатная крутка баннера скинов ×1 (тот же бросок и гарант,
 //              что за Liberty, только без списания Liberty)
 const FROST_SHOP = [
   { id: 'frost_hero', price: 100, item: 'hero_stone', qty: 1, name: 'Героическая заточка' },
@@ -842,7 +842,7 @@ const FROST_SHOP = [
   { id: 'frost_spin', price: 50,  gacha: 'liberty',          name: 'Крутка скинов за Либерти' },
   { id: 'frost_bag',  price: 20,  item: 'liberty_bag', qty: 1, name: 'Мешок Либерти' },
 ];
-const FROST_SHOP_MAX_QTY = 100;
+const FROST_SHOP_WEEK_LIMIT = 2;
 function frostShopOffer(id) { return FROST_SHOP.find(o => o.id === id) || null; }
 
 // ── Радиус АВТО в Мире ───────────────────────────────────────────────────
@@ -5610,7 +5610,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
-  SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_MAX_QTY, frostShopOffer,
+  SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,
   BOSS_HP_MULT, BOSS_ATK_MULT,

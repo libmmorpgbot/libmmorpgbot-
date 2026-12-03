@@ -16,11 +16,14 @@
 
 const { query, tx, hasColumn } = require('../index');
 const items = require('./items');
-const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, frostShopOffer, FROST_SHOP_MAX_QTY } = require('../../../shared/definitions');
+const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, FROST_SHOP, frostShopOffer, FROST_SHOP_WEEK_LIMIT, seasonWeekKey } = require('../../../shared/definitions');
 
 const ITEM = 'snowflake';
 
 async function ready() { return hasColumn('frost_rating', 'pending'); }
+// Миграция 062 (недельный лимит магазина) применена. Без неё магазин закрыт:
+// покупать без счётчика — значит без лимита.
+async function shopReady() { return hasColumn('frost_shop_buys', 'bought'); }
 
 // Положить `qty` снежинок в рюкзак. true — легли, false — места нет.
 async function _toBag(db, playerId, qty, sourceRef) {
@@ -95,21 +98,49 @@ class FrostError extends Error {
 }
 const ferr = (code, msg) => { throw new FrostError(code, msg); };
 
-// qty — сколько штук товара; у крутки — 1 или 10 (как на баннере).
-// Возвращает { offerId, qty, spent, item?, bonusSP?, gacha? } — gacha —
-// результат skins.roll для окна с выпавшими скинами.
-async function buy(db, playerId, offerId, qty) {
+// Сколько каждого товара игрок купил на этой неделе: { week, limit,
+// bought: { offerId: n } }. Окно «Мороз» рисует по нему «осталось N из 2».
+async function shopState(db, playerId, now = Date.now()) {
+  if (!await shopReady()) return null;
+  const week = seasonWeekKey(now);
+  const bought = {};
+  for (const o of FROST_SHOP) bought[o.id] = 0;
+  const { rows } = await query(db,
+    'SELECT offer_id, bought FROM frost_shop_buys WHERE player_id = $1 AND week = $2', [playerId, week]);
+  for (const r of rows) if (r.offer_id in bought) bought[r.offer_id] = Number(r.bought);
+  return { week, limit: FROST_SHOP_WEEK_LIMIT, bought };
+}
+
+// qty — сколько штук товара (не больше остатка недельного лимита); крутка —
+// только по одной. Возвращает { offerId, qty, spent, item?, bonusSP?, gacha?,
+// shop } — gacha — результат skins.roll для окна с выпавшими скинами, shop —
+// свежий shopState.
+async function buy(db, playerId, offerId, qty, now = Date.now()) {
   const offer = frostShopOffer(offerId);
   if (!offer) ferr('bad_offer', 'Такого товара нет');
   // Не указано — одна штука; указано — ровно столько (0, дробь, мусор — отказ,
   // а не «одна по умолчанию»).
-  let n = qty == null ? 1 : Number(qty);
-  if (!Number.isInteger(n)) ferr('bad_qty', 'Неверное количество');
-  if (offer.gacha && n >= 1) n = n === 10 ? 10 : 1;
-  if (!(n >= 1 && n <= FROST_SHOP_MAX_QTY)) ferr('bad_qty', 'Неверное количество');
+  const n = qty == null ? 1 : Number(qty);
+  if (!Number.isInteger(n) || n < 1 || n > FROST_SHOP_WEEK_LIMIT || (offer.gacha && n !== 1)) {
+    ferr('bad_qty', 'Неверное количество');
+  }
+  if (!await shopReady()) ferr('closed', 'Магазин временно закрыт');
   const spent = offer.price * n;
+  const week = seasonWeekKey(now);
 
+  // Порядок блокировок как везде: сначала игрок, потом его строка лимита.
   await items.lockPlayer(db, playerId);
+  await query(db, `INSERT INTO frost_shop_buys (player_id, week, offer_id) VALUES ($1, $2, $3)
+    ON CONFLICT (player_id, week, offer_id) DO NOTHING`, [playerId, week, offer.id]);
+  const { rows: lim } = await query(db, `SELECT bought FROM frost_shop_buys
+    WHERE player_id = $1 AND week = $2 AND offer_id = $3 FOR UPDATE`, [playerId, week, offer.id]);
+  const before = Number(lim[0].bought);
+  const left = Math.max(0, FROST_SHOP_WEEK_LIMIT - before);
+  if (left <= 0) ferr('limit', `Лимит на этой неделе исчерпан: ${FROST_SHOP_WEEK_LIMIT} шт.`);
+  if (n > left) ferr('limit', `На этой неделе можно купить ещё ${left} шт.`);
+  await query(db, `UPDATE frost_shop_buys SET bought = bought + $4, updated_at = now()
+    WHERE player_id = $1 AND week = $2 AND offer_id = $3`, [playerId, week, offer.id, n]);
+
   const ok = await items.removeQty(db, playerId, ITEM, spent,
     { reason: 'frost_shop', refType: 'frost_shop', refId: offer.id });
   if (!ok) ferr('not_enough', `Нужно ${spent} снежинок`);
@@ -117,7 +148,7 @@ async function buy(db, playerId, offerId, qty) {
   const out = { offerId: offer.id, qty: n, spent };
   if (offer.item) {
     const rowId = await items.add(db, playerId, offer.item,
-      { qty: (offer.qty || 1) * n, source: 'frost_shop', sourceRef: offer.id });
+      { qty: (offer.qty || 1) * n, source: 'frost_shop', sourceRef: `${offer.id}:${week}:${before + 1}` });
     if (rowId == null) ferr('no_room', 'Освободите место в рюкзаке');
     out.item = offer.item; out.itemQty = (offer.qty || 1) * n;
   }
@@ -132,6 +163,7 @@ async function buy(db, playerId, offerId, qty) {
     out.gacha = await require('./skins').roll(db, playerId, offer.gacha, n,
       { paidWith: { currency: 'snowflake', cost: spent } });
   }
+  out.shop = await shopState(db, playerId, now);
   return out;
 }
 
@@ -171,4 +203,4 @@ async function top(db, myPlayerId, limit = 50) {
   };
 }
 
-module.exports = { ready, award, deliverPending, top, buy, FrostError, ITEM };
+module.exports = { ready, award, deliverPending, top, buy, shopState, FrostError, ITEM };

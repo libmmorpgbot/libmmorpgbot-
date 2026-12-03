@@ -1897,6 +1897,9 @@ Object.assign(I18N_UI, {
   frostShopHaveFmt: { ru: 'У вас: <b>{n} ❄</b>', en: 'You have: <b>{n} ❄</b>', uk: 'У вас: <b>{n} ❄</b>', es: 'Tienes: <b>{n} ❄</b>', tr: 'Sende: <b>{n} ❄</b>', pt: 'Você tem: <b>{n} ❄</b>' },
   frostShopConfirmFmt: { ru: 'Купить «{what}» ×{n} за {cost} снежинок?', en: 'Buy «{what}» ×{n} for {cost} snowflakes?', uk: 'Купити «{what}» ×{n} за {cost} сніжинок?', es: '¿Comprar «{what}» ×{n} por {cost} copos?', tr: '«{what}» ×{n} için {cost} kar tanesi ödensin mi?', pt: 'Comprar «{what}» ×{n} por {cost} flocos?' },
   frostShopBoughtFmt: { ru: '❄ Куплено: {what} ×{n}', en: '❄ Bought: {what} ×{n}', uk: '❄ Куплено: {what} ×{n}', es: '❄ Comprado: {what} ×{n}', tr: '❄ Alındı: {what} ×{n}', pt: '❄ Comprado: {what} ×{n}' },
+  frostShopLeftFmt: { ru: 'Осталось: {n} из {max}', en: 'Left: {n} of {max}', uk: 'Залишилось: {n} з {max}', es: 'Quedan: {n} de {max}', tr: 'Kalan: {n} / {max}', pt: 'Restam: {n} de {max}' },
+  frostShopSoldOut: { ru: 'Лимит недели', en: 'Weekly limit', uk: 'Ліміт тижня', es: 'Límite semanal', tr: 'Haftalık sınır', pt: 'Limite semanal' },
+  frostShopWeekNote: { ru: 'Каждого товара — 2 в неделю, сброс в понедельник', en: '2 of each per week, resets on Monday', uk: 'Кожного товару — 2 на тиждень, скидання в понеділок', es: '2 de cada uno por semana, se reinicia el lunes', tr: 'Her üründen haftada 2, pazartesi sıfırlanır', pt: '2 de cada por semana, reinicia na segunda' },
   frostShopFailed: { ru: 'Покупка не удалась', en: 'Purchase failed', uk: 'Покупка не вдалася', es: 'La compra falló', tr: 'Satın alma başarısız', pt: 'A compra falhou' },
   passiveLevelUpToast: { ru: '↑ Пассивка +{n} ур.!', en: '↑ Passive +{n} lvl.!', uk: '↑ Пасивка +{n} рів.!', es: '↑ ¡Pasiva +{n} niv.!', tr: '↑ Pasif +{n} sv.!', pt: '↑ Passiva +{n} nív.!' },
 });
