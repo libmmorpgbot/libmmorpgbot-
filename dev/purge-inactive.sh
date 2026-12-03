@@ -98,6 +98,44 @@ read -r CONFIRM
 # нагрузка на базу, под которой тормозит игра. CONCURRENTLY: строится без
 # блокировки записи, игра идёт как шла. IF NOT EXISTS: повторный запуск
 # ничего не делает. Те же индексы — в миграции 059.
+# ── зависшие прошлые запуски ───────────────────────────────────────────────
+# Ctrl+C в веб-консоли не всегда доходит до базы: прошлое удаление может
+# продолжать выполняться на сервере базы. Оно держит блокировки на тех же
+# игроках (новые пачки ждут его) и не даёт достроить индексы (CONCURRENTLY
+# ждёт окончания всех старых транзакций). Находим такие сеансы и
+# предлагаем их остановить — их транзакция откатывается целиком.
+STUCK=$(psql "$URL" -qtA -F' | ' <<SQL
+SELECT pid, to_char(now() - xact_start, 'HH24:MI:SS'), left(regexp_replace(query, '\s+', ' ', 'g'), 70)
+  FROM pg_stat_activity
+ WHERE pid <> pg_backend_pid() AND datname = current_database() AND xact_start IS NOT NULL
+   AND (query ILIKE '%purge_ids%' OR query ILIKE '%DELETE FROM players%' OR query ILIKE '%CREATE INDEX CONCURRENTLY%_fk_idx%')
+ ORDER BY xact_start;
+SQL
+)
+if [ -n "$STUCK" ]; then
+  echo
+  echo "  ⚠ В базе ещё выполняются прошлые запуски удаления (pid | сколько идёт | запрос):"
+  echo "$STUCK" | sed 's/^/    /'
+  printf "  Остановить их? Их незаконченное удаление откатится. [да/нет]: "
+  read -r ANS
+  if [ "$ANS" = "да" ] || [ "$ANS" = "y" ] || [ "$ANS" = "yes" ]; then
+    for pid in $(echo "$STUCK" | cut -d'|' -f1); do
+      psql "$URL" -qtAc "SELECT pg_terminate_backend($pid)" >/dev/null && echo "    остановлен $pid"
+    done
+    sleep 2
+  else
+    echo "  Тогда новые пачки будут ждать их окончания."
+  fi
+fi
+
+# Нерабочие индексы — недостроенные CONCURRENTLY из прерванного запуска:
+# IF NOT EXISTS их пропустил бы, а база ими не пользуется. Сносим и строим
+# заново ниже.
+for idx in $(psql "$URL" -qtA -c "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE NOT i.indisvalid AND c.relname LIKE '%\_fk\_idx'"); do
+  echo "  Перестраиваю недостроенный индекс $idx…"
+  psql "$URL" -qc "DROP INDEX CONCURRENTLY IF EXISTS $idx" || true
+done
+
 echo
 echo "  Готовлю индексы (один раз, игру не блокирует)…"
 for spec in \
@@ -110,7 +148,8 @@ for spec in \
   "tournament_score_log(player_id)" "clan_bonus_xp(player_id)"; do
   tbl=${spec%%(*}; col=${spec#*(}; col=${col%)}
   psql "$URL" -qtAc "SELECT to_regclass('$tbl') IS NOT NULL" | grep -q t || continue
-  psql "$URL" -qc "CREATE INDEX CONCURRENTLY IF NOT EXISTS ${tbl}_${col}_fk_idx ON $tbl ($col)" \
+  printf "    %s(%s)… " "$tbl" "$col"
+  PGOPTIONS='-c client_min_messages=warning' psql "$URL" -qc "CREATE INDEX CONCURRENTLY IF NOT EXISTS ${tbl}_${col}_fk_idx ON $tbl ($col)" && echo ok \
     || echo "    ⚠ индекс $tbl($col) не создан — удаление будет медленнее"
 done
 
@@ -125,6 +164,7 @@ DONE=0; HEIRS=0; DISB=0
 echo
 echo "  Удаляю пачками по $BATCH…"
 while :; do
+  printf "    пачка… "
   OUT=$(psql "$URL" -v ON_ERROR_STOP=1 -qtA <<SQL
 BEGIN;
 CREATE TEMP TABLE purge_ids ON COMMIT DROP AS $IDS LIMIT $BATCH;
@@ -160,9 +200,9 @@ SQL
 ) || { echo "  ✗ Ошибка на пачке — уже удалено: $DONE. Запусти скрипт ещё раз, он продолжит." >&2; exit 1; }
   read -r N H C <<<"$(echo "$OUT" | grep -E '^[0-9]+ [0-9]+ [0-9]+$' | tail -1)"
   N=${N:-0}
-  [ "$N" -gt 0 ] || break
+  [ "$N" -gt 0 ] || { echo "больше нет"; break; }
   DONE=$((DONE + N)); HEIRS=$((HEIRS + ${H:-0})); DISB=$((DISB + ${C:-0}))
-  echo "    удалено $DONE из $TOTAL"
+  echo "удалено $DONE из $TOTAL"
 done
 
 echo
