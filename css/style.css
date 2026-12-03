@@ -4770,6 +4770,22 @@ canvas { display:block; width:100%; height:100%; }
 .snowcx-hp .gemcx-bonus { color: #ff8f9a; }
 .snowcx .gemcx-btn { background: linear-gradient(180deg, #4fb2f0, #2f84c4); border-color: #23679c; }
 .snowcx .gemcx-btn.all { background: linear-gradient(180deg, #8b5cf6, #6d3fd8); border-color: #5631b0; }
+/* «Мороз»: магазин снежинок (_frostShopHtml, js/ui.js). */
+.frs-have { margin-bottom: 8px; font-size: 13px; color: #a9cfe6; }
+.frs-have b { color: #fff; }
+.frs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.frs-card { display: flex; flex-direction: column; align-items: center; padding: 10px 8px; border-radius: 12px; text-align: center;
+  background: linear-gradient(170deg, rgba(110,200,255,.10), rgba(255,255,255,.02)); border: 1px solid rgba(120,200,255,.22); }
+.frs-ico { height: 46px; display: flex; align-items: center; justify-content: center; }
+.frs-img { width: 42px; height: 42px; object-fit: contain; filter: drop-shadow(0 0 8px rgba(120,200,255,.45)); }
+.frs-emo { font-size: 32px; line-height: 1; }
+.frs-name { margin: 4px 0 8px; min-height: 30px; font-size: 12px; font-weight: 800; color: #e4f6ff; line-height: 1.25; }
+.frs-btns { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+.frs-btn { width: 100%; padding: 7px 6px; border-radius: 8px; cursor: pointer; font-size: 12.5px; font-weight: 800; color: #fff;
+  background: linear-gradient(180deg, #4fb2f0, #2f84c4); border: 1px solid #23679c; }
+.frs-btn.x { background: linear-gradient(180deg, #2c6f9e, #1d4f74); border-color: #173d5a; font-size: 11.5px; }
+.frs-btn:disabled { opacity: .4; cursor: default; }
+#skn-result-ov.frs-over { position: fixed; z-index: 260; }
 /* «Мороз»: снежинка в карточке награды, недоставленные, кнопка в Кодекс. */
 .frp-rew-img { width: 30px; height: 30px; vertical-align: middle; filter: drop-shadow(0 0 6px rgba(120,200,255,.6)); }
 .frp-pending { margin-top: 6px; font-size: 12px; font-weight: 700; color: #ffd27a; }

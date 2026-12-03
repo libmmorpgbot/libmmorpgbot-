@@ -5070,6 +5070,10 @@ function netEliteRating() {
 function netFrostRating() {
   if (socket?.connected) socket.emit('frostRating');
 }
+// Магазин снежинок: купить qty штук товара (у крутки — 1 или 10).
+function netFrostShopBuy(id, qty) {
+  if (socket?.connected) socket.emit('frostShopBuy', { id, qty });
+}
 
 // ── Event boss + world drops ────────────────────────────────────────────────
 // worldDrops is the shared ground-loot pool (id -> {id,x,y,item}); the server
@@ -6215,6 +6219,12 @@ function _initGramHandlers(s) {
   });
   s.on('frostRatingError', ({ msg } = {}) => {
     if (typeof onFrostRatingError === 'function') onFrostRatingError(msg);
+  });
+  s.on('frostShopResult', (d) => {
+    if (typeof onFrostShopResult === 'function') onFrostShopResult(d || {});
+  });
+  s.on('frostShopError', ({ msg } = {}) => {
+    if (typeof onFrostShopError === 'function') onFrostShopError(msg);
   });
   s.on('ratingData', ({ tab, rows }) => {
     if (typeof onRatingData === 'function') onRatingData(tab, rows);

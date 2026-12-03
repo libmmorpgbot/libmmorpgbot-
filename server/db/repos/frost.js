@@ -16,7 +16,7 @@
 
 const { query, tx, hasColumn } = require('../index');
 const items = require('./items');
-const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL } = require('../../../shared/definitions');
+const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, frostShopOffer, FROST_SHOP_MAX_QTY } = require('../../../shared/definitions');
 
 const ITEM = 'snowflake';
 
@@ -86,6 +86,55 @@ async function deliverPending(db, playerId) {
   return { delivered: owed, pending: 0 };
 }
 
+// ── Магазин снежинок ────────────────────────────────────────────────────────
+// Снежинки из рюкзака — на товар (FROST_SHOP). Всё в одной транзакции
+// вызывающего: списание снежинок и выдача либо проходят вместе, либо нет
+// (нет места в рюкзаке — откатывается и списание).
+class FrostError extends Error {
+  constructor(code, msg) { super(msg); this.code = code; this.userMessage = msg; }
+}
+const ferr = (code, msg) => { throw new FrostError(code, msg); };
+
+// qty — сколько штук товара; у крутки — 1 или 10 (как на баннере).
+// Возвращает { offerId, qty, spent, item?, bonusSP?, gacha? } — gacha —
+// результат skins.roll для окна с выпавшими скинами.
+async function buy(db, playerId, offerId, qty) {
+  const offer = frostShopOffer(offerId);
+  if (!offer) ferr('bad_offer', 'Такого товара нет');
+  // Не указано — одна штука; указано — ровно столько (0, дробь, мусор — отказ,
+  // а не «одна по умолчанию»).
+  let n = qty == null ? 1 : Number(qty);
+  if (!Number.isInteger(n)) ferr('bad_qty', 'Неверное количество');
+  if (offer.gacha && n >= 1) n = n === 10 ? 10 : 1;
+  if (!(n >= 1 && n <= FROST_SHOP_MAX_QTY)) ferr('bad_qty', 'Неверное количество');
+  const spent = offer.price * n;
+
+  await items.lockPlayer(db, playerId);
+  const ok = await items.removeQty(db, playerId, ITEM, spent,
+    { reason: 'frost_shop', refType: 'frost_shop', refId: offer.id });
+  if (!ok) ferr('not_enough', `Нужно ${spent} снежинок`);
+
+  const out = { offerId: offer.id, qty: n, spent };
+  if (offer.item) {
+    const rowId = await items.add(db, playerId, offer.item,
+      { qty: (offer.qty || 1) * n, source: 'frost_shop', sourceRef: offer.id });
+    if (rowId == null) ferr('no_room', 'Освободите место в рюкзаке');
+    out.item = offer.item; out.itemQty = (offer.qty || 1) * n;
+  }
+  if (offer.bonusSP) {
+    await query(db, 'UPDATE player_progress SET bonus_sp = bonus_sp + $2, updated_at = now() WHERE player_id = $1',
+      [playerId, offer.bonusSP * n]);
+    out.bonusSP = offer.bonusSP * n;
+  }
+  if (offer.gacha) {
+    // Тот же бросок, гарант и выдача скинов в рюкзак, что за Liberty; в
+    // gacha_log — валюта «snowflake» и цена в снежинках.
+    out.gacha = await require('./skins').roll(db, playerId, offer.gacha, n,
+      { paidWith: { currency: 'snowflake', cost: spent } });
+  }
+  return out;
+}
+
 // Рейтинг мороза: первые `limit` по всем заработанным снежинкам и место самого
 // игрока, если он ниже. realPlayerSql — тот же фильтр тестовых аккаунтов, что
 // у прочих рейтингов.
@@ -122,4 +171,4 @@ async function top(db, myPlayerId, limit = 50) {
   };
 }
 
-module.exports = { ready, award, deliverPending, top, ITEM };
+module.exports = { ready, award, deliverPending, top, buy, FrostError, ITEM };

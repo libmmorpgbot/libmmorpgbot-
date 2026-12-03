@@ -757,6 +757,21 @@ module.exports = function registerProgression(s, safeOn) {
     const res = await frost.top(t, pid);
     s.socket.emit('frostRatingData', { ...res, delivered: got.delivered, status: require('../game/snowman').publicStatus() });
   }));
+  // Магазин снежинок (repos/frost.js buy). Снежинки и товар — свежим рюкзаком,
+  // очки навыков — свежими статами; крутка — тем же gachaResult, что баннер.
+  safeOn('frostShopBuy', ({ id, qty } = {}) => s.act('frostShopBuy', 'frostShopError', async (t, pid) => {
+    if (typeof id !== 'string') throw Object.assign(new Error('bad_offer'), { userMessage: 'Товар не выбран', code: 'bad_offer' });
+    const res = await require('../db/repos/frost').buy(t, pid, id, qty);
+    await s.pushItems(t);
+    if (res.bonusSP) { await s.pushProgress(t); await s.pushStats(t); }
+    if (res.gacha) {
+      await s.pushBalances(t);
+      s.socket.emit('gachaResult', { ...res.gacha, state: await require('../db/repos/skins').stateOf(t, pid) });
+    }
+    s.socket.emit('frostShopResult', { offerId: res.offerId, qty: res.qty, spent: res.spent,
+      item: res.item || null, itemQty: res.itemQty || 0, bonusSP: res.bonusSP || 0, gacha: !!res.gacha });
+    return res;
+  }, r => r && { offer: r.offerId, qty: r.qty, spent: r.spent }));
   // Только состояние снеговика — для кнопки в HUD при входе.
   safeOn('snowmanStatus', () => {
     s.socket.emit('snowmanStatus', require('../game/snowman').publicStatus());

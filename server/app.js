@@ -457,7 +457,7 @@ const HEAVY = new Set([
   'learnSkill', 'upgradeSkill', 'upgradeForeignSkill', 'learnPassive', 'upgradePassive', 'learnAdvSkill',
   'toggleAdvSkill', 'claimQuest', 'completeSpecialQuest', 'claimVipRewards', 'vipSync',
   'seasonRating', 'seasonSync', 'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
-  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim',
+  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'frostShopBuy', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim',
   'friendEventSync', 'friendEventClaim', 'dailyComboGuess', 'marketShare', 'marketShareLeft',
   'clanCreate', 'clanApply', 'clanApprove', 'clanDecline', 'clanKick', 'clanLeave',
   'clanDisband', 'clanTransferLeader', 'clanSetDescription', 'clanSearch', 'clanRequest',
@@ -553,6 +553,7 @@ for (const [channel, events] of Object.entries({
   ratingError: ['getRating'],
   eliteRatingError: ['eliteRating'],
   frostRatingError: ['frostRating'],
+  frostShopError: ['frostShopBuy'],
   locationError: ['enterLocation'],
   prefsError: ['savePrefs'],
   // NOT gramError. That channel flips a deposit modal waiting on its code into

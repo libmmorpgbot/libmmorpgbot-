@@ -1889,6 +1889,15 @@ Object.assign(I18N_UI, {
   frostToCodexBtn: { ru: '❄ Сдать в Кодекс', en: '❄ Put into Codex', uk: '❄ Здати в Кодекс', es: '❄ Al Códice', tr: '❄ Kodeks\'e ver', pt: '❄ Para o Códice' },
   frostRewCodex: { ru: 'в Кодекс', en: 'to Codex', uk: 'в Кодекс', es: 'al Códice', tr: 'Kodeks\'e', pt: 'ao Códice' },
   frostNoneNow: { ru: 'Снеговика сейчас нет', en: 'No snowman right now', uk: 'Сніговика зараз немає', es: 'Ahora no hay muñeco', tr: 'Şu an kardan adam yok', pt: 'Nenhum boneco agora' },
+  frostShopHdr: { ru: 'Магазин снежинок', en: 'Snowflake shop', uk: 'Магазин сніжинок', es: 'Tienda de copos', tr: 'Kar tanesi dükkânı', pt: 'Loja de flocos' },
+  frostShopHero: { ru: 'Героическая заточка', en: 'Heroic enhance stone', uk: 'Героїчне заточування', es: 'Piedra de mejora heroica', tr: 'Kahraman geliştirme taşı', pt: 'Pedra de refino heroica' },
+  frostShopSp: { ru: 'Очко навыков', en: 'Skill point', uk: 'Очко навичок', es: 'Punto de habilidad', tr: 'Yetenek puanı', pt: 'Ponto de habilidade' },
+  frostShopSpin: { ru: 'Крутка скинов за Либерти', en: 'Liberty skin spin', uk: 'Крутка скінів за Ліберті', es: 'Tirada de skins Liberty', tr: 'Liberty kostüm çekilişi', pt: 'Giro de skins Liberty' },
+  frostShopBag: { ru: 'Мешок Либерти', en: 'Liberty bag', uk: 'Мішок Ліберті', es: 'Bolsa Liberty', tr: 'Liberty kesesi', pt: 'Saco Liberty' },
+  frostShopHaveFmt: { ru: 'У вас: <b>{n} ❄</b>', en: 'You have: <b>{n} ❄</b>', uk: 'У вас: <b>{n} ❄</b>', es: 'Tienes: <b>{n} ❄</b>', tr: 'Sende: <b>{n} ❄</b>', pt: 'Você tem: <b>{n} ❄</b>' },
+  frostShopConfirmFmt: { ru: 'Купить «{what}» ×{n} за {cost} снежинок?', en: 'Buy «{what}» ×{n} for {cost} snowflakes?', uk: 'Купити «{what}» ×{n} за {cost} сніжинок?', es: '¿Comprar «{what}» ×{n} por {cost} copos?', tr: '«{what}» ×{n} için {cost} kar tanesi ödensin mi?', pt: 'Comprar «{what}» ×{n} por {cost} flocos?' },
+  frostShopBoughtFmt: { ru: '❄ Куплено: {what} ×{n}', en: '❄ Bought: {what} ×{n}', uk: '❄ Куплено: {what} ×{n}', es: '❄ Comprado: {what} ×{n}', tr: '❄ Alındı: {what} ×{n}', pt: '❄ Comprado: {what} ×{n}' },
+  frostShopFailed: { ru: 'Покупка не удалась', en: 'Purchase failed', uk: 'Покупка не вдалася', es: 'La compra falló', tr: 'Satın alma başarısız', pt: 'A compra falhou' },
   passiveLevelUpToast: { ru: '↑ Пассивка +{n} ур.!', en: '↑ Passive +{n} lvl.!', uk: '↑ Пасивка +{n} рів.!', es: '↑ ¡Pasiva +{n} niv.!', tr: '↑ Pasif +{n} sv.!', pt: '↑ Passiva +{n} nív.!' },
 });
 

@@ -6193,6 +6193,7 @@ function onFrostRatingData(data) {
   if (list) list.innerHTML = data && data.ready === false ? `<div class="rating-empty">${t('frostNotReady')}</div>` : _frostRatingHtml(data);
   if (data && data.delivered > 0) showEventBossBanner(tVars('frostDeliveredMsg', { n: data.delivered }), '#7fd4ff');
   _frostRenderMe();
+  _frostRenderShop();
 }
 
 // «В рюкзаке: N ❄ · место · всего» — N считается по рюкзаку (снежинки — обычный
@@ -6213,6 +6214,68 @@ function _frostRenderMe() {
 function onFrostRatingError(msg) {
   const list = document.getElementById('frost-list');
   if (list) list.innerHTML = `<div class="rating-empty">${_escHtml(msg || t('ratingErrorToast'))}</div>`;
+}
+
+// ── Магазин снежинок (FROST_SHOP, repos/frost.js buy) ──────────────────────
+let _frostShopBusy = false;
+function _frostShopIcon(o) {
+  if (o.item) {
+    const d = typeof _anyItemDef === 'function' ? _anyItemDef(o.item) : null;
+    if (d && d.img) return `<img class="frs-img" src="${d.img}" alt="">`;
+  }
+  if (o.bonusSP) return '<span class="frs-emo">⭐</span>';
+  if (o.gacha) return '<span class="frs-emo">🎰</span>';
+  return '<span class="frs-emo">🎁</span>';
+}
+function _frostShopName(o) {
+  const key = { frost_hero: 'frostShopHero', frost_sp: 'frostShopSp', frost_spin: 'frostShopSpin', frost_bag: 'frostShopBag' }[o.id];
+  return key ? t(key) : o.name;
+}
+function _frostShopHtml() {
+  if (typeof FROST_SHOP === 'undefined') return '';
+  const have = typeof _gemInvCount === 'function' ? _gemInvCount('snowflake') : 0;
+  const cards = FROST_SHOP.map(o => {
+    const btn = (q) => `<button class="frs-btn${q > 1 ? ' x' : ''}" ${have >= o.price * q && !_frostShopBusy ? '' : 'disabled'}
+      onclick="frostShopBuy('${o.id}', ${q})">${q > 1 ? '×' + q + ' · ' : ''}${o.price * q} ❄</button>`;
+    return `<div class="frs-card">
+      <div class="frs-ico">${_frostShopIcon(o)}</div>
+      <div class="frs-name">${_escHtml(_frostShopName(o))}</div>
+      <div class="frs-btns">${btn(1)}${btn(10)}</div>
+    </div>`;
+  }).join('');
+  return `<div class="frs-have">${tVars('frostShopHaveFmt', { n: have })}</div><div class="frs-grid">${cards}</div>`;
+}
+function _frostRenderShop() {
+  const el = document.getElementById('frost-shop');
+  if (el) el.innerHTML = _frostShopHtml();
+}
+async function frostShopBuy(id, qty) {
+  const o = typeof frostShopOffer === 'function' ? frostShopOffer(id) : null;
+  if (!o || _frostShopBusy) return;
+  const cost = o.price * qty;
+  if (!await gameConfirm(tVars('frostShopConfirmFmt', { what: _frostShopName(o), n: qty, cost }))) return;
+  _frostShopBusy = true; _frostRenderShop();
+  netFrostShopBuy(id, qty);
+  // Ответа нет (обрыв) — кнопки не должны остаться выключенными навсегда.
+  setTimeout(() => { if (_frostShopBusy) { _frostShopBusy = false; _frostRenderShop(); } }, 8000);
+}
+function onFrostShopResult(d) {
+  _frostShopBusy = false;
+  const o = typeof frostShopOffer === 'function' ? frostShopOffer(d.offerId) : null;
+  // Крутка показывает выпавшие скины своим окном (gachaResult, js/skins.js) —
+  // поднимаем его над окном «Мороз».
+  if (d.gacha) {
+    const ov = document.getElementById('skn-result-ov');
+    if (ov) { ov.classList.add('frs-over'); document.body.appendChild(ov); }
+  } else if (o) {
+    showEventBossBanner(tVars('frostShopBoughtFmt', { what: _frostShopName(o), n: d.qty }), '#7fd4ff');
+  }
+  // Рюкзак (inventorySync) приходит раньше этого ответа — числа уже свежие.
+  _frostRenderShop(); _frostRenderMe();
+}
+function onFrostShopError(msg) {
+  _frostShopBusy = false; _frostRenderShop();
+  showEventBossBanner('⚠ ' + (msg || t('frostShopFailed')), '#ff8a80');
 }
 
 function _closeFrostPanel() {
@@ -6245,6 +6308,9 @@ function openFrostPanel() {
       </div>
 
       <div id="frost-me" class="elp-me frp-me">…</div>
+
+      <div class="elp-sec-hdr frp-hdr">${t('frostShopHdr')}</div>
+      <div id="frost-shop">${_frostShopHtml()}</div>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostRewardsHdr')}</div>
       <div class="elp-rews">${rewards}</div>

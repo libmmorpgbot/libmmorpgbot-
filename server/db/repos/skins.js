@@ -90,7 +90,10 @@ async function equip(db, playerId, skinId) {
 // count — 1 или 10. Возвращает выпавшее по порядку: { skinId, rarity, isNew,
 // stars, refund } — refund > 0, когда скин уже на максимуме звёзд и повтор
 // вернулся Liberty.
-async function roll(db, playerId, bannerId, count) {
+// `paidWith` — крутка уже оплачена чем-то другим (магазин снежинок,
+// repos/frost.js): { currency, cost } для gacha_log, Liberty/GRAM не
+// списываются. Бросок, гарант и выдача — те же самые.
+async function roll(db, playerId, bannerId, count, { paidWith = null } = {}) {
   if (!await ready()) err('off', 'Гача ещё не включена на сервере');
   const banner = Object.hasOwn(GACHA_BANNERS, bannerId) ? GACHA_BANNERS[bannerId] : null;
   if (!banner) err('bad_banner', 'Неизвестный призыв');
@@ -98,13 +101,16 @@ async function roll(db, playerId, bannerId, count) {
 
   await items.lockPlayer(db, playerId);
 
-  const cost = banner.cost * n;
-  const paid = await money.spend(db, playerId, banner.currency, cost, {
-    reason: 'gacha_roll', refType: 'gacha', refId: banner.id,
-    idemKey: `gacha:${playerId}:${banner.id}:${crypto.randomUUID()}`,
-  });
-  if (!paid) {
-    err('no_money', `Нужно ${cost.toLocaleString('ru-RU')} ${banner.currency === 'gram' ? 'GRAM' : 'Liberty'}`);
+  const cost = paidWith ? paidWith.cost : banner.cost * n;
+  const currency = paidWith ? paidWith.currency : banner.currency;
+  if (!paidWith) {
+    const paid = await money.spend(db, playerId, banner.currency, cost, {
+      reason: 'gacha_roll', refType: 'gacha', refId: banner.id,
+      idemKey: `gacha:${playerId}:${banner.id}:${crypto.randomUUID()}`,
+    });
+    if (!paid) {
+      err('no_money', `Нужно ${cost.toLocaleString('ru-RU')} ${banner.currency === 'gram' ? 'GRAM' : 'Liberty'}`);
+    }
   }
 
   const { rows: pr } = await query(db,
@@ -157,11 +163,11 @@ async function roll(db, playerId, bannerId, count) {
     [playerId, JSON.stringify(pityAll)]);
   await query(db, `INSERT INTO gacha_log (player_id, banner, currency, cost, results)
                    VALUES ($1, $2, $3, $4, $5)`,
-    [playerId, banner.id, banner.currency, cost, JSON.stringify(results)]);
+    [playerId, banner.id, currency, cost, JSON.stringify(results)]);
 
   // GRAM-крутка засчитывается в VIP (полной ценой, как GRAM-магазин) — через
   // отметку в только что записанной строке gacha_log, см. creditGachaVip.
-  const vip = banner.currency === 'gram' ? await progression.creditGachaVip(db, playerId) : null;
+  const vip = currency === 'gram' ? await progression.creditGachaVip(db, playerId) : null;
 
   return { banner: banner.id, count: n, cost, results, refund: 0, pity, touchedActive: false, vip };
 }
