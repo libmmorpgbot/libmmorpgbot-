@@ -711,22 +711,29 @@ module.exports = function registerWorld(s, safeOn, deps) {
     }
   }
 
-  // ── снеговик повержен: льдинки ────────────────────────────────────────────
-  // Каждому, кто ударил хотя бы раз, — SNOWMAN_ICE_HIT, добившему —
-  // SNOWMAN_ICE_KILL (repos/frost.js). Тем, кто в игре, — пакет с новой
-  // суммой; всем — кто добил и сколько было участников.
+  // ── снеговик повержен: снежинки ───────────────────────────────────────────
+  // Каждому, кто ударил хотя бы раз, — SNOWMAN_ICE_HIT снежинок в рюкзак,
+  // добившему — SNOWMAN_ICE_KILL (repos/frost.js). Тем, кто в игре, —
+  // свежий рюкзак и пакет «сколько легло / сколько ждёт места»; всем — кто
+  // добил и сколько было участников.
   async function onSnowmanKill(result) {
     let paid = [];
     try {
       paid = await require('../db/repos/frost').award(result.snowmanId, result.hitters, result.killerTg);
     } catch (err) {
-      ops.alertError('snowman.award', 'Не удалось выдать льдинки за снеговика', err,
+      ops.alertError('snowman.award', 'Не удалось выдать снежинки за снеговика', err,
         { snowman: result.snowmanId, участников: (result.hitters || []).length }).catch(() => {});
       return;
     }
     for (const r of paid) {
       const sock = deps.socketForPlayerId && deps.socketForPlayerId(r.playerId);
-      if (sock) sock.emit('frostReward', { ice: r.ice, killer: r.killer, balance: r.balance, total: r.total, ex: result.ex, ey: result.ey });
+      if (!sock) continue;
+      // Транзакция выдачи уже закрыта — рюкзак читается и уходит сразу.
+      if (r.delivered > 0 && sock.data && sock.data.session) {
+        await sock.data.session.pushItems(null).catch(err => console.error('[snowman] pushItems:', err.message));
+      }
+      sock.emit('frostReward', { ice: r.ice, killer: r.killer, delivered: r.delivered, pending: r.pending,
+        total: r.total, ex: result.ex, ey: result.ey });
     }
     io.emit('snowmanKilled', { killer: s.username || '', players: (result.hitters || []).length });
     plog.log(s.playerId, 'snowmanKill', { snowman: result.snowmanId, участников: (result.hitters || []).length, выдано: paid.length });

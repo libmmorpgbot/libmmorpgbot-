@@ -1,0 +1,7 @@
+snowflake.png — "Snow flake" by mkwong98, OpenGameArt.org, CC0 1.0 Universal.
+https://opengameart.org/node/21412
+Public domain: free for commercial use, no attribution required.
+
+Processing: the white 128x128 original was shrunk to 112 px, tinted with a
+vertical ice-blue gradient, given a dark-blue outline and a soft blue glow,
+so it reads on light and dark item backgrounds alike.

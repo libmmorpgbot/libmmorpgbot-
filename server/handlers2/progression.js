@@ -747,11 +747,15 @@ module.exports = function registerProgression(s, safeOn) {
     });
   }));
 
-  // «Мороз»: где снеговик и когда следующий, льдинки игрока и рейтинг мороза
-  // (repos/frost.js) — одним пакетом для окна «Мороз».
+  // «Мороз»: где снеговик и когда следующий, место игрока и рейтинг мороза
+  // (repos/frost.js) — одним пакетом для окна «Мороз». Заодно доставляет
+  // снежинки, не влезшие в рюкзак раньше (frost.deliverPending).
   safeOn('frostRating', () => s.act('frostRating', 'frostRatingError', async (t, pid) => {
-    const res = await require('../db/repos/frost').top(t, pid);
-    s.socket.emit('frostRatingData', { ...res, status: require('../game/snowman').publicStatus() });
+    const frost = require('../db/repos/frost');
+    const got = await frost.deliverPending(t, pid);
+    if (got.delivered > 0) await s.pushItems(t);
+    const res = await frost.top(t, pid);
+    s.socket.emit('frostRatingData', { ...res, delivered: got.delivered, status: require('../game/snowman').publicStatus() });
   }));
   // Только состояние снеговика — для кнопки в HUD при входе.
   safeOn('snowmanStatus', () => {

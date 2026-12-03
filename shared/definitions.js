@@ -816,10 +816,11 @@ function eliteEventOn(now = Date.now()) {
 // после смерти прошлого.
 // Здоровье SNOWMAN_HP, любой удар по нему — ровно 1 урона (обычный, навык,
 // крит — неважно), поэтому добить его может только толпа. Сам не бьёт и не
-// ходит. Каждый, кто ударил хотя бы раз, получает SNOWMAN_ICE_HIT льдинок,
-// добивший — SNOWMAN_ICE_KILL (вместо, а не сверх). Льдинки копятся на счёте
-// (frost_rating.ice) — их будут менять на предметы; рейтинг мороза — по
-// всем заработанным (ice_total), трата места в рейтинге не отнимает.
+// ходит. Каждый, кто ударил хотя бы раз, получает SNOWMAN_ICE_HIT снежинок
+// (предмет `snowflake`) в рюкзак, добивший — SNOWMAN_ICE_KILL (вместо, а не
+// сверх). Снежинки сдаются в Кодекс: три набора snow_atk / snow_def / snow_hp
+// (GEM_CODEX). Рейтинг мороза — по всем заработанным (frost_rating.ice_total),
+// сдача в кодекс места в рейтинге не отнимает.
 // Логика — server/game/snowman.js, Room.spawnSnowman, repos/frost.js.
 const SNOWMAN_HP = 1000;
 const SNOWMAN_ICE_HIT = 1;
@@ -1292,6 +1293,12 @@ const CRAFT_MATS = [
   // (WORLD_CLOVER_CHANCE ниже); worldOnly убирает её из таблиц дропа
   // фарм-зон, где самоцветы перечислены списком «все gem».
   { id:'clover_coin', name:'Монета удачи', img:'/images/material/clover_coin.png', slot:'material', rarity:'epic', gem:true, worldOnly:true },
+  // Снежинка — за снеговика (событие «Мороз», server/game/snowman.js):
+  // ударившему SNOWMAN_ICE_HIT, добившему SNOWMAN_ICE_KILL. Сдаётся в три
+  // набора Кодекса (snow_atk / snow_def / snow_hp в GEM_CODEX ниже). Иконка —
+  // «Snow flake» (mkwong98, OpenGameArt, CC0), раскрашена; см.
+  // images/material/LICENSE-snowflake.txt.
+  { id:'snowflake', name:'Снежинка', img:'/images/material/snowflake.png', slot:'material', rarity:'epic' },
   // ── Teleport stone (bought from the merchant for Liberty, see
   // TELEPORT_STONE_PRICE below — not a drop) ──────────────────
   { id:'teleport_stone', name:'Камень телепортации', icon:'teleport', slot:'material', rarity:'rare' },
@@ -3643,7 +3650,14 @@ const GEM_CODEX = [
     { n: 80,  atk: 70 },
     { n: 200, atk: 110 },
   ] },
+  // Снежинки (снеговик, событие «Мороз») — три отдельных набора, в каждый
+  // сдаётся одна и та же снежинка (`item`), до SNOW_CODEX_MAX штук. Бонус не
+  // лесенкой, а за каждую штуку (`per`): 1 снежинка = +1 АТК / +1 ЗАЩ / +10 HP.
+  { id:'snow_atk', item:'snowflake', max:1000, per:{ atk: 1 },  tiers: [] },
+  { id:'snow_def', item:'snowflake', max:1000, per:{ def: 1 },  tiers: [] },
+  { id:'snow_hp',  item:'snowflake', max:1000, per:{ hp: 10 },  tiers: [] },
 ];
+const SNOW_CODEX_MAX = 1000;
 const GEM_CODEX_KEY = '_gems';
 // Сверх последнего порога сдавать незачем — сервер больше не берёт.
 const GEM_CODEX_MAX = 500;
@@ -3651,6 +3665,9 @@ const _GEM_CODEX_BY_ID = new Map(GEM_CODEX.map(g => [g.id, g]));
 function gemCodexEntry(id) { return _GEM_CODEX_BY_ID.get(id) || null; }
 // Потолок вида: свой `max` (монета удачи — 200) или общий GEM_CODEX_MAX.
 function gemCodexMax(id) { const g = gemCodexEntry(id); return (g && g.max) || GEM_CODEX_MAX; }
+// Какой предмет сдаётся в этот вид: у самоцветов — сам вид, у наборов
+// снежинок — общая снежинка (`item`).
+function gemCodexItem(id) { const g = gemCodexEntry(id); return g ? (g.item || g.id) : null; }
 // Сколько штук этого вида уже сдано (из колонки codex).
 function gemCodexCount(codex, id) {
   const g = codex && codex[GEM_CODEX_KEY];
@@ -3661,6 +3678,10 @@ function gemCodexBonusFor(id, count) {
   const out = { atk: 0, def: 0, hp: 0, atkSpeedPct: 0 };
   const g = gemCodexEntry(id);
   if (!g) return out;
+  if (g.per) {
+    out.atk = (g.per.atk || 0) * count; out.def = (g.per.def || 0) * count; out.hp = (g.per.hp || 0) * count;
+    return out;
+  }
   for (const t of g.tiers) {
     if (count < t.n) break;
     out.atk += t.atk || 0; out.def += t.def || 0; out.hp += t.hp || 0;
@@ -5619,7 +5640,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
-  GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
+  GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,
   ADV_SKILL_BOOK_CRAFT, BOOK_EXCHANGE, isExchangeBook, bookExchangeTargets, advBooksForClass,

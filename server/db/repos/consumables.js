@@ -16,7 +16,7 @@ const money = require('./money');
 const {
   ITEM_DEF, POTION_CAP, CP_POTION, CP_POTION_CAP, TELEPORT_CAST_MS, TELEPORT_STONE_PRICE, MERCHANT_SHOP,
   codexSetById, codexItemMeetsReq, codexTotalBonus,
-  gemCodexEntry, gemCodexCount, gemCodexMax, GEM_CODEX_KEY,
+  gemCodexEntry, gemCodexCount, gemCodexMax, gemCodexItem, GEM_CODEX_KEY,
 } = require('../../../shared/definitions');
 
 class UseError extends Error {
@@ -492,11 +492,14 @@ async function registerCodexGem(db, playerId, gemId, qty) {
   const codex = prog[0].codex || {};
   const have = gemCodexCount(codex, gemId);
   const take = Math.min(want, gemCodexMax(gemId) - have);
-  if (take <= 0) err('maxed', 'Этот самоцвет уже собран полностью');
+  // Наборы снежинок (snow_*) сдают общий предмет `snowflake`, самоцветы — себя.
+  const itemId = gemCodexItem(gemId);
+  const snow = itemId !== gemId;
+  if (take <= 0) err('maxed', snow ? 'Этот набор снежинок уже собран полностью' : 'Этот самоцвет уже собран полностью');
 
-  const ok = await items.removeQty(db, playerId, gemId, take,
+  const ok = await items.removeQty(db, playerId, itemId, take,
     { reason: 'codex_gem', refType: 'codex', refId: gemId });
-  if (!ok) err('not_enough', 'Не хватает самоцветов в сумке');
+  if (!ok) err('not_enough', snow ? 'Не хватает снежинок в сумке' : 'Не хватает самоцветов в сумке');
 
   const gems = { ...(codex[GEM_CODEX_KEY] || {}) };
   gems[gemId] = have + take;

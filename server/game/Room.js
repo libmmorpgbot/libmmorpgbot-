@@ -1036,7 +1036,7 @@ class Room {
 
   // Удар по снеговику: ровно 1 урона, без крита, вампиризма и эффектов.
   // Возвращает то же, что attackEnemy: { hp, dmg } или результат смерти с
-  // теми, кто бил (telegram id — по нему выдаются льдинки, repos/frost.js).
+  // теми, кто бил (telegram id — по нему выдаются снежинки, repos/frost.js).
   _hitSnowman(attacker, enemy) {
     attacker.lastAtkSeq = (attacker.lastAtkSeq || 0) + 1;
     enemy.hp = Math.max(0, enemy.hp - 1);

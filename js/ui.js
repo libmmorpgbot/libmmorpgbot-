@@ -2193,20 +2193,70 @@ function _gemTierText(t) {
     t.atkSpeedPct ? `+${Math.round(t.atkSpeedPct * 100)}% скор. атаки` : '',
   ].filter(Boolean).join(' · ');
 }
-async function gemCodexSubmit(id, all) {
+// `n` — сколько сдать (по умолчанию 1); all — всё, что есть, до потолка вида.
+// Наборы снежинок сдают общий предмет (gemCodexItem), самоцветы — себя.
+async function gemCodexSubmit(id, all, n) {
   if (typeof gemCodexCount !== 'function') return;
+  const itemId = typeof gemCodexItem === 'function' ? (gemCodexItem(id) || id) : id;
   const left = gemCodexMax(id) - gemCodexCount(player.codex || {}, id);
-  const have = _gemInvCount(id);
-  const qty = Math.min(all ? have : 1, left);
+  const have = _gemInvCount(itemId);
+  const qty = Math.min(all ? have : (n || 1), have, left);
   if (qty <= 0) return;
-  const mat = CRAFT_MATS.find(m => m.id === id);
-  if (all && qty > 1 && !await gameConfirm(`Сдать в кодекс ${qty} шт. «${mat ? mat.name : id}»? Камни будут уничтожены.`)) return;
+  const mat = CRAFT_MATS.find(m => m.id === itemId);
+  const what = itemId === id ? 'Камни будут уничтожены.' : 'Снежинки будут уничтожены.';
+  if (qty > 1 && !await gameConfirm(`Сдать в кодекс ${qty} шт. «${mat ? mat.name : itemId}»? ${what}`)) return;
   netRegisterCodexGem(id, qty);
+}
+
+// ── Снежинки (снеговик, событие «Мороз») ───────────────────────────────────
+// Три набора — атака, защита, здоровье, — в каждый сдаётся одна и та же
+// снежинка, до SNOW_CODEX_MAX штук; бонус за каждую штуку (GEM_CODEX: snow_*).
+const _SNOW_SET_UI = {
+  snow_atk: { name: 'Набор атаки',    per: '+1 АТК',  cls: 'atk' },
+  snow_def: { name: 'Набор защиты',   per: '+1 ЗАЩ',  cls: 'def' },
+  snow_hp:  { name: 'Набор здоровья', per: '+10 HP', cls: 'hp' },
+};
+function _snowCodexHtml() {
+  if (typeof GEM_CODEX === 'undefined') return '';
+  const sets = GEM_CODEX.filter(g => g.item === 'snowflake');
+  if (!sets.length) return '';
+  const codex = (player && player.codex) || {};
+  const have = _gemInvCount('snowflake');
+  const cards = sets.map(g => {
+    const ui = _SNOW_SET_UI[g.id] || { name: g.id, per: '', cls: '' };
+    const n = gemCodexCount(codex, g.id), max = gemCodexMax(g.id);
+    const cur = gemCodexBonusFor(g.id, n);
+    const pct = Math.round(n / max * 100);
+    const left = max - n;
+    const btn = (q, label) => `<button class="gemcx-btn" ${have >= q && left >= q ? '' : 'disabled'} onclick="gemCodexSubmit('${g.id}', false, ${q})">${label}</button>`;
+    return `<div class="gemcx-card snowcx-card snowcx-${ui.cls}">
+      <div class="gemcx-top">
+        <img class="gemcx-img" src="/images/material/snowflake.png" alt="">
+        <div class="gemcx-main">
+          <div class="gemcx-name">${ui.name} <span class="snowcx-per">· 1 ❄ = ${ui.per}</span></div>
+          <div class="gemcx-bonus">${_gemTierText(cur) || 'Бонуса пока нет'}</div>
+        </div>
+        <div class="gemcx-count"><b>${n}</b>/${max}</div>
+      </div>
+      <div class="codex-ms-bar"><div class="codex-ms-fill snowcx-fill" style="width:${pct}%"></div></div>
+      <div class="gemcx-actions">
+        ${left > 0 ? `${btn(1, '+1')}${btn(10, '+10')}${btn(100, '+100')}
+        <button class="gemcx-btn all" ${have > 0 ? '' : 'disabled'} onclick="gemCodexSubmit('${g.id}', true)">Все</button>`
+        : `<span class="gemcx-have">Собран полностью!</span>`}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="gemcx snowcx">
+    <div class="codex-ms-head"><span class="codex-ms-title">❄ Снежинки</span><span class="snowcx-have">В сумке: <b>${have}</b></span></div>
+    <div class="gemcx-hint">Снежинки дают за снеговика (кнопка «Мороз»). Каждый набор собирается отдельно, до ${typeof SNOW_CODEX_MAX !== 'undefined' ? SNOW_CODEX_MAX : 1000} снежинок в набор. Сданные снежинки уничтожаются.</div>
+    ${cards}
+  </div>`;
 }
 function _gemCodexHtml() {
   if (typeof GEM_CODEX === 'undefined') return '';
   const codex = (player && player.codex) || {};
-  const cards = GEM_CODEX.map(g => {
+  // Наборы снежинок (g.item) — своим блоком, _snowCodexHtml.
+  const cards = GEM_CODEX.filter(g => !g.item).map(g => {
     const mat = CRAFT_MATS.find(m => m.id === g.id) || { name: g.id, img: '' };
     const n = gemCodexCount(codex, g.id);
     const have = _gemInvCount(g.id);
@@ -2323,6 +2373,7 @@ function renderCodexPanel() {
       <div class="codex-total-label">Бонус кодекса · наборов завершено ${doneTotal}/${allSets.length}</div>
       <div class="codex-total-stats">${bonusParts.length ? bonusParts.join(' &nbsp; ') : '—'}</div>
     </div>
+    ${_snowCodexHtml()}
     ${_gemCodexHtml()}
     ${milestonesHtml}
     <div class="codex-toolbar">
@@ -6032,11 +6083,16 @@ function onSnowmanKilled({ killer, players }) {
 }
 
 // Свои льдинки за снеговика: цифра над героем и плашка сверху.
-function onFrostReward({ ice, killer, balance }) {
+function onFrostReward({ ice, killer, delivered, pending }) {
   if (player && typeof dmgNum === 'function') dmgNum(player.x, player.y - 60, `+${ice} ❄`, '#9fe4ff', 20);
   // Приходит сразу за snowmanKilled — та же плашка, уже со своей наградой.
-  showEventBossBanner(tVars(killer ? 'frostRewardKillMsg' : 'frostRewardMsg', { n: ice, total: balance }), '#7fd4ff');
-  if (_frostData && _frostData.me) _frostData.me.ice = balance;
+  // Рюкзак полон — снежинки ждут на сервере (frost_rating.pending), и об этом
+  // надо сказать, иначе награда выглядит пропавшей.
+  const msg = pending > 0 && !(delivered > 0)
+    ? tVars('frostRewardFullMsg', { n: pending })
+    : tVars(killer ? 'frostRewardKillMsg' : 'frostRewardMsg', { n: ice });
+  showEventBossBanner(msg, '#7fd4ff');
+  if (_frostData && _frostData.me) _frostData.me.pending = pending || 0;
   if (document.getElementById('frost-ov') && typeof netFrostRating === 'function') netFrostRating();
 }
 
@@ -6143,13 +6199,23 @@ function onFrostRatingData(data) {
   if (data && data.status) onSnowmanStatus(data.status);
   const list = document.getElementById('frost-list');
   if (list) list.innerHTML = data && data.ready === false ? `<div class="rating-empty">${t('frostNotReady')}</div>` : _frostRatingHtml(data);
+  if (data && data.delivered > 0) showEventBossBanner(tVars('frostDeliveredMsg', { n: data.delivered }), '#7fd4ff');
+  _frostRenderMe();
+}
+
+// «В рюкзаке: N ❄ · место · всего» — N считается по рюкзаку (снежинки — обычный
+// предмет), остальное — из рейтинга. Плюс недоставленные и кнопка в Кодекс.
+function _frostRenderMe() {
   const me = document.getElementById('frost-me');
-  if (me) {
-    const m = (data && data.me) || null;
-    me.innerHTML = m && m.total > 0
-      ? tVars('frostMyFmt', { ice: m.ice, rank: m.rank, total: m.total })
-      : t('frostNoIceYet');
-  }
+  if (!me) return;
+  const m = (_frostData && _frostData.me) || null;
+  const inBag = typeof _gemInvCount === 'function' ? _gemInvCount('snowflake') : 0;
+  let html = m && m.total > 0
+    ? tVars('frostMyFmt', { ice: inBag, rank: m.rank, total: m.total })
+    : (inBag > 0 ? tVars('frostMyFmt', { ice: inBag, rank: '—', total: 0 }) : t('frostNoIceYet'));
+  if (m && m.pending > 0) html += `<div class="frp-pending">${tVars('frostPendingFmt', { n: m.pending })}</div>`;
+  if (inBag > 0) html += `<button class="frp-codex-btn" onclick="_closeFrostPanel();openCodexPanel()">${t('frostToCodexBtn')}</button>`;
+  me.innerHTML = html;
 }
 
 function onFrostRatingError(msg) {
@@ -6170,7 +6236,7 @@ function openFrostPanel() {
   ov.className = 'elp-ov';
   ov.onclick = _closeFrostPanel;
   const rewards = [
-    { ico: '❄', val: `+${SNOWMAN_ICE_HIT}`, lbl: t('frostRewHit') },
+    { ico: '<img class="frp-rew-img" src="images/material/snowflake.png" alt="">', val: `+${SNOWMAN_ICE_HIT}`, lbl: t('frostRewHit') },
     { ico: '🏆', val: `+${SNOWMAN_ICE_KILL}`, lbl: t('frostRewKill') },
     { ico: '❤️', val: SNOWMAN_HP.toLocaleString('ru-RU'), lbl: t('frostRewHp') },
     { ico: '⚔️', val: '1', lbl: t('frostRewDmg') },
