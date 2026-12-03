@@ -118,7 +118,11 @@ if [ -n "$STUCK" ]; then
   echo "$STUCK" | sed 's/^/    /'
   printf "  Остановить их? Их незаконченное удаление откатится. [да/нет]: "
   read -r ANS
-  if [ "$ANS" = "да" ] || [ "$ANS" = "y" ] || [ "$ANS" = "yes" ]; then
+  # «да» в любом регистре, «д», y/yes — tr не умеет кириллицу, поэтому списком.
+  case "$(echo "$ANS" | tr -d ' ')" in
+    да|Да|ДА|дА|д|Д|y|Y|yes|Yes|YES) ANS=да ;;
+  esac
+  if [ "$ANS" = "да" ]; then
     for pid in $(echo "$STUCK" | cut -d'|' -f1); do
       psql "$URL" -qtAc "SELECT pg_terminate_backend($pid)" >/dev/null && echo "    остановлен $pid"
     done
