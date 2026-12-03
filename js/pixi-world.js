@@ -2595,15 +2595,58 @@ function _updateGwTowerObj(e, obj, ts) {
 }
 
 // ── Снеговик (событие «Мороз», server/game/snowman.js) ─────────────────────
-// Рисуется графикой целиком, как вышка: листа анимаций у него нет. Три снежных
-// кома, шляпа, шарф, морковка, руки-ветки машут, вокруг кружат снежинки.
+// Тело — пиксельный спрайт из открытых источников (images/monsters/Snowman,
+// CC0, см. LICENSE.txt там же). Кадр у него один, поэтому живость — кодом:
+// дышит (сжимается-вытягивается), трясётся и белеет от удара, вокруг кружат
+// снежинки, под ним морозное пятно. Пока картинка не загрузилась (или не
+// загрузилась вовсе) — рисуется графикой целиком, как раньше.
 // Полоса здоровья и подпись «★ Снеговик / hp из maxHp» — свои: по нему 1000
 // ударов, и сколько осталось — главное, что надо видеть.
+const _SNOWMAN_SRC = 'images/monsters/Snowman/snowman.png';
+const _SNOWMAN_SCALE = 3;                // 47x49 -> 141x147, целое — пиксели ровные
+let _snowmanTex = null, _snowmanImg = null;
+function _snowmanTexture() {
+  if (_snowmanTex) return _snowmanTex;
+  if (!_snowmanImg) {
+    _snowmanImg = new Image();
+    _snowmanImg.onload = () => {
+      const bt = PIXI.BaseTexture.from(_snowmanImg);
+      bt.scaleMode = PIXI.SCALE_MODES.NEAREST;
+      _snowmanTex = new PIXI.Texture(bt);
+    };
+    _snowmanImg.src = _SNOWMAN_SRC;
+  }
+  return null;
+}
+
+// Спрайт: морозное пятно и тень — в aura (она под спрайтом), тело — spr,
+// снежинки и полоса — в gfx поверх.
+function _drawSnowmanSprite(e, obj, tex, tm, hurt, shake, K, base) {
+  const { spr, gfx, lbl, aura } = obj;
+  const a = aura;
+  a.clear(); a.visible = true;
+  const pul = 0.5 + 0.5 * Math.sin(tm * 2.2);
+  for (let i = 5; i >= 1; i--) { a.beginFill(0x9fdcff, (0.03 + 0.02 * pul) * (6 - i)); a.drawEllipse(0, base, (30 + i * 10) * K, (30 + i * 10) * K * 0.4); a.endFill(); }
+  a.beginFill(0x000000, 0.35); a.drawEllipse(0, base, 30 * K, 9 * K); a.endFill();
+  if (spr.texture !== tex) spr.texture = tex;
+  spr.visible = true;
+  spr.anchor.set(0.5, 1);
+  // Дыхание: чуть шире — чуть ниже, и обратно; от удара — сплющивается.
+  const breath = Math.sin(tm * 2.4) * 0.025;
+  const squash = hurt ? 0.06 : 0;
+  spr.scale.set(_SNOWMAN_SCALE * (1 + breath + squash), _SNOWMAN_SCALE * (1 - breath - squash));
+  spr.x = shake; spr.y = base + 2;
+  spr.rotation = Math.sin(tm * 1.3) * 0.025;
+  spr.tint = hurt ? 0xd8f0ff : 0xffffff;
+  spr.alpha = 1;
+  // Полоса — на 16 px над макушкой; кольцо цели — под спрайтом, а не поверх.
+  const top = spr.y - 49 * _SNOWMAN_SCALE;
+  _snowmanOverlay(e, gfx, lbl, tm, K, base, top - 16, a);
+}
+
 function _updateSnowmanObj(e, obj, ts) {
   const { ct, spr, gfx, lbl, aura } = obj;
   ct.x = e.x; ct.y = e.y;
-  spr.visible = false;
-  if (aura && aura.visible) { aura.clear(); aura.visible = false; }
   if (obj.aeSpr) { obj.aeSpr.visible = false; obj.aeWhite.visible = false; obj.aeShadow.visible = false; }
   if (obj.pmSpr) obj.pmSpr.visible = false;
   const tm = ts * 0.001;
@@ -2613,6 +2656,10 @@ function _updateSnowmanObj(e, obj, ts) {
   const g = gfx;
   g.clear();
   const base = 30 * K;
+  const tex = _snowmanTexture();
+  if (tex) { _drawSnowmanSprite(e, obj, tex, tm, hurt, shake, K, base); return; }
+  spr.visible = false;
+  if (aura && aura.visible) { aura.clear(); aura.visible = false; }
   // Морозное пятно на земле.
   const pul = 0.5 + 0.5 * Math.sin(tm * 2.2);
   for (let i = 5; i >= 1; i--) { g.beginFill(0x9fdcff, (0.03 + 0.02 * pul) * (6 - i)); g.drawEllipse(0, base, (30 + i * 10) * K, (30 + i * 10) * K * 0.4); g.endFill(); }
@@ -2656,20 +2703,27 @@ function _updateSnowmanObj(e, obj, ts) {
   // Шляпа.
   g.beginFill(0x22222c); g.drawRect(x0 - 16 * K, -71 * K, 32 * K, 4 * K); g.drawRect(x0 - 10 * K, -90 * K, 20 * K, 20 * K); g.endFill();
   g.beginFill(0x3c8fd6); g.drawRect(x0 - 10 * K, -75 * K, 20 * K, 3.5 * K); g.endFill();
+  _snowmanOverlay(e, g, lbl, tm, K, base);
+}
+
+// Общее для спрайта и запасной графики: снежинки, полоса здоровья, кольцо
+// цели и подпись.
+function _snowmanOverlay(e, g, lbl, tm, K, base, barY, ringG) {
   // Снежинки по орбите — те, что сзади, тусклее.
   for (let i = 0; i < 9; i++) {
     const a = tm * 0.8 + i * 0.698, r = (34 + (i % 3) * 8) * K;
     const sx = Math.cos(a) * r, sy = -28 * K + Math.sin(a) * r * 0.35 + Math.sin(tm * 2 + i) * 6;
     g.beginFill(0xe8f7ff, Math.sin(a) < 0 ? 0.45 : 0.95); g.drawCircle(sx, sy, (1.6 + (i % 2)) * K); g.endFill();
   }
-  // Полоса здоровья над шляпой.
-  const bw = 100, by = -104 * K;
+  // Полоса здоровья над головой.
+  const bw = 100, by = barY != null ? barY : -104 * K;
   g.beginFill(0x000000, 0.6); g.drawRoundedRect(-bw / 2 - 2, by - 2, bw + 4, 11, 4); g.endFill();
   const pct = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1)));
   g.beginFill(0x7fd4ff); g.drawRoundedRect(-bw / 2, by, bw * pct, 7, 3); g.endFill();
   if (e.id === targetId && !targetIsPlayer) {
-    g.lineStyle(2.5, 0xff3c3c, 0.65 + 0.35 * Math.sin(tm * 6));
-    g.drawEllipse(0, base, 40 * K, 14 * K); g.lineStyle(0);
+    const rg = ringG || g;
+    rg.lineStyle(2.5, 0xff3c3c, 0.65 + 0.35 * Math.sin(tm * 6));
+    rg.drawEllipse(0, base, 40 * K, 14 * K); rg.lineStyle(0);
   }
   const txt = `★ ${e.name || 'Снеговик'}\n❄ ${Math.max(0, Math.round(e.hp || 0))} / ${e.maxHp || 0}`;
   if (lbl.text !== txt) lbl.text = txt;

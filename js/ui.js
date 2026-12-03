@@ -6085,23 +6085,10 @@ function drawFrostButton() {
   ctx.restore();
 }
 
-// Снеговик для окна — SVG, тем же видом, что в мире (_updateSnowmanObj).
-function _frostSnowmanSvg(px) {
-  return `<svg class="frp-snowman" width="${px}" height="${px}" viewBox="0 0 100 110" aria-hidden="true">
-    <ellipse cx="50" cy="104" rx="30" ry="6" fill="rgba(0,0,0,.35)"/>
-    <g stroke="#6b4423" stroke-width="3" stroke-linecap="round" fill="none">
-      <path class="frp-arm-l" d="M36 52 L14 38 M22 43 L18 34"/><path class="frp-arm-r" d="M64 52 L86 38 M78 43 L83 34"/>
-    </g>
-    <circle cx="50" cy="82" r="24" fill="#c9e4f5"/><circle cx="47" cy="79" r="21" fill="#f4fbff"/>
-    <circle cx="50" cy="50" r="17" fill="#c9e4f5"/><circle cx="48" cy="48" r="15" fill="#f4fbff"/>
-    <circle cx="50" cy="25" r="13" fill="#c9e4f5"/><circle cx="48.5" cy="23.5" r="11.5" fill="#f4fbff"/>
-    <g fill="#1d1d24"><circle cx="50" cy="44" r="2.2"/><circle cx="50" cy="52" r="2.2"/><circle cx="50" cy="60" r="2.2"/>
-      <circle cx="45.5" cy="21" r="2"/><circle cx="54.5" cy="21" r="2"/></g>
-    <path d="M50 24 L64 27 L50 29 Z" fill="#ff8a1f"/>
-    <rect x="36" y="34" width="28" height="6" rx="3" fill="#d8343f"/><path d="M56 38 L62 38 L64 50 L58 50 Z" fill="#b52632"/>
-    <rect x="35" y="11" width="30" height="4" fill="#22222c"/><rect x="41" y="-6" width="18" height="18" fill="#22222c"/>
-    <rect x="41" y="7" width="18" height="3.5" fill="#3c8fd6"/>
-  </svg>`;
+// Снеговик для окна — тот же спрайт, что в мире (images/monsters/Snowman,
+// CC0), увеличенный без сглаживания.
+function _frostSnowmanImg(px) {
+  return `<img class="frp-snowman" src="images/monsters/Snowman/snowman.png" alt="" width="${px}" height="${Math.round(px * 49 / 47)}">`;
 }
 
 function _frostTimerHtml() {
@@ -6194,7 +6181,7 @@ function openFrostPanel() {
     <div class="elp-scroll ov-scroll">
       <div class="elp-hero">
         <div class="elp-hero-aura frp-aura"></div>
-        ${_frostSnowmanSvg(104)}
+        ${_frostSnowmanImg(110)}
         <div class="elp-title frp-title">${t('frostTitle')}</div>
         <div id="frp-timer-box" class="elp-timer-box frp-timer-box">${_frostTimerHtml()}</div>
       </div>

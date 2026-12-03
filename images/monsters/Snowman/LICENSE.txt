@@ -1,0 +1,8 @@
+Snowman — "Snowman" by azzarc, OpenGameArt.org, CC0 1.0 Universal.
+https://opengameart.org/node/83792
+Public domain: free for commercial use, no attribution required.
+
+  snowman.png  <- snowman_1.png (64x64), cropped to its opaque area (47x49).
+                  Drawn at x3 with nearest-neighbour scaling (js/pixi-world.js,
+                  _updateSnowmanObj); idle bob, hit shake and snowflakes are
+                  added in code — the source is a single frame.
