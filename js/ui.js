@@ -6035,7 +6035,7 @@ function openElitePanel() {
 //  окно — openFrostPanel. Данные: snowmanStatus (рассылка при появлении и
 //  смерти), frostRating (рейтинг и свои льдинки, server/handlers2/progression.js).
 // ─────────────────────────────────────────────────────────
-let _frostStatus = null;       // { aliveFloor, hp, maxHp, nextAt, now }
+let _frostStatus = null;       // { aliveFloor, hp, maxHp, now }
 let _frostClockSkew = 0;
 let _frostData = null;         // последний ответ frostRating
 let _frostTick = null;
@@ -6050,17 +6050,12 @@ function _frostLocName(key) {
   return _eliteLocName(key);
 }
 
-// Строка под названием на кнопке: где снеговик (жив) или через сколько.
+// Строка под названием на кнопке: где снеговик, пока он жив. Таймера нет —
+// следующий появляется в случайный момент, и сервер срок не сообщает.
 function _frostHudLine() {
   const st = _frostStatus;
-  if (!st) return null;
-  const now = _frostNow();
-  if (st.aliveFloor) return { text: '● ' + _frostLocName(st.aliveFloor), color: '#9fe4ff', alive: true };
-  if (st.nextAt && st.nextAt > now) {
-    const left = _eliteFmtLeft(st.nextAt - now);
-    return { text: '⏱ ' + (left.startsWith('00:') ? left.slice(3) : left), color: '#d8f1ff', alive: false };
-  }
-  return null;
+  if (!st || !st.aliveFloor) return null;
+  return { text: '● ' + _frostLocName(st.aliveFloor), color: '#9fe4ff', alive: true };
 }
 
 function onSnowmanStatus(st) {
@@ -6155,11 +6150,8 @@ function _frostTimerHtml() {
     return `<div class="elp-timer-lbl elp-on">${t('frostAliveNow')}</div>
       <div class="frp-loc"><span class="elp-dot frp-dot"></span>${_escHtml(_frostLocName(st.aliveFloor))}</div>${hp}`;
   }
-  if (st.nextAt && st.nextAt > now) {
-    return `<div class="elp-timer-lbl">${t('frostNextIn')}</div>
-      <div class="elp-timer">${_eliteFmtLeft(st.nextAt - now)}</div>`;
-  }
-  return `<div class="elp-timer-lbl">${t('frostEveryHour')}</div>`;
+  return `<div class="elp-timer-lbl">${t('frostNoneNow')}</div>
+    <div class="frp-wait">${t('frostEveryHour')}</div>`;
 }
 
 function _frostRenderTimer() {

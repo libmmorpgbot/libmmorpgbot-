@@ -4641,6 +4641,7 @@ canvas { display:block; width:100%; height:100%; }
 .frp-timer-box .elp-timer-lbl.elp-on { color: #7ef08a; }
 .frp-timer-box .elp-timer { text-shadow: 0 0 16px rgba(110,200,255,.65); }
 .frp-timer-box .elp-timer-sub { color: #8fb3c8; }
+.frp-wait { margin-top: 6px; font-size: 13px; font-weight: 700; color: #cfe9ff; line-height: 1.35; }
 .frp-loc { margin-top: 6px; font-size: 17px; font-weight: 900; color: #e4f6ff; }
 .frp-dot { background: #6fd2ff; box-shadow: 0 0 8px #6fd2ff; }
 .frp-hdr { color: #7fc6ec; }

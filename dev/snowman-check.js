@@ -129,8 +129,9 @@ head('расписание');
   snowman.init({ io, roomOf });
   let st = snowman.publicStatus();
   eq(st.aliveFloor, null, 'после старта сервера никого нет');
-  ok(inWindow(st.nextAt, T0), 'первый — через 40-60 минут после старта');
-  clock = st.nextAt;
+  ok(!('nextAt' in st), 'срок следующего игрокам не отдаётся (таймера нет)');
+  ok(inWindow(snowman.nextAt(), T0), 'первый — через 40-60 минут после старта');
+  clock = snowman.nextAt();
   emitted.length = 0;
   const s1 = snowman.spawnNow();
   ok(s1 && s1.enemy, 'в срок появляется');
@@ -140,7 +141,7 @@ head('расписание');
     'в чат — «Снеговик появился: <где>»', chatLine && chatLine[1].text);
   st = snowman.publicStatus();
   ok(st.aliveFloor && st.hp === SNOWMAN_HP, 'статус: где стоит и сколько здоровья', JSON.stringify(st));
-  eq(st.nextAt, null, 'пока жив — следующего срока нет');
+  eq(snowman.nextAt(), null, 'пока жив — следующего срока нет');
   eq(snowman.spawnNow(), null, 'второго, пока жив первый, не ставит');
 
   clock += 3 * 3600e3;                 // простоял три часа, никто не добил
@@ -154,8 +155,9 @@ head('расписание');
   sr.removePlayer('w');
   ok(emitted.some(([ev, m]) => ev === 'snowmanStatus' && m.aliveFloor === null), 'смерть разослана статусом');
   st = snowman.publicStatus();
-  ok(inWindow(st.nextAt, tDeath), 'следующий — через 40-60 минут после смерти', `${((st.nextAt - tDeath) / 60e3).toFixed(1)} мин`);
-  clock = st.nextAt;
+  ok(inWindow(snowman.nextAt(), tDeath), 'следующий — через 40-60 минут после смерти', `${((snowman.nextAt() - tDeath) / 60e3).toFixed(1)} мин`);
+  ok(!('nextAt' in st), 'и в статусе после смерти срока нет');
+  clock = snowman.nextAt();
   ok(snowman.spawnNow(), 'в срок появляется новый');
 
   // Локация случайная: за много появлений встречаются все пять.

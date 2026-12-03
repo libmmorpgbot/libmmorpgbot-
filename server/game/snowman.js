@@ -54,18 +54,21 @@ function aliveFloor() {
   return null;
 }
 
-// Для клиента: ключ этажа, где снеговик жив (и его здоровье), и когда
-// следующий (null, пока жив: срок считается от его смерти). Рассылается всем при появлении и смерти — по нему кнопка
-// «Мороз» в HUD показывает «жив / через сколько».
+// Для клиента: ключ этажа, где снеговик жив, и его здоровье. Рассылается
+// всем при появлении и смерти — по нему кнопка «Мороз» показывает, где он.
+// Срок следующего НЕ отдаётся: «таймер не показывать, появляется рандомно» —
+// его не должно быть видно ни на экране, ни в сетевом пакете.
 function publicStatus() {
   const f = aliveFloor();
   const info = f != null && _roomOf(f).snowmanInfo ? _roomOf(f).snowmanInfo() : null;
   return {
     aliveFloor: f != null ? (_FLOOR_KEY[f] || null) : null,
     hp: info ? info.hp : null, maxHp: info ? info.maxHp : null,
-    nextAt: _nextAt || null, now: _clock(),
+    now: _clock(),
   };
 }
+// Только для сервера и проверок: когда следующий (null, пока жив).
+function nextAt() { return _nextAt || null; }
 function _broadcast() { if (_io) _io.emit('snowmanStatus', publicStatus()); }
 
 function _schedule(at) {
@@ -121,4 +124,4 @@ function stop() {
 
 function _setClock(fn) { _clock = fn || (() => Date.now()); }
 
-module.exports = { init, stop, spawnNow, publicStatus, aliveFloor, respawnAt, _setClock, SNOWMAN_FLOORS };
+module.exports = { init, stop, spawnNow, publicStatus, nextAt, aliveFloor, respawnAt, _setClock, SNOWMAN_FLOORS };
