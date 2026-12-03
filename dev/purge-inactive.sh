@@ -12,6 +12,11 @@
 # Вернуть нельзя. Поэтому сперва показывает, кто попадает под удаление, и
 # ничего не трогает, пока не напишешь УДАЛИТЬ.
 #
+# Перед удалением создаёт недостающие индексы под внешние ключи на players
+# (CONCURRENTLY, игру не блокирует) и удаляет пачками по BATCH (500) — с
+# прогрессом «удалено N из M». Прерванный запуск (Ctrl+C) теряет только
+# текущую пачку; повторный запуск продолжит с оставшихся.
+#
 # «Не заходил» — последняя активность: вход (players.last_login_at, миграция
 # 058), изменение игрока или его прогресса (позиция пишется каждые 20 секунд,
 # пока игрок в игре) — так что тот, кто сейчас играет, под удаление не
@@ -86,14 +91,44 @@ printf "  Напиши УДАЛИТЬ, чтобы продолжить: "
 read -r CONFIRM
 [ "$CONFIRM" = "УДАЛИТЬ" ] || { echo "  Отменено, ничего не удалено."; exit 1; }
 
+# ── индексы под внешние ключи на players ───────────────────────────────────
+# Без них удаление каждого игрока заставляет базу целиком просматривать чат,
+# личные сообщения, историю рынка и ещё десяток таблиц (каскад и проверка
+# ключа ищут строки этого игрока) — на 13 тысячах аккаунтов это часы и
+# нагрузка на базу, под которой тормозит игра. CONCURRENTLY: строится без
+# блокировки записи, игра идёт как шла. IF NOT EXISTS: повторный запуск
+# ничего не делает. Те же индексы — в миграции 059.
 echo
-echo "  Удаляю…"
-psql "$URL" -v ON_ERROR_STOP=1 -q <<SQL
-BEGIN;
-CREATE TEMP TABLE purge_ids ON COMMIT DROP AS $IDS;
+echo "  Готовлю индексы (один раз, игру не блокирует)…"
+for spec in \
+  "chat_messages(player_id)" "clan_chat(player_id)" \
+  "direct_messages(sender_id)" "direct_messages(pair_hi)" \
+  "market_listings(buyer_id)" "clan_allocations(allocated_by)" \
+  "clan_applications(player_id)" "unmatched_deposits(resolved_player_id)" \
+  "clan_contributions(player_id)" "clan_nexum_log(player_id)" "clan_nexum_log(by_id)" \
+  "guild_boss_summons(summoned_by)" "guild_boss_summons(killed_by)" "guild_boss_rewards(player_id)" \
+  "tournament_score_log(player_id)" "clan_bonus_xp(player_id)"; do
+  tbl=${spec%%(*}; col=${spec#*(}; col=${col%)}
+  psql "$URL" -qtAc "SELECT to_regclass('$tbl') IS NOT NULL" | grep -q t || continue
+  psql "$URL" -qc "CREATE INDEX CONCURRENTLY IF NOT EXISTS ${tbl}_${col}_fk_idx ON $tbl ($col)" \
+    || echo "    ⚠ индекс $tbl($col) не создан — удаление будет медленнее"
+done
 
--- Клан удалённого лидера — сильнейшему из оставшихся (лидер один,
--- clan_members_leader_key: старого сперва в рядовые).
+# ── удаление пачками ───────────────────────────────────────────────────────
+# По BATCH аккаунтов за транзакцию: прогресс виден, база не держит одну
+# гигантскую транзакцию, а прерванный запуск (Ctrl+C) теряет только текущую
+# пачку — уже удалённые остаются удалёнными, повторный запуск продолжит.
+# Список неактивных пересчитывается перед каждой пачкой: кто зашёл в игру,
+# пока идёт удаление, из него выпадает.
+BATCH="${BATCH:-500}"
+DONE=0; HEIRS=0; DISB=0
+echo
+echo "  Удаляю пачками по $BATCH…"
+while :; do
+  OUT=$(psql "$URL" -v ON_ERROR_STOP=1 -qtA <<SQL
+BEGIN;
+CREATE TEMP TABLE purge_ids ON COMMIT DROP AS $IDS LIMIT $BATCH;
+
 CREATE TEMP TABLE purge_heirs ON COMMIT DROP AS
 SELECT DISTINCT ON (m.clan_id) m.clan_id, h.player_id AS heir
   FROM clan_members m
@@ -106,29 +141,30 @@ UPDATE clan_members SET role = 'member'
 UPDATE clan_members c SET role = 'leader'
   FROM purge_heirs h WHERE c.clan_id = h.clan_id AND c.player_id = h.heir;
 
--- Кланы, где останутся одни удаляемые, — распустить.
 CREATE TEMP TABLE purge_clans ON COMMIT DROP AS
 SELECT clan_id FROM clan_members GROUP BY clan_id
 HAVING bool_and(player_id IN (SELECT id FROM purge_ids));
 
--- Таблицы, которые держат игрока без каскада.
 DELETE FROM market_listings WHERE seller_id IN (SELECT id FROM purge_ids) OR buyer_id IN (SELECT id FROM purge_ids);
 UPDATE clan_allocations SET allocated_by = NULL WHERE allocated_by IN (SELECT id FROM purge_ids);
 UPDATE unmatched_deposits SET resolved_player_id = NULL WHERE resolved_player_id IN (SELECT id FROM purge_ids);
 DELETE FROM gram_tx WHERE player_id IN (SELECT id FROM purge_ids);
 DELETE FROM ledger  WHERE player_id IN (SELECT id FROM purge_ids);
-
--- Всё остальное — каскадом вместе с игроком.
 DELETE FROM players WHERE id IN (SELECT id FROM purge_ids);
-
 DELETE FROM clan_applications WHERE clan_id IN (SELECT clan_id FROM purge_clans);
 DELETE FROM clans WHERE id IN (SELECT clan_id FROM purge_clans);
 
-SELECT 'удалено аккаунтов: ' || (SELECT count(*) FROM purge_ids)
-    || ', передано кланов: ' || (SELECT count(*) FROM purge_heirs)
-    || ', распущено кланов: ' || (SELECT count(*) FROM purge_clans) AS "Итог";
+SELECT (SELECT count(*) FROM purge_ids) || ' ' || (SELECT count(*) FROM purge_heirs) || ' ' || (SELECT count(*) FROM purge_clans);
 COMMIT;
 SQL
+) || { echo "  ✗ Ошибка на пачке — уже удалено: $DONE. Запусти скрипт ещё раз, он продолжит." >&2; exit 1; }
+  read -r N H C <<<"$(echo "$OUT" | grep -E '^[0-9]+ [0-9]+ [0-9]+$' | tail -1)"
+  N=${N:-0}
+  [ "$N" -gt 0 ] || break
+  DONE=$((DONE + N)); HEIRS=$((HEIRS + ${H:-0})); DISB=$((DISB + ${C:-0}))
+  echo "    удалено $DONE из $TOTAL"
+done
+
 echo
-echo "  ✓ Готово."
+echo "  ✓ Готово: удалено аккаунтов: $DONE, передано кланов: $HEIRS, распущено кланов: $DISB."
 echo
