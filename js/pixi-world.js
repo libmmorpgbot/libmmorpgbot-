@@ -612,11 +612,46 @@ function _dropGpuState() {
 function pixiWebglSupported() {
   try {
     const probe = document.createElement('canvas');
-    return !!(probe.getContext('webgl2') || probe.getContext('webgl')
-      || probe.getContext('experimental-webgl'));
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl')
+      || probe.getContext('experimental-webgl');
+    _releaseProbe(gl);
+    return !!gl;
   } catch (e) {
     return false;
   }
+}
+
+// ── пробный контекст отдаём сразу ───────────────────────────────────────────
+// Браузер держит ограниченное число живых WebGL-контекстов на страницу, и когда
+// их становится больше, он отбирает САМЫЙ СТАРЫЙ — то есть контекст игры.
+// Пробы выше и в pixiWebglDiagnosis создавались на каждой попытке и жили до
+// сборки мусора: каждая проверка «есть ли WebGL» сама подталкивала игру к
+// потере контекста, ради которой проверка и делалась. PixiJS в своей пробе
+// делает ровно это же.
+function _releaseProbe(gl) {
+  try {
+    const ext = gl && gl.getExtension('WEBGL_lose_context');
+    if (ext) ext.loseContext();
+  } catch (e) { /* нечего отдавать */ }
+}
+
+// ── PixiJS запоминает «WebGL нет» навсегда ──────────────────────────────────
+// Renderer.test() — это isWebGLSupported(), а та кэширует ответ в замыкании на
+// всё время жизни страницы, И ОТРИЦАТЕЛЬНЫЙ ТОЖЕ. Если в момент самого первого
+// pixiInit GPU на мгновение не выдал контекст (Telegram открыл Mini App, пока
+// GPU-процесс перезапускался; приложение стартовало в фоне), кэш становится
+// false — и каждое следующее new PIXI.Application бросает «Unable to
+// auto-detect a suitable renderer», хотя WebGL давно вернулся. Все пять
+// попыток восстановления сгорали на закэшированном «нет», и в алерты уходило
+// «сдались после 5 попыток — webgl2 ok · webgl1 ok» — сотни раз в сутки.
+// Воспроизведено на настоящем клиенте: два отказа getContext при старте — и
+// мир не поднимается уже никогда.
+//
+// Поэтому спрашиваем каждый раз заново, своей пробой (она отдаёт контекст
+// сразу). Если WebGL действительно нет, конструктор рендерера упадёт сам, и
+// это обычная неудачная попытка — её подберёт _pixiRetry.
+if (typeof PIXI !== 'undefined' && PIXI.Renderer && typeof PIXI.Renderer.test === 'function') {
+  PIXI.Renderer.test = (opts) => !(opts && opts.forceCanvas) && pixiWebglSupported();
 }
 
 // Rebuild the world renderer. Returns the canvas element it is now drawing on,
@@ -642,6 +677,7 @@ function pixiWebglSupported() {
 // handed a different one. So the element is replaced. cloneNode(false) carries
 // the id, class and styling across and brings none of the listeners, none of
 // the history, and no context at all — which is precisely what is wanted.
+const _recoverReported = new Set();
 function pixiRecover(oldCanvas) {
   const alive = _pixiApp && !_ctxLost;
   const app = _pixiApp;
@@ -666,8 +702,19 @@ function pixiRecover(oldCanvas) {
   } catch (err) {
     _pixiApp = null;
     _ctxLost = true;
-    if (typeof window.__reportClientError === 'function') {
-      window.__reportClientError('pixi-recover', err && err.message, err && err.stack);
+    // Старый элемент — обратно на место. Иначе в DOM стоит новый, а глобальный
+    // `canvas` (js/game.js меняет его только при успехе) указывает на
+    // отцепленный старый: следующая попытка видит у него parentNode === null и
+    // возвращает null, ничего не пробуя, — и так все оставшиеся. Одна неудача
+    // превращалась в пять, и отчёт приходил с «canvas 0x0».
+    try { if (fresh.parentNode) fresh.parentNode.replaceChild(oldCanvas, fresh); } catch (e) { /* DOM ушёл */ }
+    // Один раз на каждый текст ошибки за страницу: теперь каждая попытка
+    // действительно пробует, и упрямо больное устройство иначе присылало бы
+    // одно и то же на каждой из них.
+    const msg = String((err && err.message) || err);
+    if (!_recoverReported.has(msg) && typeof window.__reportClientError === 'function') {
+      _recoverReported.add(msg);
+      window.__reportClientError('pixi-recover', msg, err && err.stack);
     }
     return null;
   }
@@ -689,6 +736,7 @@ function pixiWebglDiagnosis(canvasEl) {
       if (info) out.push(String(gl1.getParameter(info.UNMASKED_RENDERER_WEBGL)).slice(0, 80));
       if (gl1.isContextLost && gl1.isContextLost()) out.push('probe context already lost');
     }
+    _releaseProbe(gl1);
     if (canvasEl) out.push(`canvas ${canvasEl.clientWidth}x${canvasEl.clientHeight}`);
   } catch (err) {
     out.push('probe threw: ' + (err && err.message));

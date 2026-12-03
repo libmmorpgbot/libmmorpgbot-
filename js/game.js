@@ -3803,7 +3803,15 @@ document.addEventListener('visibilitychange', () => {
   // «нет», pixiRecover не найдёт элемент, и пять попыток сгорят впустую, чтобы
   // показать баннер «графика не запустилась» игре, которая просто ещё
   // грузилась.
-  if (canvas && !pixiAlive() && !_pixiRetryTimer) _pixiRetry(canvas, null);
+  //
+  // И после того, как попытки кончились, — тоже: возвращение из фона и есть
+  // тот момент, когда GPU снова выдаёт контекст, поэтому здесь начинается
+  // новый круг попыток, а не повтор баннера. Отчёт при этом второй раз не
+  // уходит (_pixiReported), а при успехе баннер снимается (_pixiRebuild).
+  if (canvas && !pixiAlive() && !_pixiRetryTimer) {
+    if (_pixiRetries >= _PIXI_MAX_RETRIES) { _pixiRetries = 0; _pixiNoWebglStreak = 0; }
+    _pixiRetry(canvas, null);
+  }
   // Coming back to the foreground: requestAnimationFrame (and with it,
   // update()/render()) is paused for the entire time the tab is hidden, but
   // socket messages still get processed as they arrive, so a fatal
@@ -3830,6 +3838,14 @@ document.addEventListener('visibilitychange', () => {
 let _pixiRetries = 0;
 let _pixiRetryTimer = null;
 const _PIXI_MAX_RETRIES = 5;
+// Consecutive "no WebGL at all" answers — see _pixiRetry.
+let _pixiNoWebglStreak = 0;
+// Each give-up is reported ONCE per page. After giving up, the watchdog (every
+// few seconds) and every return from the background call _pixiRetry again,
+// and each of those used to land straight in _pixiGiveUp and send the same
+// "сдались после 5 попыток" again — one broken phone was a stream of alerts
+// ("повторилось 10 раз за 5 мин"). Nothing new is learned from the repeats.
+const _pixiReported = { dead: false, unsupported: false };
 // resize() is defined inside the load listener because it closes over the app
 // element; a rebuild needs to call it, so it is published here.
 let _doResize = null;
@@ -3850,6 +3866,11 @@ function _pixiRebuild() {
   if (_doResize) _doResize(true);
   buildTileCanvas();
   _pixiRetries = 0;
+  _pixiNoWebglStreak = 0;
+  // The world is back, so the "графика не запустилась" banner is no longer
+  // true. Only the renderer's own (src 'gfx'); the watchdog withdraws its own.
+  const box = document.getElementById('gfx-dead');
+  if (box && box.dataset.src === 'gfx') box.remove();
   return true;
 }
 
@@ -3861,17 +3882,30 @@ function _pixiRetry(canvasEl, err) {
   // each throwing the same "Unable to auto-detect a suitable renderer" — a
   // dozen seconds of pointless work and a stack trace in the alerts topic for
   // a phone that was never going to render anything. Say so once and stop.
+  //
+  // But ONE "no" is not a verdict. Asked at the wrong instant — the GPU process
+  // restarting, Telegram opening the Mini App mid-switch — a perfectly good
+  // phone answers no here too, and that used to be final: the player got
+  // "этот браузер не поддерживает WebGL" for the rest of the session on a
+  // device that had WebGL back a few hundred milliseconds later. So the
+  // verdict needs two no's in a row, a retry apart; a genuinely disabled
+  // WebGL costs one extra 400ms wait, and still produces a single report.
   if (!pixiWebglSupported()) {
-    if (typeof window.__reportClientError === 'function') {
-      window.__reportClientError('pixi-unsupported',
-        `на устройстве нет WebGL — ${pixiWebglDiagnosis(canvasEl)}`);
+    if (_pixiNoWebglStreak++ >= 1) {
+      if (!_pixiReported.unsupported && typeof window.__reportClientError === 'function') {
+        _pixiReported.unsupported = true;
+        window.__reportClientError('pixi-unsupported',
+          `на устройстве нет WebGL — ${pixiWebglDiagnosis(canvasEl)}`);
+      }
+      _pixiRetries = _PIXI_MAX_RETRIES;
+      _pixiGiveUp({ unsupported: true });
+      return;
     }
-    _pixiRetries = _PIXI_MAX_RETRIES;
-    _pixiGiveUp({ unsupported: true });
-    return;
+  } else {
+    _pixiNoWebglStreak = 0;
   }
 
-  if (_pixiRetries === 0 && err && typeof window.__reportClientError === 'function') {
+  if (_pixiRetries === 0 && err && !_pixiNoWebglStreak && typeof window.__reportClientError === 'function') {
     // Reported on the FIRST failure, with the device's own explanation, so a
     // phone that cannot start the world is visible in the alerts topic rather
     // than only in a screenshot somebody happens to send.
@@ -3952,7 +3986,8 @@ function _gfxBanner(src, text, actionLabel, action) {
 
 function _pixiGiveUp({ unsupported = false } = {}) {
   // The unsupported case has already reported itself, with a better message.
-  if (!unsupported && typeof window.__reportClientError === 'function') {
+  if (!unsupported && !_pixiReported.dead && typeof window.__reportClientError === 'function') {
+    _pixiReported.dead = true;
     window.__reportClientError('pixi-dead',
       `сдались после ${_PIXI_MAX_RETRIES} попыток — ${pixiWebglDiagnosis(canvas)}`);
   }
