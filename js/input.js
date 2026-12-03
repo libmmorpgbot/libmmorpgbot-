@@ -185,11 +185,19 @@ function getStarterBonusBtnPos() {
   return { x: mb.x, y: mb.y + mb.h + 6, w: mb.w, h: mb.h };
 }
 
-// Бывший слот «Элитный» под «Бонусом». Кнопку убрали с экрана, слот
+// «Мороз» (снеговик и рейтинг мороза, openFrostPanel, js/ui.js). Встаёт
+// на место «Бонуса», когда набор уже забран, иначе — под ним.
+function getFrostBtnPos() {
+  const bb = getStarterBonusBtnPos();
+  const bonusOn = typeof _starterBonusAvailable === 'function' && _starterBonusAvailable();
+  return bonusOn ? { x: bb.x, y: bb.y + bb.h + 6, w: bb.w, h: bb.h } : bb;
+}
+
+// Бывший слот «Элитный» под «Морозом». Кнопку убрали с экрана, слот
 // схлопнут до нулевой высоты: от него строятся список пати и панель Guild War.
 function getEliteBtnPos() {
-  const bb = getStarterBonusBtnPos();
-  return { x: bb.x, y: bb.y + bb.h, w: bb.w, h: 0 };
+  const fb = getFrostBtnPos();
+  return { x: fb.x, y: fb.y + fb.h, w: fb.w, h: 0 };
 }
 
 function getPartyLeaveBtnPos() {
@@ -751,6 +759,16 @@ function _checkStarterBonusBtnTouch(cx, cy) {
   return false;
 }
 
+function _checkFrostBtnTouch(cx, cy) {
+  if (typeof player === 'undefined' || !player || !player.type) return false;
+  const fb = getFrostBtnPos();
+  if (cx >= fb.x && cx <= fb.x + fb.w && cy >= fb.y && cy <= fb.y + fb.h) {
+    if (typeof openFrostPanel === 'function') openFrostPanel();
+    return true;
+  }
+  return false;
+}
+
 function _checkFriendBtnTouch(cx, cy) {
   if (!_friendBtnVisible()) return false;
   const fb = getFriendBtnPos();
@@ -936,6 +954,7 @@ function onTS(e) {
     if (_checkSeasonBonusBtnTouch(p.x, p.y)) continue;
     if (_checkMailBonusBtnTouch(p.x, p.y)) continue;
     if (_checkStarterBonusBtnTouch(p.x, p.y)) continue;
+    if (_checkFrostBtnTouch(p.x, p.y)) continue;
     if (_checkPartyBtnTouch(p.x, p.y)) continue;
     if (_checkAutoBtnTouch(p.x, p.y, t.identifier)) continue;
     if (_checkAttackBtnTouch(p.x, p.y)) continue;
@@ -1032,6 +1051,7 @@ function onMD(e) {
   if (_checkSeasonBonusBtnTouch(p.x, p.y)) return;
   if (_checkMailBonusBtnTouch(p.x, p.y)) return;
   if (_checkStarterBonusBtnTouch(p.x, p.y)) return;
+  if (_checkFrostBtnTouch(p.x, p.y)) return;
   if (_checkPartyBtnTouch(p.x, p.y)) return;
   if (_checkAutoBtnTouch(p.x, p.y, 'mouse')) return;
   if (_checkAttackBtnTouch(p.x, p.y)) return;

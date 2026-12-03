@@ -747,6 +747,17 @@ module.exports = function registerProgression(s, safeOn) {
     });
   }));
 
+  // «Мороз»: где снеговик и когда следующий, льдинки игрока и рейтинг мороза
+  // (repos/frost.js) — одним пакетом для окна «Мороз».
+  safeOn('frostRating', () => s.act('frostRating', 'frostRatingError', async (t, pid) => {
+    const res = await require('../db/repos/frost').top(t, pid);
+    s.socket.emit('frostRatingData', { ...res, status: require('../game/snowman').publicStatus() });
+  }));
+  // Только состояние снеговика — для кнопки в HUD при входе.
+  safeOn('snowmanStatus', () => {
+    s.socket.emit('snowmanStatus', require('../game/snowman').publicStatus());
+  });
+
   // Рейтинг турнира — каждый, кто играл в сетке: +1 за любую победу в матче,
   // +5 за победу в турнире (repos/tournament.js). Вместе с таблицей — место
   // самого игрока, даже если он ниже первой сотни.

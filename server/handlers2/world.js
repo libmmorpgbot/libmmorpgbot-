@@ -711,6 +711,27 @@ module.exports = function registerWorld(s, safeOn, deps) {
     }
   }
 
+  // ── снеговик повержен: льдинки ────────────────────────────────────────────
+  // Каждому, кто ударил хотя бы раз, — SNOWMAN_ICE_HIT, добившему —
+  // SNOWMAN_ICE_KILL (repos/frost.js). Тем, кто в игре, — пакет с новой
+  // суммой; всем — кто добил и сколько было участников.
+  async function onSnowmanKill(result) {
+    let paid = [];
+    try {
+      paid = await require('../db/repos/frost').award(result.snowmanId, result.hitters, result.killerTg);
+    } catch (err) {
+      ops.alertError('snowman.award', 'Не удалось выдать льдинки за снеговика', err,
+        { snowman: result.snowmanId, участников: (result.hitters || []).length }).catch(() => {});
+      return;
+    }
+    for (const r of paid) {
+      const sock = deps.socketForPlayerId && deps.socketForPlayerId(r.playerId);
+      if (sock) sock.emit('frostReward', { ice: r.ice, killer: r.killer, balance: r.balance, total: r.total, ex: result.ex, ey: result.ey });
+    }
+    io.emit('snowmanKilled', { killer: s.username || '', players: (result.hitters || []).length });
+    plog.log(s.playerId, 'snowmanKill', { snowman: result.snowmanId, участников: (result.hitters || []).length, выдано: paid.length });
+  }
+
   async function onKill(result) {
     if (!result || !result.killed) return;
 
@@ -742,6 +763,9 @@ module.exports = function registerWorld(s, safeOn, deps) {
       dmg: result.dmg, isCrit: result.isCrit,
       ex: result.ex, ey: result.ey, color: result.color,
     });
+
+    // Снеговик: ни опыта, ни золота, ни лута — только льдинки всем, кто бил.
+    if (result.snowman) { onSnowmanKill(result); return; }
 
     // A guild-war tower is captured rather than killed, and a race boss ends
     // the round — neither pays a reward.

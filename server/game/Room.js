@@ -12,7 +12,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         SAFE_ZONE_REGEN_PER_SEC, BUTTERFLIES_TICK_PCT, BUTTERFLIES_TICK_PCT_PVP,
         petSkillOf, PET_SKILL_PERIOD_MS, PET_SKILL_DUR_MS, UPGRADE_STEP,
         ATK_SLOW_CLASSES, ATK_SLOW_SEC, atkSlowStack, upgLvlCapped, skillDefDownOf,
-        DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT,
+        DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
   dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT,
 } = require('../../shared/definitions');
@@ -685,7 +685,7 @@ const ENEMY_RESTATE_TICKS = 80;
 function _fullEnemyEntry(e) {
   return {
     id: e.id, idx: e._idx, eid: e.eid, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp,
-    name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!e.elite, aggro: e.aggro,
+    name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!(e.elite || e.snowman), aggro: e.aggro,
     aggroR: e.aggroR, spd: e.spd, rlvl: e.rlvl || 0,
     atkAnimTimer: e._atkPulse ? e.atkAnimTimer : 0,
   };
@@ -929,7 +929,7 @@ class Room {
   // живые и мёртвые (вид и точка от смерти не меняются), не боссы и только
   // заданной полосы уровней.
   eliteCandidates(minLvl = ELITE_MOB_LVL_MIN, maxLvl = ELITE_MOB_LVL_MAX) {
-    return this.enemies.filter(e => !e.elite && !e.isBoss && !e.ignoresSafeZone && !e.guildWar
+    return this.enemies.filter(e => !e.elite && !e.snowman && !e.isBoss && !e.ignoresSafeZone && !e.guildWar
       && (e.rlvl || 0) >= minLvl && (e.rlvl || 0) <= maxLvl);
   }
 
@@ -989,6 +989,65 @@ class Room {
   isEliteAlive() {
     const e = this._eliteId ? this._enemyMap.get(this._eliteId) : null;
     return !!(e && e.hp > 0);
+  }
+
+  // ── Снеговик (событие «Мороз») ─────────────────────────────────────────
+  // Один на весь сервер — когда и куда, решает server/game/snowman.js, комната
+  // только ставит его и сообщает о смерти (onDeath, из тика — как у элитного).
+  // Стоит на месте и не бьёт; любой удар по нему — 1 урона (_hitSnowman), и
+  // комната запоминает всех, кто ударил: им — льдинки (handlers2/world.js).
+  spawnSnowman(onDeath) {
+    if (this.isSnowmanAlive()) return null;
+    const pool = this.eliteCandidates(1, 9999);
+    if (!pool.length) return null;
+    const tpl = pool[Math.floor(Math.random() * pool.length)];
+    let x = tpl.spawnX, y = tpl.spawnY;
+    const at = this._nearestWalkable(x, y);
+    if (at) { x = at.x; y = at.y; }
+    const e = {
+      id: `snowman_${this.floor}_${Date.now()}`,
+      eid: 'snowman', name: 'Снеговик', color: '#dff3ff',
+      snowman: true, isBoss: false, arm: tpl.arm, rlvl: 0,
+      size: 30, maxHp: SNOWMAN_HP, hp: SNOWMAN_HP,
+      atk: 0, def: 0, spd: 0, xp: 0, gold: 0,
+      x, y, spawnX: x, spawnY: y,
+      atkTimer: 1, hurtTimer: 0, atkAnimTimer: 0,
+      aggro: false, aggroR: 0, ccImmune: true,
+      _sx: x, _sy: y, _shp: SNOWMAN_HP,
+      _hitters: new Map(),
+      _idx: this._allocIdx(),
+    };
+    this.enemies.push(e);
+    this._enemyMap.set(e.id, e);
+    this._snowmanId = e.id;
+    this._onSnowmanDeath = onDeath || null;
+    return e;
+  }
+
+  isSnowmanAlive() {
+    const e = this._snowmanId ? this._enemyMap.get(this._snowmanId) : null;
+    return !!(e && e.hp > 0);
+  }
+
+  snowmanInfo() {
+    const e = this._snowmanId ? this._enemyMap.get(this._snowmanId) : null;
+    return e && e.hp > 0 ? { hp: e.hp, maxHp: e.maxHp, hitters: e._hitters.size } : null;
+  }
+
+  // Удар по снеговику: ровно 1 урона, без крита, вампиризма и эффектов.
+  // Возвращает то же, что attackEnemy: { hp, dmg } или результат смерти с
+  // теми, кто бил (telegram id — по нему выдаются льдинки, repos/frost.js).
+  _hitSnowman(attacker, enemy) {
+    attacker.lastAtkSeq = (attacker.lastAtkSeq || 0) + 1;
+    enemy.hp = Math.max(0, enemy.hp - 1);
+    if (attacker.telegramId) enemy._hitters.set(String(attacker.telegramId), attacker.username || '');
+    if (enemy.hp > 0) return { hp: enemy.hp, dmg: 1, isCrit: false };
+    return {
+      killed: true, snowman: true, at: Date.now(), dmg: 1, isCrit: false,
+      ex: enemy.x, ey: enemy.y, color: enemy.color, eid: enemy.eid, arm: enemy.arm,
+      snowmanId: enemy.id, killerTg: attacker.telegramId ? String(attacker.telegramId) : null,
+      hitters: [...enemy._hitters.keys()],
+    };
   }
 
   isEventBossAlive() {
@@ -2014,7 +2073,7 @@ class Room {
       }
       out.push({
         id: e.id, eid: e.eid, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp,
-        name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!e.elite, aggro: e.aggro,
+        name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!(e.elite || e.snowman), aggro: e.aggro,
         aggroR: e.aggroR, spd: e.spd, rlvl: e.rlvl || 0,
       });
       // Known — but `full: false`. See the two meanings of _eKnown above.
@@ -2479,6 +2538,18 @@ class Room {
         // с этажа, а следующего — через 60-70 минут и, возможно, в другом
         // крыле — заводит общий на весь сервер планировщик (server/game/
         // elite.js), которому здесь и сообщается о смерти.
+        // Снеговик: убирается, о смерти узнаёт планировщик (server/game/snowman.js).
+        if (e.snowman) {
+          if (!e._evtRemove) {
+            e._evtRemove = true;
+            this._evtPurge = true;
+            if (this._snowmanId === e.id) this._snowmanId = null;
+            const cb = this._onSnowmanDeath;
+            this._onSnowmanDeath = null;
+            if (cb) { try { cb(this.floor, e); } catch (err) { console.error('[snowman] onDeath:', err.message); } }
+          }
+          return;
+        }
         if (e.elite) {
           if (!e._evtRemove) {
             e._evtRemove = true;
@@ -2535,7 +2606,8 @@ class Room {
       // Guild War tower: stationary for the Room's entire lifetime — no
       // targeting, no movement, no attack, no leash. Damage/capture applies
       // via attackEnemy/skillAttackEnemy, which don't go through this loop.
-      if (e.guildWar) return;
+      // Снеговик — так же: стоит, не бьёт, не возвращается домой.
+      if (e.guildWar || e.snowman) return;
 
       // Corridor monsters while no race is running: there is nobody inside the
       // tower to see, so the target search below can only ever come back empty.
@@ -3096,7 +3168,8 @@ class Room {
       // он один, он в центре, он размером 60, и вся битва идёт вокруг него.
       // Как обычный монстр он резался по ENEMY_AOI_R2 — и «моргал», появляясь
       // и пропадая, стоило отойти к краю круга.
-      if (e.isBoss || e.guildWar) { this._bossBuf.push(e); continue; }
+      // Снеговик — туда же: его ищет весь этаж, и он один.
+      if (e.isBoss || e.guildWar || e.snowman) { this._bossBuf.push(e); continue; }
       // Same empty-arm skip as the AI loop above: nobody in that arm could
       // possibly have it inside their AOI query, so indexing it here would
       // be pure waste.
@@ -5628,6 +5701,7 @@ class Room {
     const _reach = 350 + (enemy.size || 0);
     if (rdx * rdx + rdy * rdy > _reach * _reach) return this._refuse(attacker, 'out_of_range');
     if (!this._hasLOS(attacker.x, attacker.y, enemy.x, enemy.y)) return this._refuse(attacker, 'no_los');
+    if (enemy.snowman) return this._hitSnowman(attacker, enemy);
     // Guild War tower: only a clanned attacker from a DIFFERENT clan than the
     // current owner may damage it — checked here, inside Room.js rather than
     // in the handler, since this needs to run before damage is computed.
@@ -5759,6 +5833,7 @@ class Room {
     const mult = this._skillMultFor(attacker, key);
     if (!(mult > 0)) return null;
     if (!this._skillCastGate(attacker, key, 'e:' + enemyId)) return null;
+    if (enemy.snowman) return this._hitSnowman(attacker, enemy);
     // Same defDown discount as attackEnemy above.
     let _effDef2 = (enemy.defDownTimer || 0) > 0 ? Math.round(enemy.def * 0.8) : enemy.def;
     // «Смертоносность» (adv assassin Q) — ignores 50% of THIS hit's effective

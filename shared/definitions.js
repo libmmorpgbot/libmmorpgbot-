@@ -810,6 +810,20 @@ function eliteEventOn(now = Date.now()) {
   return now >= ELITE_EVENT_START_AT && now < ELITE_EVENT_END_AT;
 }
 
+// ── Снеговик (событие «Мороз») ────────────────────────────────────────────
+// Элитный монстр-снеговик: один на весь сервер, появляется в начале каждого
+// часа в случайной открытой локации (если прошлый ещё жив — остаётся он).
+// Здоровье SNOWMAN_HP, любой удар по нему — ровно 1 урона (обычный, навык,
+// крит — неважно), поэтому добить его может только толпа. Сам не бьёт и не
+// ходит. Каждый, кто ударил хотя бы раз, получает SNOWMAN_ICE_HIT льдинок,
+// добивший — SNOWMAN_ICE_KILL (вместо, а не сверх). Льдинки копятся на счёте
+// (frost_rating.ice) — их будут менять на предметы; рейтинг мороза — по
+// всем заработанным (ice_total), трата места в рейтинге не отнимает.
+// Логика — server/game/snowman.js, Room.spawnSnowman, repos/frost.js.
+const SNOWMAN_HP = 1000;
+const SNOWMAN_ICE_HIT = 1;
+const SNOWMAN_ICE_KILL = 5;
+
 // ── Радиус АВТО в Мире ───────────────────────────────────────────────────
 // Круг вокруг точки, где игрок встал (или включил АВТО): цель берётся только
 // внутри него, а когда бить некого — персонаж возвращается в точку. Игрок
@@ -5555,6 +5569,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
+  SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,
   BOSS_HP_MULT, BOSS_ATK_MULT,

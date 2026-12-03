@@ -5978,6 +5978,250 @@ function openElitePanel() {
   if (typeof netEliteRating === 'function') netEliteRating();
 }
 
+// ─────────────────────────────────────────────────────────
+//  МОРОЗ — снеговик раз в час и рейтинг мороза.
+//  Кнопка в левой колонке под «Бонусом» (getFrostBtnPos, js/input.js),
+//  окно — openFrostPanel. Данные: snowmanStatus (рассылка при появлении и
+//  смерти), frostRating (рейтинг и свои льдинки, server/handlers2/progression.js).
+// ─────────────────────────────────────────────────────────
+let _frostStatus = null;       // { aliveFloor, hp, maxHp, nextAt, now }
+let _frostClockSkew = 0;
+let _frostData = null;         // последний ответ frostRating
+let _frostTick = null;
+
+function _frostNow() { return Date.now() + _frostClockSkew; }
+
+// Строка под названием на кнопке: где снеговик (жив) или через сколько.
+function _frostHudLine() {
+  const st = _frostStatus;
+  if (!st) return null;
+  const now = _frostNow();
+  if (st.aliveFloor) return { text: '● ' + _eliteLocName(st.aliveFloor), color: '#9fe4ff', alive: true };
+  if (st.nextAt && st.nextAt > now) {
+    const left = _eliteFmtLeft(st.nextAt - now);
+    return { text: '⏱ ' + (left.startsWith('00:') ? left.slice(3) : left), color: '#d8f1ff', alive: false };
+  }
+  return null;
+}
+
+function onSnowmanStatus(st) {
+  if (!st) return;
+  if (Number.isFinite(st.now)) _frostClockSkew = st.now - Date.now();
+  _frostStatus = st;
+  _frostRenderTimer();
+}
+
+function onSnowmanSpawned({ floor }) {
+  if (typeof showEventBossBanner === 'function') {
+    showEventBossBanner(tVars('frostSpawnedMsg', { loc: _eliteLocName(floor) }), '#7fd4ff');
+  }
+}
+
+function onSnowmanKilled({ killer, players }) {
+  if (typeof showEventBossBanner === 'function') {
+    showEventBossBanner(tVars('frostKilledMsg', { name: killer || '?', n: players || 0 }), '#7fd4ff');
+  }
+}
+
+// Свои льдинки за снеговика: цифра над героем и плашка сверху.
+function onFrostReward({ ice, killer, balance }) {
+  if (player && typeof dmgNum === 'function') dmgNum(player.x, player.y - 60, `+${ice} ❄`, '#9fe4ff', 20);
+  // Приходит сразу за snowmanKilled — та же плашка, уже со своей наградой.
+  showEventBossBanner(tVars(killer ? 'frostRewardKillMsg' : 'frostRewardMsg', { n: ice, total: balance }), '#7fd4ff');
+  if (_frostData && _frostData.me) _frostData.me.ice = balance;
+  if (document.getElementById('frost-ov') && typeof netFrostRating === 'function') netFrostRating();
+}
+
+function drawFrostButton() {
+  if (!player || !player.type) return;
+  const fb = getFrostBtnPos();
+  const F = 'system-ui, -apple-system, Arial';
+  const line = _frostHudLine();
+  const tnow = Date.now();
+  const pulse = 0.5 + 0.5 * Math.sin(tnow / (line && line.alive ? 220 : 480));
+  ctx.save();
+  // Ледяная плашка с бегущим бликом.
+  const sweep = (Math.sin(tnow / 1400) + 1) / 2;
+  const grad = ctx.createLinearGradient(fb.x, fb.y, fb.x + fb.w, fb.y + fb.h);
+  grad.addColorStop(0, '#0b1d2c');
+  grad.addColorStop(Math.max(0, sweep - 0.3), '#123047');
+  grad.addColorStop(sweep, line && line.alive ? '#3d9fd6' : '#24658f');
+  grad.addColorStop(Math.min(1, sweep + 0.3), '#123047');
+  grad.addColorStop(1, '#091722');
+  ctx.fillStyle = grad;
+  roundRect(ctx, fb.x, fb.y, fb.w, fb.h, 9); ctx.fill();
+  ctx.strokeStyle = `rgba(150,220,255,${(0.55 + 0.35 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, fb.x, fb.y, fb.w, fb.h, 9); ctx.stroke();
+  if (line && line.alive) {
+    ctx.strokeStyle = `rgba(120,210,255,${(0.18 + 0.22 * pulse).toFixed(3)})`; ctx.lineWidth = 4;
+    roundRect(ctx, fb.x - 2, fb.y - 2, fb.w + 4, fb.h + 4, 11); ctx.stroke();
+  }
+  const twoLines = !!line;
+  const y1 = twoLines ? fb.y + fb.h * 0.32 : fb.y + fb.h / 2;
+  const lbl = '☃ ' + t('frostBtnLbl');
+  ctx.font = `bold ${hudF(11)}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#e4f6ff';
+  ctx.fillText(lbl, fb.x + fb.w / 2, y1, fb.w - hud(6));
+  if (line) {
+    const y2 = fb.y + fb.h * 0.72;
+    ctx.font = `bold ${hudF(9)}px ui-monospace, Menlo, Consolas, ${F}`;
+    ctx.fillStyle = line.color;
+    if (line.alive) ctx.globalAlpha = 0.7 + 0.3 * pulse;
+    let txt = line.text;
+    const maxW = fb.w - hud(8);
+    while (txt.length > 3 && ctx.measureText(txt).width > maxW) txt = txt.slice(0, -2) + '…';
+    ctx.fillText(txt, fb.x + fb.w / 2, y2);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+// Снеговик для окна — SVG, тем же видом, что в мире (_updateSnowmanObj).
+function _frostSnowmanSvg(px) {
+  return `<svg class="frp-snowman" width="${px}" height="${px}" viewBox="0 0 100 110" aria-hidden="true">
+    <ellipse cx="50" cy="104" rx="30" ry="6" fill="rgba(0,0,0,.35)"/>
+    <g stroke="#6b4423" stroke-width="3" stroke-linecap="round" fill="none">
+      <path class="frp-arm-l" d="M36 52 L14 38 M22 43 L18 34"/><path class="frp-arm-r" d="M64 52 L86 38 M78 43 L83 34"/>
+    </g>
+    <circle cx="50" cy="82" r="24" fill="#c9e4f5"/><circle cx="47" cy="79" r="21" fill="#f4fbff"/>
+    <circle cx="50" cy="50" r="17" fill="#c9e4f5"/><circle cx="48" cy="48" r="15" fill="#f4fbff"/>
+    <circle cx="50" cy="25" r="13" fill="#c9e4f5"/><circle cx="48.5" cy="23.5" r="11.5" fill="#f4fbff"/>
+    <g fill="#1d1d24"><circle cx="50" cy="44" r="2.2"/><circle cx="50" cy="52" r="2.2"/><circle cx="50" cy="60" r="2.2"/>
+      <circle cx="45.5" cy="21" r="2"/><circle cx="54.5" cy="21" r="2"/></g>
+    <path d="M50 24 L64 27 L50 29 Z" fill="#ff8a1f"/>
+    <rect x="36" y="34" width="28" height="6" rx="3" fill="#d8343f"/><path d="M56 38 L62 38 L64 50 L58 50 Z" fill="#b52632"/>
+    <rect x="35" y="11" width="30" height="4" fill="#22222c"/><rect x="41" y="-6" width="18" height="18" fill="#22222c"/>
+    <rect x="41" y="7" width="18" height="3.5" fill="#3c8fd6"/>
+  </svg>`;
+}
+
+function _frostTimerHtml() {
+  const st = _frostStatus || (_frostData && _frostData.status) || {};
+  const now = _frostNow();
+  if (st.aliveFloor) {
+    const hp = Number.isFinite(st.hp) ? `<div class="elp-timer-sub">❄ ${st.hp} / ${st.maxHp}</div>` : '';
+    return `<div class="elp-timer-lbl elp-on">${t('frostAliveNow')}</div>
+      <div class="frp-loc"><span class="elp-dot frp-dot"></span>${_escHtml(_eliteLocName(st.aliveFloor))}</div>${hp}`;
+  }
+  if (st.nextAt && st.nextAt > now) {
+    return `<div class="elp-timer-lbl">${t('frostNextIn')}</div>
+      <div class="elp-timer">${_eliteFmtLeft(st.nextAt - now)}</div>`;
+  }
+  return `<div class="elp-timer-lbl">${t('frostEveryHour')}</div>`;
+}
+
+function _frostRenderTimer() {
+  const el = document.getElementById('frp-timer-box');
+  if (!el) return;
+  el.innerHTML = _frostTimerHtml();
+}
+
+function _frostRatingHtml(data) {
+  const rows = (data && data.rows) || [];
+  if (!rows.length) return `<div class="rating-empty">${t('frostEmpty')}</div>`;
+  const myUsername = typeof netUsername !== 'undefined' ? netUsername : '';
+  return rows.map((r, i) => {
+    const rank = i + 1;
+    const rankCls = rank === 1 ? 'rating-rank-1' : rank === 2 ? 'rating-rank-2' : rank === 3 ? 'rating-rank-3' : '';
+    const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : rank;
+    const isMe = r.username === myUsername;
+    const uname = _escHtml(r.username || '');
+    const init = _escHtml((r.username || '?')[0].toUpperCase());
+    return `<div class="rating-row${isMe ? ' rating-me' : ''}">
+      <div class="rating-rank ${rankCls}">${medal}</div>
+      <div class="rating-avatar">${init}</div>
+      <div style="flex:1;min-width:0">
+        <div class="rating-name">@${uname} ${classBadgeHTML(r.charClass, 18)}</div>
+        <div class="rating-sub">${tVars('frostRowSub', { kills: r.kills || 0, n: r.snowmen || 0 })}</div>
+      </div>
+      <div class="rating-bm">
+        <div class="rating-bm-val" style="color:#9fe4ff">${(r.total || 0).toLocaleString()} ❄</div>
+        <div class="rating-bm-lbl">${t('frostIceLbl')}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function onFrostRatingData(data) {
+  _frostData = data || null;
+  if (data && data.status) onSnowmanStatus(data.status);
+  const list = document.getElementById('frost-list');
+  if (list) list.innerHTML = data && data.ready === false ? `<div class="rating-empty">${t('frostNotReady')}</div>` : _frostRatingHtml(data);
+  const me = document.getElementById('frost-me');
+  if (me) {
+    const m = (data && data.me) || null;
+    me.innerHTML = m && m.total > 0
+      ? tVars('frostMyFmt', { ice: m.ice, rank: m.rank, total: m.total })
+      : t('frostNoIceYet');
+  }
+}
+
+function onFrostRatingError(msg) {
+  const list = document.getElementById('frost-list');
+  if (list) list.innerHTML = `<div class="rating-empty">${_escHtml(msg || t('ratingErrorToast'))}</div>`;
+}
+
+function _closeFrostPanel() {
+  const ov = document.getElementById('frost-ov');
+  if (ov) ov.remove();
+  if (_frostTick) { clearInterval(_frostTick); _frostTick = null; }
+}
+
+function openFrostPanel() {
+  _closeFrostPanel();
+  const ov = document.createElement('div');
+  ov.id = 'frost-ov';
+  ov.className = 'elp-ov';
+  ov.onclick = _closeFrostPanel;
+  const rewards = [
+    { ico: '❄', val: `+${SNOWMAN_ICE_HIT}`, lbl: t('frostRewHit') },
+    { ico: '🏆', val: `+${SNOWMAN_ICE_KILL}`, lbl: t('frostRewKill') },
+    { ico: '❤️', val: SNOWMAN_HP.toLocaleString('ru-RU'), lbl: t('frostRewHp') },
+    { ico: '⚔️', val: '1', lbl: t('frostRewDmg') },
+  ].map(r => `<div class="elp-rew frp-rew"><span class="elp-rew-emo">${r.ico}</span><div class="elp-rew-val">${r.val}</div><div class="elp-rew-lbl">${r.lbl}</div></div>`).join('');
+  const locs = [
+    tVars('eliteFloorFmt', { n: 1 }), tVars('eliteFloorFmt', { n: 2 }), tVars('eliteFloorFmt', { n: 3 }),
+    tVars('eliteFloorFmt', { n: 4 }), t('farmZoneLbl'), t('farmHighLbl'),
+  ].map(l => `<span class="elp-chip frp-chip">${_escHtml(l)}</span>`).join('');
+  ov.innerHTML = `<div class="elp-card frp-card" onclick="event.stopPropagation()">
+    <button class="elp-x" onclick="_closeFrostPanel()">✕</button>
+    <div class="elp-scroll ov-scroll">
+      <div class="elp-hero">
+        <div class="elp-hero-aura frp-aura"></div>
+        ${_frostSnowmanSvg(104)}
+        <div class="elp-title frp-title">${t('frostTitle')}</div>
+        <div id="frp-timer-box" class="elp-timer-box frp-timer-box">${_frostTimerHtml()}</div>
+      </div>
+
+      <div id="frost-me" class="elp-me frp-me">…</div>
+
+      <div class="elp-sec-hdr frp-hdr">${t('frostRewardsHdr')}</div>
+      <div class="elp-rews">${rewards}</div>
+
+      <div class="elp-sec-hdr frp-hdr">${t('eliteWhereHdr')}</div>
+      <div class="elp-chips">${locs}</div>
+
+      <div class="elp-sec-hdr frp-hdr">${t('eliteRulesHdr')}</div>
+      <ul class="elp-rules frp-rules">
+        <li>${t('frostRule1')}</li><li>${t('frostRule2')}</li><li>${t('frostRule3')}</li><li>${t('frostRule4')}</li>
+      </ul>
+
+      <div class="elp-sec-hdr frp-hdr">${t('frostRatingHdr')}</div>
+      <div id="frost-list"><div class="rating-loading">${t('questLoading')}</div></div>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  if (_frostData) onFrostRatingData(_frostData);
+  // Таймер — каждую секунду; данные (здоровье снеговика, рейтинг) — раз в 20 с.
+  let n = 0;
+  _frostTick = setInterval(() => {
+    _frostRenderTimer();
+    if (++n % 20 === 0 && typeof netFrostRating === 'function') netFrostRating();
+  }, 1000);
+  if (typeof netFrostRating === 'function') netFrostRating();
+}
+
 // Одна строка списка награды — значок, что это и сколько. Общая для «Набора
 // новичка» и «Письма»: список у них разный, а вид строки один.
 function _bonusItemRow(icon, label, qty) {

@@ -2594,8 +2594,93 @@ function _updateGwTowerObj(e, obj, ts) {
   lbl.x = 0; lbl.y = by - 6;
 }
 
+// ── Снеговик (событие «Мороз», server/game/snowman.js) ─────────────────────
+// Рисуется графикой целиком, как вышка: листа анимаций у него нет. Три снежных
+// кома, шляпа, шарф, морковка, руки-ветки машут, вокруг кружат снежинки.
+// Полоса здоровья и подпись «★ Снеговик / hp из maxHp» — свои: по нему 1000
+// ударов, и сколько осталось — главное, что надо видеть.
+function _updateSnowmanObj(e, obj, ts) {
+  const { ct, spr, gfx, lbl, aura } = obj;
+  ct.x = e.x; ct.y = e.y;
+  spr.visible = false;
+  if (aura && aura.visible) { aura.clear(); aura.visible = false; }
+  if (obj.aeSpr) { obj.aeSpr.visible = false; obj.aeWhite.visible = false; obj.aeShadow.visible = false; }
+  if (obj.pmSpr) obj.pmSpr.visible = false;
+  const tm = ts * 0.001;
+  const hurt = (e.hurtTimer || 0) > 0;
+  const shake = hurt ? Math.sin(tm * 70) * 2.5 : 0;
+  const K = 1.4;                                    // крупнее обычного — элитный
+  const g = gfx;
+  g.clear();
+  const base = 30 * K;
+  // Морозное пятно на земле.
+  const pul = 0.5 + 0.5 * Math.sin(tm * 2.2);
+  for (let i = 5; i >= 1; i--) { g.beginFill(0x9fdcff, (0.03 + 0.02 * pul) * (6 - i)); g.drawEllipse(0, base, (30 + i * 10) * K, (30 + i * 10) * K * 0.4); g.endFill(); }
+  g.beginFill(0x000000, 0.35); g.drawEllipse(0, base, 30 * K, 9 * K); g.endFill();
+  const snow = hurt ? 0xffffff : 0xf4fbff, shade = 0xc9e4f5;
+  const ball = (x, y, r) => {
+    g.beginFill(shade); g.drawCircle(x, y, r); g.endFill();
+    g.beginFill(snow); g.drawCircle(x - r * 0.12, y - r * 0.12, r * 0.86); g.endFill();
+    g.beginFill(0xffffff, 0.7); g.drawCircle(x - r * 0.38, y - r * 0.4, r * 0.22); g.endFill();
+  };
+  const x0 = shake;
+  // Руки-ветки — за телом; машут.
+  const wave = Math.sin(tm * 3) * 0.35;
+  g.lineStyle(3 * K, 0x6b4423, 1);
+  for (const side of [-1, 1]) {
+    const sx = x0 + side * 15 * K, sy = -30 * K;
+    const a = (side < 0 ? Math.PI + 0.5 : -0.5) + side * wave * (side < 0 ? -1 : 1);
+    const ex = sx + Math.cos(a) * 26 * K, ey = sy + Math.sin(a) * 26 * K;
+    g.moveTo(sx, sy); g.lineTo(ex, ey);
+    const mx = sx + Math.cos(a) * 17 * K, my = sy + Math.sin(a) * 17 * K;
+    g.moveTo(mx, my); g.lineTo(mx + Math.cos(a - 0.7) * 8 * K, my + Math.sin(a - 0.7) * 8 * K);
+    g.moveTo(ex, ey); g.lineTo(ex + Math.cos(a + 0.6) * 6 * K, ey + Math.sin(a + 0.6) * 6 * K);
+  }
+  g.lineStyle(0);
+  ball(x0, 8 * K, 26 * K);
+  ball(x0, -30 * K, 19 * K);
+  ball(x0, -58 * K, 14 * K);
+  // Пуговицы-угольки.
+  g.beginFill(0x1d1d24);
+  for (const by of [-38, -29, -20]) g.drawCircle(x0, by * K, 2.4 * K);
+  // Глаза и улыбка.
+  g.drawCircle(x0 - 5 * K, -62 * K, 2.2 * K); g.drawCircle(x0 + 5 * K, -62 * K, 2.2 * K);
+  for (let i = -2; i <= 2; i++) g.drawCircle(x0 + i * 3 * K, -52 * K + Math.abs(i) * -1.1 * K, 1.2 * K);
+  g.endFill();
+  // Морковка.
+  g.beginFill(0xff8a1f); g.drawPolygon([x0, -59 * K, x0 + 15 * K, -56 * K, x0, -54.5 * K]); g.endFill();
+  // Шарф с хвостом.
+  g.beginFill(0xd8343f); g.drawRoundedRect(x0 - 15 * K, -47 * K, 30 * K, 6 * K, 3 * K); g.endFill();
+  const tail = Math.sin(tm * 4) * 2 * K;
+  g.beginFill(0xb52632); g.drawPolygon([x0 + 6 * K, -43 * K, x0 + 12 * K, -43 * K, x0 + 14 * K + tail, -30 * K, x0 + 8 * K + tail, -30 * K]); g.endFill();
+  // Шляпа.
+  g.beginFill(0x22222c); g.drawRect(x0 - 16 * K, -71 * K, 32 * K, 4 * K); g.drawRect(x0 - 10 * K, -90 * K, 20 * K, 20 * K); g.endFill();
+  g.beginFill(0x3c8fd6); g.drawRect(x0 - 10 * K, -75 * K, 20 * K, 3.5 * K); g.endFill();
+  // Снежинки по орбите — те, что сзади, тусклее.
+  for (let i = 0; i < 9; i++) {
+    const a = tm * 0.8 + i * 0.698, r = (34 + (i % 3) * 8) * K;
+    const sx = Math.cos(a) * r, sy = -28 * K + Math.sin(a) * r * 0.35 + Math.sin(tm * 2 + i) * 6;
+    g.beginFill(0xe8f7ff, Math.sin(a) < 0 ? 0.45 : 0.95); g.drawCircle(sx, sy, (1.6 + (i % 2)) * K); g.endFill();
+  }
+  // Полоса здоровья над шляпой.
+  const bw = 100, by = -104 * K;
+  g.beginFill(0x000000, 0.6); g.drawRoundedRect(-bw / 2 - 2, by - 2, bw + 4, 11, 4); g.endFill();
+  const pct = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1)));
+  g.beginFill(0x7fd4ff); g.drawRoundedRect(-bw / 2, by, bw * pct, 7, 3); g.endFill();
+  if (e.id === targetId && !targetIsPlayer) {
+    g.lineStyle(2.5, 0xff3c3c, 0.65 + 0.35 * Math.sin(tm * 6));
+    g.drawEllipse(0, base, 40 * K, 14 * K); g.lineStyle(0);
+  }
+  const txt = `★ ${e.name || 'Снеговик'}\n❄ ${Math.max(0, Math.round(e.hp || 0))} / ${e.maxHp || 0}`;
+  if (lbl.text !== txt) lbl.text = txt;
+  lbl.style.fill = '#bfe9ff';
+  lbl.style.fontSize = 15; lbl.style.strokeThickness = 5;
+  lbl.x = 0; lbl.y = by - 6;
+}
+
 function _updateEnemyObj(e, obj, dt, pulse, bossGlow) {
   if (e.eid === 'guildwar_tower') { _updateGwTowerObj(e, obj, performance.now()); return; }
+  if (e.eid === 'snowman') { _updateSnowmanObj(e, obj, performance.now()); return; }
   const { ct, spr, gfx } = obj;
   ct.x = e.x; ct.y = e.y;
 

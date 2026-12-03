@@ -39,6 +39,7 @@ const tgGame = require('./tg-game');
 const { Session, activeSessions, sessionClaims } = require('./session');
 const world = require('./world');
 const eliteMob = require('./game/elite');
+const snowman = require('./game/snowman');
 const version = require('./version');
 const party = require('./party');
 const modesLib = require('./modes');
@@ -456,7 +457,7 @@ const HEAVY = new Set([
   'learnSkill', 'upgradeSkill', 'upgradeForeignSkill', 'learnPassive', 'upgradePassive', 'learnAdvSkill',
   'toggleAdvSkill', 'claimQuest', 'completeSpecialQuest', 'claimVipRewards', 'vipSync',
   'seasonRating', 'seasonSync', 'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
-  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim',
+  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim',
   'friendEventSync', 'friendEventClaim', 'dailyComboGuess', 'marketShare', 'marketShareLeft',
   'clanCreate', 'clanApply', 'clanApprove', 'clanDecline', 'clanKick', 'clanLeave',
   'clanDisband', 'clanTransferLeader', 'clanSetDescription', 'clanSearch', 'clanRequest',
@@ -551,6 +552,7 @@ for (const [channel, events] of Object.entries({
   resetUpgradesError: ['resetUpgrades'],
   ratingError: ['getRating'],
   eliteRatingError: ['eliteRating'],
+  frostRatingError: ['frostRating'],
   locationError: ['enterLocation'],
   prefsError: ['savePrefs'],
   // NOT gramError. That channel flips a deposit modal waiting on its code into
@@ -1649,6 +1651,9 @@ async function boot() {
     deadlineMs: (bossStates[eliteMob.ELITE_STATE_FLOOR] || {})[eliteMob.ELITE_ARM],
   });
 
+  // Снеговик (событие «Мороз») — тоже один на весь сервер, в начале каждого часа.
+  snowman.init({ io, roomOf: world.roomOf });
+
   // 2c. The event modes. Their schedules start here, which is why this is after
   //     the floors exist and before the first player can connect: a mode that
   //     opens its registration window while the arena has no room would deploy
@@ -1838,6 +1843,7 @@ async function shutdown(signal, { exit = true } = {}) {
 
   workers.stop();
   eliteMob.stop();
+  snowman.stop();
   world.stopAll();
 
   // ── всех, кто сейчас играет, — на новую версию ────────────────────────────

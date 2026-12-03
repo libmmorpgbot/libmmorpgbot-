@@ -1221,6 +1221,9 @@ function netConnect(onReady) {
     //
     // Один пакет на смену этажа. На сервере он ограничен тремя секундами.
     if (socket?.connected) socket.emit('enemyResyncAll');
+    // Где сейчас снеговик — для кнопки «Мороз» (её таймер иначе пуст до
+    // первого появления или смерти).
+    if (socket?.connected) socket.emit('snowmanStatus');
     // The tile raster is a pure function of the grid, so it only needs
     // rebuilding when the grid did (see _resumeSameFloor above).
     if (!_resumeSameFloor) buildTileCanvas();
@@ -1634,7 +1637,8 @@ function netConnect(onReady) {
       for (let i = serverEnemies.length - 1; i >= 0; i--) {
         const e = serverEnemies[i];
         // Вышки Войны гильдий сервер, как и боссов, шлёт с любого расстояния.
-        if (e.isBoss || e.eid === 'guildwar_tower') continue;
+        // И снеговика: он один на этаж и тоже приходит с любого расстояния.
+        if (e.isBoss || e.eid === 'guildwar_tower' || e.eid === 'snowman') continue;
         const dx = e.x - player.x, dy = e.y - player.y;
         if (dx * dx + dy * dy <= cull2) continue;
         serverEnemies.splice(i, 1);
@@ -5062,6 +5066,10 @@ function netGetRating(tab) {
 function netEliteRating() {
   if (socket?.connected) socket.emit('eliteRating');
 }
+// «Мороз»: снеговик, льдинки и рейтинг мороза (openFrostPanel, js/ui.js).
+function netFrostRating() {
+  if (socket?.connected) socket.emit('frostRating');
+}
 
 // ── Event boss + world drops ────────────────────────────────────────────────
 // worldDrops is the shared ground-loot pool (id -> {id,x,y,item}); the server
@@ -6188,6 +6196,25 @@ function _initGramHandlers(s) {
   });
   s.on('eliteRatingError', ({ msg } = {}) => {
     if (typeof onEliteRatingError === 'function') onEliteRatingError(msg);
+  });
+  // ── Мороз: снеговик и льдинки (server/game/snowman.js, repos/frost.js) ──
+  s.on('snowmanStatus', (st) => {
+    if (typeof onSnowmanStatus === 'function') onSnowmanStatus(st);
+  });
+  s.on('snowmanSpawned', (d) => {
+    if (typeof onSnowmanSpawned === 'function') onSnowmanSpawned(d || {});
+  });
+  s.on('snowmanKilled', (d) => {
+    if (typeof onSnowmanKilled === 'function') onSnowmanKilled(d || {});
+  });
+  s.on('frostReward', (d) => {
+    if (typeof onFrostReward === 'function') onFrostReward(d || {});
+  });
+  s.on('frostRatingData', (data) => {
+    if (typeof onFrostRatingData === 'function') onFrostRatingData(data);
+  });
+  s.on('frostRatingError', ({ msg } = {}) => {
+    if (typeof onFrostRatingError === 'function') onFrostRatingError(msg);
   });
   s.on('ratingData', ({ tab, rows }) => {
     if (typeof onRatingData === 'function') onRatingData(tab, rows);

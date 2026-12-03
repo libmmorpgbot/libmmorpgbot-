@@ -4625,6 +4625,34 @@ canvas { display:block; width:100%; height:100%; }
 .elp-me { margin-bottom: 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; color: #ffd9d3;
   background: rgba(255,70,60,.08); border: 1px solid rgba(255,90,70,.2); }
 
+/* ── Мороз: снеговик и рейтинг мороза (openFrostPanel, js/ui.js) ─────────
+   Та же раскладка, что у элитной панели (elp-*), в ледяных тонах. */
+.frp-card { background: radial-gradient(120% 60% at 50% 0%, #0f3350 0%, #0a1724 45%, #0b1119 100%);
+  border-color: rgba(120,200,255,.35);
+  box-shadow: 0 0 0 1px rgba(120,200,255,.08), 0 10px 40px rgba(60,160,255,.2), inset 0 1px 0 rgba(180,230,255,.14); }
+.frp-card .elp-x { color: #cfe9ff; }
+.frp-aura { background: radial-gradient(closest-side, rgba(110,200,255,.7), rgba(110,200,255,.22) 55%, transparent); }
+.frp-snowman { position: relative; filter: drop-shadow(0 0 10px rgba(140,210,255,.65)); animation: frpBob 2.6s ease-in-out infinite; }
+.frp-arm-l { transform-origin: 36px 52px; animation: frpWave 1.6s ease-in-out infinite; }
+.frp-arm-r { transform-origin: 64px 52px; animation: frpWave 1.6s ease-in-out infinite reverse; }
+@keyframes frpBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes frpWave { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+.frp-title { color: #9fe4ff; text-shadow: 0 0 14px rgba(110,200,255,.6), 0 2px 0 #06223a; }
+.frp-timer-box { background: linear-gradient(180deg, rgba(110,200,255,.13), rgba(110,200,255,.04)); border-color: rgba(120,200,255,.28); }
+.frp-timer-box .elp-timer-lbl { color: #8fc3e0; }
+.frp-timer-box .elp-timer-lbl.elp-on { color: #7ef08a; }
+.frp-timer-box .elp-timer { text-shadow: 0 0 16px rgba(110,200,255,.65); }
+.frp-timer-box .elp-timer-sub { color: #8fb3c8; }
+.frp-loc { margin-top: 6px; font-size: 17px; font-weight: 900; color: #e4f6ff; }
+.frp-dot { background: #6fd2ff; box-shadow: 0 0 8px #6fd2ff; }
+.frp-hdr { color: #7fc6ec; }
+.frp-hdr::after { background: linear-gradient(90deg, rgba(120,200,255,.35), transparent); }
+.frp-rew .elp-rew-val { color: #bfe9ff; }
+.frp-chip { color: #d8f0ff; background: rgba(110,200,255,.10); border-color: rgba(120,200,255,.25); }
+.frp-rules li::marker { color: #6fd2ff; }
+.frp-me { color: #d8f0ff; background: rgba(110,200,255,.08); border-color: rgba(120,200,255,.22); }
+.frp-me b { color: #9fe4ff; }
+
 /* ── Война гильдий: панель вышек (updateGuildWarHpBar, js/ui.js) ─────────── */
 .gwp { position: fixed; top: 108px; left: 8px; width: 118px; z-index: 340;
   pointer-events: none; display: none; padding: 5px 6px 6px; border-radius: 10px;

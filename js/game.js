@@ -1862,6 +1862,7 @@ function _renderUI() {
   drawMailBonusButton();
   if (typeof drawSeasonBonusButton === 'function') drawSeasonBonusButton();
   drawStarterBonusButton();
+  drawFrostButton();
   drawBuffStrip();
   drawPartyButton();
   drawPartyHUD();
