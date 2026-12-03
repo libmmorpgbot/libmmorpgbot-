@@ -193,6 +193,10 @@ function combatArrowFired(proj) {
 // сервера — повод для предсказания.
 function combatArrowLanded(proj, hit) {
   if (!proj || !proj._res) return;
+  // Удар этой стрелы уже ушёл на сервер при выстреле. Стрела, чей ответ
+  // показан досрочно (_flushStaleArrows), продолжает лететь, и при попадании
+  // game.js видел у неё пустой _res и слал netAttack ВТОРОЙ раз.
+  proj._sent = true;
   const id = proj.enemyId;
   const q = _arrowQ.get(id);
   if (q) {

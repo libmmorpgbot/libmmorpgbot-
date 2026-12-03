@@ -1142,7 +1142,7 @@ function update(dt, realDt) {
             // только показывается ответ сервера (или предсказание, если ответ
             // ещё не пришёл). Снаряд без отправленного удара — как раньше.
             if (p._res) combatArrowLanded(p, true);
-            else netAttack(_atkId);
+            else if (!p._sent) netAttack(_atkId);
           }
           continue;
         }

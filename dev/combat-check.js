@@ -22,7 +22,8 @@ vm.runInContext(`
   var applied = [];
   _combatApply = { hurt: d => { applied.push('hurt:' + d.id); if (d.hp > 0) combatPredictRollback(d.id); const e = serverEnemiesMap.get(d.id); if (e) e.hp = d.hp; },
                    kill: d => { applied.push('kill:' + d.id + (combatPredictConfirm(d.id) ? '(pred)' : '')); },
-                   reward: d => applied.push('reward:' + d.id) };
+                   reward: d => applied.push('reward:' + d.id),
+                   gone: d => { applied.push('gone:' + d.id + (combatPredictConfirm(d.id) ? '(pred)' : '')); } };
   function mk(id, hp, eid = 'rat') { const e = { id, eid, hp, x: 50, y: 0, size: 10 }; serverEnemies.push(e); serverEnemiesMap.set(id, e); return e; }
 `, ctx);
 const R = s => vm.runInContext(s, ctx);
@@ -108,4 +109,21 @@ now += 70000;
 R(`mk('n1', 500, 'wolf').maxHp = 500; mk('el', 80, 'wolf'); serverEnemiesMap.get('el').maxHp = 3000; serverEnemiesMap.get('el').elite = true;`);
 R(`combatNoteSent('n1','basic'); combatSampleDmg('n1','wolf',120,false); combatNoteSent('el','basic')`);
 ok(R(`combatPredictKill('el')`) === false, 'оценка с обычного волка не переносится на элитного (тот же eid, другой maxHp)');
+// ── «монстра нет»: сервер отклонил удар, потому что цели у него уже нет ────
+// Раньше ответа не было вовсе, и предсказанная смерть через 1.2 с откатывалась
+// — монстр, мёртвый на сервере, возвращался живым призраком навсегда.
+now += 70000;
+R(`applied.length = 0; mk('gh', 40, 'ghoul'); combatNoteSent('gh','basic'); combatSampleDmg('gh','ghoul',90,false); combatPredictKill('gh')`);
+R(`combatResult('gone', { id: 'gh' })`);
+ok(R(`applied.join()`) === 'gone:gh(pred)', '«монстра нет» подтверждает предсказанную смерть');
+now += 2000; R(`combatTick()`);
+ok(R(`serverEnemiesMap.get('gh').hp`) === 0, 'и отката уже нет — призрак не воскресает');
+// «монстра нет» ждёт своей стрелы, как и смерть
+R(`applied.length = 0; mk('gq', 300); var pg = { enemyId: 'gq' }; combatArrowFired(pg); combatResult('kill', { id: 'gq' }); combatResult('gone', { id: 'gq' })`);
+ok(R(`applied.length`) === 0, '«монстра нет» после смерти ждёт попадания той же стрелы');
+R(`combatArrowLanded(pg, true)`);
+ok(R(`applied.join()`) === 'kill:gq,gone:gq', 'и идёт после смерти, а не до');
+// стрела, чей ответ показан досрочно, не шлёт удар второй раз
+R(`mk('dup', 300); var pd = { enemyId: 'dup' }; combatArrowFired(pd);`); now += 1000; R(`combatTick()`);
+ok(R(`pd._sent === true`), 'досрочно отданная стрела помечена: game.js не отправит её удар повторно');
 console.log(`\n  ${passes} пройшло, ${fails} впало`); process.exit(fails ? 1 : 0);

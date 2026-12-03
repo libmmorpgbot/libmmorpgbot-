@@ -1153,10 +1153,29 @@ module.exports = function registerWorld(s, safeOn, deps) {
   const _ATK_MIN_SAMPLE = 40;
   let _atkTried = 0, _atkRefused = 0, _atkLogAt = 0;
   const _atkWhy = new Map();
+  // ── «этого монстра нет» — тоже ответ ──────────────────────────────────
+  // Отклонённый удар был МОЛЧАЛИВЫМ. Если монстра на сервере уже нет (или он
+  // мёртв), а у клиента он остался — смерть не дошла, предсказание откатилось
+  // поверх настоящей смерти, — клиент бил его вечно: урон не идёт, монстр не
+  // умирает, а в закрытом зале («Страх») его не уберёт и чистка по
+  // расстоянию. Теперь на такой удар клиенту говорят, что монстра нет, и он
+  // его убирает. Не чаще раза в 2 с на монстра — авто-бой бьёт часто.
+  const _goneSaid = new Map();
+  function _sayGone(enemyId) {
+    if ((typeof enemyId !== 'string' && typeof enemyId !== 'number') || !s.room || typeof s.room.enemyGoneFor !== 'function') return;
+    if (!s.room.enemyGoneFor(s.socket.id, enemyId)) return;
+    const now = Date.now();
+    if (now - (_goneSaid.get(enemyId) || 0) < 2000) return;
+    _goneSaid.set(enemyId, now);
+    if (_goneSaid.size > 200) for (const [k, t] of _goneSaid) if (now - t > 2000) _goneSaid.delete(k);
+    s.socket.emit('enemyGone', { id: enemyId });
+  }
+
   function resolveHit(enemyId, res) {
     _atkTried++;
     if (!res) {
       _atkRefused++;
+      _sayGone(enemyId);
       const me = s.room && s.room.players.get(s.socket.id);
       const why = (me && me._refuseWhy) || 'unknown';
       _atkWhy.set(why, (_atkWhy.get(why) || 0) + 1);

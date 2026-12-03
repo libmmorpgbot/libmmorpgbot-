@@ -1372,6 +1372,25 @@ class Room {
   // enemy. Returns the lane's remaining alive count (0 means the wave is
   // clear and the caller should spawn the next one, or finish the run if the
   // wave that just fell was FEAR_MAX_WAVE).
+  // Живые монстры дорожки — их id уходят клиенту вместе с 'fearWave', чтобы
+  // он выбросил всё, чего в этом списке нет (см. _fearStartWave,
+  // server/game/fear.js).
+  fearLaneAliveIds(lane) {
+    const out = [];
+    for (const e of this.enemies) if (e.arm === 'fear' && e.lane === lane && e.hp > 0) out.push(e.id);
+    return out;
+  }
+
+  // Есть ли у этого игрока на экране право видеть монстра живым. false —
+  // монстра нет, он мёртв или он из чужой дорожки: держать его у себя
+  // клиенту незачем (см. 'enemyGone' в resolveHit, handlers2/world.js).
+  enemyGoneFor(socketId, enemyId) {
+    const e = this._enemyMap.get(enemyId);
+    if (!e || !(e.hp > 0)) return true;
+    const p = this.players.get(socketId);
+    return !!(p && !this._raceVisible(p, e));
+  }
+
   fearRegisterKill(lane) {
     const left = Math.max(0, (this._fearAlive.get(lane) || 0) - 1);
     this._fearAlive.set(lane, left);

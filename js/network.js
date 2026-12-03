@@ -2216,18 +2216,12 @@ function netConnect(onReady) {
     if (gram && player) dmgNum(px, py - 68, '+' + gram.toFixed(7) + ' GRAM', '#4fd67a');
   }
 
-  _combatApply = { hurt: _applyEnemyHurt, kill: _applyEnemyKilled, reward: _applyKillReward };
-  socket.on('enemyHurt',   d => { if (d) combatResult('hurt', d); });
-  socket.on('enemyKilled', d => { if (d) combatResult('kill', d); });
-  socket.on('killReward',  d => { if (d) combatResult('reward', d); });
-
-  // Enemies that left the room without dying on screen — currently only
-  // Room.js's fearReleaseLane, for whatever a Fear wave hadn't killed yet
-  // when the run ended (death cut it short). No animation/rewards, just a
-  // silent drop — otherwise these would sit as unremovable ghosts (still
-  // selectable/targetable) until the client's own distance prune caught up.
-  socket.on('enemiesRemoved', ({ ids } = {}) => {
-    if (!Array.isArray(ids) || !ids.length) return;
+  // Монстра на сервере нет (или он мёртв, или он из чужой дорожки): сервер
+  // так отвечает на удар, который отклонил по этой причине (_sayGone,
+  // server/handlers2/world.js). Предсказанная смерть этим подтверждается,
+  // труп доигрывает анимацию, а живой с виду монстр — призрак, у которого
+  // смерть не дошла, — убирается без вспышки и звука.
+  function _dropEnemyIds(ids) {
     const idSet = new Set(ids);
     idSet.forEach(id => {
       if (id === targetId && !targetIsPlayer) { targetId = null; targetIsPlayer = false; _chaseArmed = false; }
@@ -2239,6 +2233,56 @@ function netConnect(onReady) {
       if (!idSet.has(serverEnemies[i].id)) serverEnemies[j++] = serverEnemies[i];
     }
     serverEnemies.length = j;
+  }
+  function _applyEnemyGone({ id }) {
+    const e = serverEnemiesMap.get(id);
+    if (!e) return;
+    if (typeof combatPredictConfirm === 'function' && combatPredictConfirm(id)) return;
+    if (e._deathTimer !== undefined) return;   // уже труп — уйдёт сам
+    _dropEnemyIds([id]);
+  }
+
+  _combatApply = { hurt: _applyEnemyHurt, kill: _applyEnemyKilled, reward: _applyKillReward, gone: _applyEnemyGone };
+  socket.on('enemyGone',   d => { if (d && d.id != null) combatResult('gone', d); });
+  socket.on('enemyHurt',   d => { if (d) combatResult('hurt', d); });
+  socket.on('enemyKilled', d => { if (d) combatResult('kill', d); });
+  socket.on('killReward',  d => { if (d) combatResult('reward', d); });
+
+  // Enemies that left the room without dying on screen — currently only
+  // Room.js's fearReleaseLane, for whatever a Fear wave hadn't killed yet
+  // when the run ended (death cut it short). No animation/rewards, just a
+  // silent drop — otherwise these would sit as unremovable ghosts (still
+  // selectable/targetable) until the client's own distance prune caught up.
+  socket.on('enemiesRemoved', ({ ids } = {}) => {
+    if (!Array.isArray(ids) || !ids.length) return;
+    _dropEnemyIds(ids);
+  });
+
+  // Новая волна «Страха» приходит со списком всех живых монстров зала. Всё
+  // остальное из «Страха», что у нас стоит живым, — призраки прошлых волн:
+  // сервер их давно убрал, а маленький зал не даёт сработать чистке по
+  // расстоянию. Трупы и предсказанные смерти не трогаем — они уходят сами.
+  //
+  // С выдержкой в 1.5 с: 'fearWave' сервер шлёт ДО 'enemyKilled' последнего
+  // монстра прошлой волны (тот же удар), и без паузы его тело пропадало бы
+  // без анимации смерти. За полторы секунды оно либо уже труп, либо убрано.
+  let _fearPruneTimer = null;
+  socket.on('fearWave', ({ ids } = {}) => {
+    if (!Array.isArray(ids)) return;
+    const alive = new Set(ids);
+    const floorAt = dungeonLvl;
+    clearTimeout(_fearPruneTimer);
+    _fearPruneTimer = setTimeout(() => {
+      _fearPruneTimer = null;
+      if (dungeonLvl !== floorAt) return;
+      const ghosts = [];
+      for (const e of serverEnemies) {
+        if (!(typeof e.id === 'string' && e.id.indexOf('fear_') === 0)) continue;
+        if (alive.has(e.id) || e._deathTimer !== undefined || e._predDead || !(e.hp > 0)) continue;
+        ghosts.push(e.id);
+      }
+      if (ghosts.length) _dropEnemyIds(ghosts);
+    }, 1500);
   });
 
   // Rating leader changed — whoever this is now wears the aura (pixi-world.js).

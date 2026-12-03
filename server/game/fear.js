@@ -96,7 +96,12 @@ module.exports = function createFear(deps) {
   function _fearStartWave(room, socketId, lane, wave) {
     room.fearSpawnWave(lane, wave);
     _fear.set(socketId, { room, lane, wave });
-    io.to(socketId).emit('fearWave', { wave, maxWave: FEAR_MAX_WAVE });
+    // ids — все живые монстры зала после спавна. Клиент выбрасывает всех
+    // монстров «Страха», которых в списке нет: зал маленький, и чистка по
+    // расстоянию (js/network.js) в нём не срабатывает никогда, так что
+    // монстр, которого клиент почему-то не убрал при смерти, оставался
+    // «бессмертным призраком» до конца забега — крысы 10-й волны на 38-й.
+    io.to(socketId).emit('fearWave', { wave, maxWave: FEAR_MAX_WAVE, ids: room.fearLaneAliveIds(lane) });
   }
 
   // Called right after a kill lands on a `fear`-tagged enemy (see the attack/
