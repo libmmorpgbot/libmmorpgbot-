@@ -4773,7 +4773,7 @@ const FAN_COLLAR_IN = hud(46), FAN_COLLAR_OUT = hud(57);
 // the tray is pixel-identical to before for every player without one.
 function _fanSeatCount() {
   if (!player) return 4;
-  return 4 + (player.foreignSkill ? 1 : 0) + (player.skinSkill ? 1 : 0);
+  return 4 + (player.foreignSkill ? 1 : 0) + 1;
 }
 function _fanTrayA1(seatCount) { return fanSkillAngle(Math.min(seatCount, 5) - 1) - 25; }
 
@@ -4899,6 +4899,10 @@ function drawSkillButtons() {
       locked: (ss.level || 0) <= 0,
       pos: getSkinSkillBtnPos(),
     });
+  } else {
+    // Без эпического/легендарного скина место не пропадает: пустая
+    // неактивная кнопка с подписью «Скин».
+    seats.push({ sk: { key: SKIN_SKILL_KEY, cd: 0 }, cooldownKey: SKIN_SKILL_KEY, empty: true, pos: getSkinSkillBtnPos() });
   }
 
   for (let i = 0; i < seats.length; i++) {
@@ -4912,6 +4916,19 @@ function drawSkillButtons() {
     const isFlash = skillFlash && skillFlash.key === cooldownKey && skillFlash.timer > 0;
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const r = b.w / 2;
+
+    if (seats[i].empty) {
+      _aeBtn(cx, cy, r, '#5a4628', 2, null);
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `bold ${hudF(12)}px 'Fira Sans Condensed', ${_F_SKILL}`;
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(169,156,136,0.85)';
+      ctx.fillText(t('skinSeatLabel'), cx, cy);
+      ctx.restore();
+      continue;
+    }
 
     // Кнопка «Пепельного края»: тёмный круг, золотое кольцо; вспышка — ярче.
     _aeBtn(cx, cy, r, isFlash ? '#f3d892' : '#8a6a2f', 2, isFlash ? 'rgba(226,183,94,0.6)' : null);

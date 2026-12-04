@@ -46,7 +46,9 @@ const FAN_A_STEP_TIGHT  = -34;
 const FAN_A_SEAT6       = -142;
 function fanExtraSeats() {
   const p = (typeof player !== 'undefined') ? player : null;
-  return p ? (p.foreignSkill ? 1 : 0) + (p.skinSkill ? 1 : 0) : 0;
+  // Место навыка скина есть всегда: без эпического/легендарного скина
+  // кнопка рисуется пустой, с подписью «Скин» (drawSkillButtons).
+  return p ? (p.foreignSkill ? 1 : 0) + 1 : 0;
 }
 function fanSkillAngle(idx) {
   return fanExtraSeats() ? FAN_A_SKILL_TIGHT + idx * FAN_A_STEP_TIGHT : FAN_A_SKILL + idx * FAN_A_STEP;
@@ -312,7 +314,7 @@ function _hudEditElements() {
   if (player && player.foreignSkill) {
     list.push({ id: 'skillX', label: '5', get: () => { const p = getSkillBtnPos(4); return { x: p.cx, y: p.cy, r: p.r }; } });
   }
-  if (player && player.skinSkill) {
+  if (player) {
     list.push({ id: 'skillY', label: '6', get: () => { const p = getSkinSkillBtnPos(); return { x: p.cx, y: p.cy, r: p.r }; } });
   }
   if (player && player.equipment && player.equipment.pet && typeof petSkillOf === 'function' && petSkillOf(player.equipment.pet.id)) {
@@ -642,10 +644,11 @@ function _checkSkillTouch(cx, cy) {
     }
   }
   // Навык надетого эпического/легендарного скина.
-  if (player.skinSkill) {
+  {
     const b = getSkinSkillBtnPos();
     if (Math.hypot(cx - b.cx, cy - b.cy) <= b.r + 6) {
-      useSkinSkill();
+      if (player.skinSkill) useSkinSkill();
+      else if (typeof dmgNum === 'function') dmgNum(player.x, player.y - 40, t('skinSeatHint'), '#f2b46b');
       return true;
     }
   }
