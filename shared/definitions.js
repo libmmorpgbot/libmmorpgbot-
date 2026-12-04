@@ -3366,6 +3366,99 @@ function skinBonusFor(skinId, stars) {
   }
   return out;
 }
+// ── Навыки скинов ───────────────────────────────────────────────────────────
+// Эпический скин даёт +1 активный навык, легендарный — +1 активный и +1
+// пассивный. У каждого скина свой (SKIN_GRANTS). Действует только НАДЕТЫЙ
+// скин (а надеть можно лишь скин своего класса) — из коллекции навыков нет.
+//
+// Активный навык — базовый Q/W/E/R ДРУГОГО класса, в своём слоте
+// SKIN_SKILL_KEY (не Q/W/E/R и не FOREIGN_SKILL_KEY руны), со своей
+// перезарядкой. Устроен как заимствованная способность руны: тот же
+// диспетчер навыка, но уровень — от звёзд скина (SKIN_GRANT_LEVEL_BY_STARS),
+// книгами не качается. Пассивный — любая пассивка из PASSIVE_CLASS_DEF /
+// PASSIVE_COMMON_DEF по id, тоже уровнем от звёзд; складывается с
+// собственными пассивками персонажа (passiveBonusTotal) поверх.
+// «Ясный разум» (cdrPct) скинам не выдаётся: сервер считает предел
+// перезарядки от SKILL_CDR_MAX (= свой «Ясный разум» 10/10), и сверх него
+// касты отбрасывались бы. Скорость бега скина учтена в потолке
+// _MOVE_SPEED_MAX (server/game/Room.js).
+const SKIN_SKILL_KEY = 'Y';
+// Индекс — звёзды скина (1..SKIN_STAR_MAX), значение — уровень навыка/пассивки.
+const SKIN_GRANT_LEVEL_BY_STARS = [0, 5, 6, 7, 8, 10];
+// skill: [класс, клавиша] — базовый навык этого класса; passive: id пассивки.
+const SKIN_GRANTS = {
+  // ── эпические: +1 активный ──
+  sk_darkknight: { skill: ['lev', 'W'] },          // Смерч клинков
+  sk_vampire:    { skill: ['warlock', 'Q'] },      // Тёмное исцеление
+  sk_paladin:    { skill: ['runefighter', 'W'] },  // Встряска
+  sk_bastion:    { skill: ['mage', 'E'] },         // Барьер
+  sk_ruby:       { skill: ['deathknight', 'E'] },  // Ярость
+  sk_floatblade: { skill: ['deathknight', 'W'] },  // Вихрь клинка
+  sk_mystic:     { skill: ['mage', 'R'] },         // Телепорт
+  sk_lifeshaman: { skill: ['runefighter', 'E'] },  // Регенерация
+  sk_darkmage:   { skill: ['warlock', 'W'] },      // Оковы тьмы
+  sk_lich:       { skill: ['mage', 'Q'] },         // Ледяной шар
+  sk_redmage:    { skill: ['deathknight', 'Q'] },  // Вампиризм
+  sk_shadowmage: { skill: ['assassin', 'Q'] },     // Шепот смерти
+  sk_tracker:    { skill: ['assassin', 'R'] },     // Бегство
+  sk_darkarcher: { skill: ['assassin', 'E'] },     // Пронзание
+  // ── легендарные: +1 активный +1 пассивный ──
+  sk_king:        { skill: ['ranger', 'R'],      passive: 'allhp' },       // Скорость атаки + Живучесть
+  sk_warlord:     { skill: ['runefighter', 'W'], passive: 'dkatk' },       // Встряска + Кровавый пакт
+  sk_eleythia:    { skill: ['lev', 'R'],         passive: 'deftank' },     // Рывок света + Несокрушимость
+  sk_darklord:    { skill: ['warlock', 'W'],     passive: 'allcritdmg' },  // Оковы тьмы + Кровавая ярость
+  sk_royal:       { skill: ['lev', 'E'],         passive: 'allatkspeed' }, // Гнев мертвеца + Стремительность
+  sk_runelord:    { skill: ['mage', 'W'],        passive: 'asatk' },       // Ледяная нова + Клинок в тени
+  sk_pyro:        { skill: ['runefighter', 'Q'], passive: 'allcritdmg' },  // Сильный удар + Кровавая ярость
+  sk_archmage:    { skill: ['warlock', 'E'],     passive: 'healdef' },     // Тёмный щит + Оберег тьмы
+  sk_ruin:        { skill: ['mage', 'Q'],        passive: 'mageatk' },     // Ледяной шар + Поток маны
+  sk_highpriest:  { skill: ['runefighter', 'E'], passive: 'allregen' },    // Регенерация + Регенерация
+  sk_forestlord:  { skill: ['warlock', 'Q'],     passive: 'allregen' },    // Тёмное исцеление + Регенерация
+  sk_silverelf:   { skill: ['mage', 'R'],        passive: 'allspeed' },    // Телепорт + Быстрые ноги
+  sk_thiefking:   { skill: ['ranger', 'E'],      passive: 'allspeed' },    // Прыжок + Быстрые ноги
+  sk_poisonlord:  { skill: ['deathknight', 'Q'], passive: 'allatkspeed' }, // Вампиризм + Стремительность
+};
+function skinGrantLevel(stars) {
+  const st = Math.max(0, Math.min(SKIN_STAR_MAX, Math.floor(Number(stars) || 0)));
+  return SKIN_GRANT_LEVEL_BY_STARS[st] || 0;
+}
+// Активный навык надетого скина: { cls, key, level, skinId } или null.
+// Только эпик и легендарка — у прочих редкостей записи в SKIN_GRANTS нет.
+function skinSkillOf(skinId, stars) {
+  const s = skinById(skinId);
+  const g = s && Object.hasOwn(SKIN_GRANTS, s.id) ? SKIN_GRANTS[s.id] : null;
+  const lvl = skinGrantLevel(stars);
+  if (!g || !g.skill || lvl <= 0) return null;
+  if (s.rarity !== 'epic' && s.rarity !== 'legendary') return null;
+  return { cls: g.skill[0], key: g.skill[1], level: lvl, skinId: s.id };
+}
+// Определение пассивки по id среди ВСЕХ классов и общих — у скина пассивка
+// может быть чужого класса (passiveDefById ищет только в своём).
+function anyPassiveDefById(id) {
+  if (!id) return null;
+  for (const list of Object.values(PASSIVE_CLASS_DEF)) {
+    const p = list.find(x => x.id === id);
+    if (p) return p;
+  }
+  return PASSIVE_COMMON_DEF.find(p => p.id === id) || null;
+}
+// Пассивка надетого легендарного скина: { id, level, def } или null.
+function skinPassiveOf(skinId, stars) {
+  const s = skinById(skinId);
+  const g = s && Object.hasOwn(SKIN_GRANTS, s.id) ? SKIN_GRANTS[s.id] : null;
+  const lvl = skinGrantLevel(stars);
+  if (!g || !g.passive || lvl <= 0 || s.rarity !== 'legendary') return null;
+  const def = anyPassiveDefById(g.passive);
+  return def ? { id: def.id, level: lvl, def } : null;
+}
+// Прибавка пассивки скина в форме passiveBonusTotal — складывается с ней
+// поле к полю (stats.compute на сервере, recompute() на клиенте).
+function skinPassiveBonus(skinId, stars) {
+  const totals = { atkPct:0, defPct:0, hpPct:0, atkSpeedPct:0, moveSpeedPct:0, critPowerFlat:0, cdrPct:0, hpRegenFlat:0 };
+  const sp = skinPassiveOf(skinId, stars);
+  if (sp && Object.hasOwn(totals, sp.def.stat)) totals[sp.def.stat] += sp.def.perLevel * sp.level;
+  return totals;
+}
 // Баннеры. odds — проценты по редкостям (сумма 100). pity — гарант: на
 // pity.n-й крутке без выпадения pity.rarity (или выше) она выпадает точно.
 // Крутка ×10 стоит ×10 и гарантирует хотя бы одну tenGuarantee или выше.
@@ -5657,6 +5750,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
+  SKIN_SKILL_KEY, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,

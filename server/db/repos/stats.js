@@ -44,6 +44,7 @@ const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
   helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult,
+  skinSkillOf, skinPassiveBonus,
 } = require('../../../shared/definitions');
 
 // Everything the computation needs, in ONE round trip. Three queries would be
@@ -401,6 +402,10 @@ function compute(row) {
   // iterable. Passing the same key the base stats above were taken from also
   // means the passives can never describe a different class from them.
   const pt = passiveBonusTotal(row.passives || {}, charClass);
+  // Пассивка надетого легендарного скина (skinPassiveBonus) — поверх своих,
+  // поле к полю. skinId уже только надетый скин своего класса.
+  const spb = skinPassiveBonus(skinId, row.skin_stars);
+  for (const k of Object.keys(pt)) pt[k] += spb[k] || 0;
   hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 
@@ -486,6 +491,9 @@ function compute(row) {
     // weapon carries a legendary rune with a bonusSkill roll. { key, level,
     // cls } names which class's Q/W/E/R it actually is.
     foreignSkill: row.foreign_skill || null,
+    // Шестой слот — активный навык надетого эпического/легендарного скина
+    // (skinSkillOf): { cls, key, level, skinId } или null.
+    skinSkill: skinSkillOf(skinId, row.skin_stars),
     hp: Math.min(row.hp, h),
     clanAtkPct: clanPct,
     codexRankPct,

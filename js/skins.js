@@ -42,6 +42,22 @@ function _skinStatsText(id, stars, mult = 1) {
   if (b.dropPct) p.push(`Дроп +${Math.round(b.dropPct * 1000) / 10}%`);
   return p.join(' · ');
 }
+// Навык (эпик/легендарка) и пассивка (легендарка) скина — строкой для
+// карточки коллекции. Работают только у НАДЕТОГО скина своего класса.
+function _skinGrantHtml(id, stars) {
+  if (typeof skinSkillOf !== 'function') return '';
+  const st = Math.max(1, stars || 1);
+  const ss = skinSkillOf(id, st), sp = skinPassiveOf(id, st);
+  if (!ss && !sp) return '';
+  const p = [];
+  if (ss) {
+    const d = (SKILL_DEF[ss.cls] || []).find(x => x.key === ss.key);
+    const cn = (typeof CHAR_DEF !== 'undefined' && CHAR_DEF[ss.cls] && CHAR_DEF[ss.cls].name) || ss.cls;
+    if (d) p.push(`✦ ${_escHtml(d.name)} <span style="opacity:.7">(${_escHtml(cn)}) ур.${ss.level}</span>`);
+  }
+  if (sp) p.push(`✧ ${_escHtml(sp.def.name)} <span style="opacity:.7">ур.${sp.level}</span>`);
+  return `<div class="skn-stats" style="color:#ffb347">${p.join('<br>')}</div>`;
+}
 function _skinStars(n) {
   const max = typeof SKIN_STAR_MAX === 'number' ? SKIN_STAR_MAX : 5;
   return '★'.repeat(n) + '<span style="opacity:.25">' + '★'.repeat(Math.max(0, max - n)) + '</span>';
@@ -168,6 +184,7 @@ function _collectionHtml() {
       <div class="skn-name">${_escHtml(s.name)}</div>
       <div class="skn-stars">${o ? _skinStars(o.stars) : _skinRarName(s.rarity)}</div>
       <div class="skn-stats">${_escHtml(_skinStatsText(s.id, o ? o.stars : 1, own ? 1 : half))}</div>
+      ${_skinGrantHtml(s.id, o ? o.stars : 1)}
       ${btn}
     </div>`;
   }

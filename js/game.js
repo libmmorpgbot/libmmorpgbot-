@@ -568,6 +568,17 @@ function _autoCastSkills(dt) {
     _autoSkillTimer = AUTO_SKILL_GAP;
     return;                                                // one per gap
   }
+  // Навык надетого скина — после своих четырёх, по тем же правилам.
+  const ss = player.skinSkill;
+  if (ss && (ss.level || 0) > 0 && !offSlots[SKIN_SKILL_KEY] && (player.skillCooldowns[SKIN_SKILL_KEY] || 0) <= 0) {
+    const sk = (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key);
+    if (sk && sk.auto !== false) {
+      _autoCasting = true;
+      try { useSkinSkill(); } finally { _autoCasting = false; }
+      if (player._skillChase) player._skillChase.auto = true;
+      _autoSkillTimer = AUTO_SKILL_GAP;
+    }
+  }
 }
 
 // ─────────────────────────────────────────────────────────
@@ -671,7 +682,7 @@ function update(dt, realDt) {
             // fifth slot armed this chase — see useForeignSkill, js/player.js.
             player._chasing = false;
             player._skillChase = null;
-            if (sc.foreign) useForeignSkill(); else useSkill(sc.idx);
+            if (sc.foreign) { if (sc.slot === SKIN_SKILL_KEY) useSkinSkill(); else useForeignSkill(); } else useSkill(sc.idx);
           }
         }
       } else if (targetId && (autoAttackMode || _chaseArmed)) {
@@ -1272,6 +1283,8 @@ function update(dt, realDt) {
     // The fifth, independent slot — its own cooldown, keyed by
     // FOREIGN_SKILL_KEY, never one of the four above.
     if (cds[FOREIGN_SKILL_KEY] > 0) cds[FOREIGN_SKILL_KEY] -= realDt;
+    // Шестой — навык надетого скина (SKIN_SKILL_KEY).
+    if (cds[SKIN_SKILL_KEY] > 0) cds[SKIN_SKILL_KEY] -= realDt;
   }
   // Buffs, cooldowns and crowd control all run on realDt — see the realDt
   // comment in loop(). On dt they stopped advancing whenever the app was

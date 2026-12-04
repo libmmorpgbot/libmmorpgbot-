@@ -357,6 +357,7 @@ function _statsFromRoomRecord(p) {
     skillLevels: p._skillLevels, advSkillLearned: p._advLearned, advSkillActive: p._advActive,
     advSkillLevels: p._advLevels,
     foreignSkill: p._foreignSkill,
+    skinSkill: p._skinSkill,
   };
 }
 
@@ -794,6 +795,8 @@ class Session {
         lvl: st.level, xp: st.xp, xpNext: st.xpNext,
         baseAtk: st.baseAtk, baseDef: st.baseDef, baseMaxHp: st.baseMaxHp,
         foreignSkill: st.foreignSkill,
+        // Навык надетого эпического/легендарного скина (шестой слот).
+        skinSkill: st.skinSkill || null,
         // Место в рейтинге кодекса: процент к атаке (recompute) и для панели.
         codexRankPct: st.codexRankPct || 0,
         // Надетый скин: облик своего персонажа и бонус в recompute().
@@ -998,6 +1001,7 @@ class Session {
       // null unless that rune currently carries one. See FOREIGN_SKILL_KEY,
       // shared/definitions.js.
       foreignSkill: (st && st.foreignSkill) || null,
+      skinSkill: (st && st.skinSkill) || null,
 
       lang: prefs.lang,
       autoHpPct: prefs.autoHpPct,

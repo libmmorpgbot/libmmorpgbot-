@@ -25,7 +25,7 @@ const chatMod = require('../chat-mod');
 const { SKILL_SELF_HEAL, skillSelfHealOf, BUTTERFLIES_SEC, BUTTERFLIES_DEF_MULT, BUTTERFLIES_DEF_SEC,
         SKILL_HASTE, skillHasteOf, skillBuffOf, skillBuffSecOf, skillTimeLevel, skillCooldownFloorMs, skillBuffAtkOf,
         VAMPIRISM_SEC, VAMPIRISM_PCT, ADV_VAMPIRISM_PCT,
-        RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC, FOREIGN_SKILL_KEY, slotSkillLevel } = require('../../shared/definitions');
+        RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, slotSkillLevel } = require('../../shared/definitions');
 const stats = require('../db/repos/stats');
 const party = require('../party');
 const players = require('../db/repos/players');
@@ -636,7 +636,7 @@ module.exports = function registerSocial(s, safeOn, deps) {
   // работает», «защита 319 → 574 под бафом, моб как бил 62, так и бьёт».
   safeOn('skillBuff', ({ key } = {}) => s.act('skillBuff', 'skillError', async (t, pid) => {
     const k = String(key || '');
-    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
+    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY && k !== SKIN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
     if (!s.room) fail('Вы не на карте — перезайдите', 'no_room');
     const st = await stats.of(t, pid);
     if (!st) fail('Персонаж недоступен — перезайдите', 'no_stats');
@@ -646,11 +646,14 @@ module.exports = function registerSocial(s, safeOn, deps) {
     // legendary rune, repos/runes.js), never the player's own charClass —
     // and never has an advanced variant (the jackpot only ever rolls base
     // skill books).
-    const isForeign = k === FOREIGN_SKILL_KEY;
-    if (isForeign && !st.foreignSkill) fail('Навык не изучен', 'not_learned');
-    const cls = isForeign ? st.foreignSkill.cls : st.charClass;
-    const rk  = isForeign ? st.foreignSkill.key : k;
-    const lvl = isForeign ? (st.foreignSkill.level || 0) : slotSkillLevel(sk, k);
+    // X — способность руны (st.foreignSkill), Y — навык надетого скина
+    // (st.skinSkill): у обоих свой (класс, клавиша, уровень), без продвинутого.
+    const isForeign = k === FOREIGN_SKILL_KEY || k === SKIN_SKILL_KEY;
+    const xs = k === SKIN_SKILL_KEY ? st.skinSkill : st.foreignSkill;
+    if (isForeign && !xs) fail('Навык не изучен', 'not_learned');
+    const cls = isForeign ? xs.cls : st.charClass;
+    const rk  = isForeign ? xs.key : k;
+    const lvl = isForeign ? (xs.level || 0) : slotSkillLevel(sk, k);
     const adv = isForeign ? false : !!(sk.advSkillLearned[k] && sk.advSkillActive[k]);
     const b = skillBuffOf(cls, rk, adv);
     if (!b) fail('Этот навык не даёт бафа', 'not_buff');
@@ -679,16 +682,19 @@ module.exports = function registerSocial(s, safeOn, deps) {
   // сообщать.
   safeOn('skillAtkBuff', ({ key } = {}) => s.act('skillAtkBuff', 'skillAtkBuffError', async (t, pid) => {
     const k = String(key || '');
-    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
+    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY && k !== SKIN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
     if (!s.room) fail('Вы не на карте — перезайдите', 'no_room');
     const st = await stats.of(t, pid);
     if (!st) fail('Персонаж недоступен — перезайдите', 'no_stats');
     const sk = await players.skillsOf(t, pid);
-    const isForeign = k === FOREIGN_SKILL_KEY;
-    if (isForeign && !st.foreignSkill) fail('Навык не изучен', 'not_learned');
-    const cls = isForeign ? st.foreignSkill.cls : st.charClass;
-    const rk  = isForeign ? st.foreignSkill.key : k;
-    const lvl = isForeign ? (st.foreignSkill.level || 0) : slotSkillLevel(sk, k);
+    // X — способность руны (st.foreignSkill), Y — навык надетого скина
+    // (st.skinSkill): у обоих свой (класс, клавиша, уровень), без продвинутого.
+    const isForeign = k === FOREIGN_SKILL_KEY || k === SKIN_SKILL_KEY;
+    const xs = k === SKIN_SKILL_KEY ? st.skinSkill : st.foreignSkill;
+    if (isForeign && !xs) fail('Навык не изучен', 'not_learned');
+    const cls = isForeign ? xs.cls : st.charClass;
+    const rk  = isForeign ? xs.key : k;
+    const lvl = isForeign ? (xs.level || 0) : slotSkillLevel(sk, k);
     const adv = isForeign ? false : !!(sk.advSkillLearned[k] && sk.advSkillActive[k]);
     const b = skillBuffAtkOf(cls, rk, adv, lvl);
     if (!b) fail('Этот навык не даёт атаки', 'not_buff');
@@ -701,17 +707,20 @@ module.exports = function registerSocial(s, safeOn, deps) {
 
   safeOn('skillHaste', ({ key } = {}) => s.act('skillHaste', 'skillError', async (t, pid) => {
     const k = String(key || '');
-    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
+    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY && k !== SKIN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
     if (!s.room) fail('Вы не на карте — перезайдите', 'no_room');
     const st = await stats.of(t, pid);
     if (!st) fail('Персонаж недоступен — перезайдите', 'no_stats');
     const sk = await players.skillsOf(t, pid);
     // See skillBuff above for what the fifth slot means here.
-    const isForeign = k === FOREIGN_SKILL_KEY;
-    if (isForeign && !st.foreignSkill) fail('Навык не изучен', 'not_learned');
-    const cls = isForeign ? st.foreignSkill.cls : st.charClass;
-    const rk  = isForeign ? st.foreignSkill.key : k;
-    const lvl = isForeign ? (st.foreignSkill.level || 0) : slotSkillLevel(sk, k);
+    // X — способность руны (st.foreignSkill), Y — навык надетого скина
+    // (st.skinSkill): у обоих свой (класс, клавиша, уровень), без продвинутого.
+    const isForeign = k === FOREIGN_SKILL_KEY || k === SKIN_SKILL_KEY;
+    const xs = k === SKIN_SKILL_KEY ? st.skinSkill : st.foreignSkill;
+    if (isForeign && !xs) fail('Навык не изучен', 'not_learned');
+    const cls = isForeign ? xs.cls : st.charClass;
+    const rk  = isForeign ? xs.key : k;
+    const lvl = isForeign ? (xs.level || 0) : slotSkillLevel(sk, k);
     const adv = isForeign ? false : !!(sk.advSkillLearned[k] && sk.advSkillActive[k]);
     const mult = skillHasteOf(cls, rk, adv);
     if (mult == null) fail('Этот навык не ускоряет атаку', 'not_haste');
@@ -726,7 +735,7 @@ module.exports = function registerSocial(s, safeOn, deps) {
 
   safeOn('skillHeal', ({ key } = {}) => s.act('skillHeal', 'itemError', async (t, pid) => {
     const k = String(key || '');
-    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
+    if (k !== 'Q' && k !== 'W' && k !== 'E' && k !== 'R' && k !== FOREIGN_SKILL_KEY && k !== SKIN_SKILL_KEY) fail('Неизвестный навык', 'bad_skill');
     if (!s.room) fail('Вы не на карте — перезайдите', 'no_room');
 
     const healer = s.room.players.get(s.socket.id);
@@ -741,12 +750,15 @@ module.exports = function registerSocial(s, safeOn, deps) {
     // See skillBuff above for what the fifth slot means here — its own
     // borrowed (class, key, level), never adv (the jackpot only ever grants
     // base skill books).
-    const isForeign = k === FOREIGN_SKILL_KEY;
-    if (isForeign && !st.foreignSkill) fail('Навык не изучен', 'not_learned');
-    const cls = isForeign ? st.foreignSkill.cls : st.charClass;
-    const rk  = isForeign ? st.foreignSkill.key : k;
+    // X — способность руны (st.foreignSkill), Y — навык надетого скина
+    // (st.skinSkill): у обоих свой (класс, клавиша, уровень), без продвинутого.
+    const isForeign = k === FOREIGN_SKILL_KEY || k === SKIN_SKILL_KEY;
+    const xs = k === SKIN_SKILL_KEY ? st.skinSkill : st.foreignSkill;
+    if (isForeign && !xs) fail('Навык не изучен', 'not_learned');
+    const cls = isForeign ? xs.cls : st.charClass;
+    const rk  = isForeign ? xs.key : k;
     const adv = isForeign ? false : !!(sk.advSkillLearned[k] && sk.advSkillActive[k]);
-    const lvl = isForeign ? (st.foreignSkill.level || 0) : slotSkillLevel(sk, k);
+    const lvl = isForeign ? (xs.level || 0) : slotSkillLevel(sk, k);
     if (castTooSoon('heal', k, cls, rk, adv, lvl, now)) fail('Навык ещё перезаряжается', 'cooldown');
     // «Прыжок за спину» обещает лечение ПРИ ПОПАДАНИИ, а сервер лечил по
     // одному нажатию — и без цели, и мимо. Удар прыжка клиент шлёт раньше

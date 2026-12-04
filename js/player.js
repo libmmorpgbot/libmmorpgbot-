@@ -119,7 +119,7 @@ function makePlayer(type) {
     autoRadius: null,
     // FOREIGN_SKILL_KEY ('X') is the fifth, independent slot's own cooldown
     // — see useForeignSkill, shared/definitions.js.
-    skillCooldowns: { Q:0, W:0, E:0, R:0, [FOREIGN_SKILL_KEY]: 0 },
+    skillCooldowns: { Q:0, W:0, E:0, R:0, [FOREIGN_SKILL_KEY]: 0, [SKIN_SKILL_KEY]: 0 },
     // 0 = locked/not yet studied (see studySkill/upgradeSkillWithBook in
     // js/ui.js) — a fresh character has no Q/W/E/R skills until a skill
     // book drops and is spent to study one.
@@ -128,6 +128,9 @@ function makePlayer(type) {
     // legendary rune currently carries one (the reroll jackpot's own doing,
     // never a player choice). { cls, key, level }.
     foreignSkill: null,
+    // Шестой слот — навык надетого эпического/легендарного скина
+    // (skinSkillOf, shared/definitions.js). { cls, key, level, skinId }.
+    skinSkill: null,
     // 0 = locked/not yet studied, 1-10 = level (see PASSIVE_MAX_LEVEL,
     // shared/definitions.js) — keyed by passive id across both the
     // class-exclusive pair and the six universal ones. Studied/upgraded with
@@ -180,7 +183,10 @@ function _enhBonus(it) { return _enhBonusAt(it, it.enhance || 0); }
 // _skillLvl/_advActive/_skillMult ниже вообще смотрят на _foreignCastCtx:
 // без него пришлось бы копировать весь диспетчер под каждый занимаемый
 // класс, а не переиспользовать написанную под свой класс механику.
-let _foreignCastCtx = null; // { cls, key } for the duration of one synchronous cast
+// { cls, key, slot, level } for the duration of one synchronous cast. slot —
+// FOREIGN_SKILL_KEY (руна) или SKIN_SKILL_KEY (скин): оба «чужих» слота
+// проходят через один и тот же контекст.
+let _foreignCastCtx = null;
 
 // A handful of mechanics below override the GENERIC cooldown the header
 // (useSkill/useForeignSkill) already set, by writing player.skillCooldowns
@@ -188,12 +194,12 @@ let _foreignCastCtx = null; // { cls, key } for the duration of one synchronous 
 // through this, never the bare letter, or a fifth-slot cast would stomp the
 // player's own real Q/W/E/R cooldown instead of its own ('X').
 function _cooldownKeyFor(key) {
-  return (_foreignCastCtx && _foreignCastCtx.key === key) ? FOREIGN_SKILL_KEY : key;
+  return (_foreignCastCtx && _foreignCastCtx.key === key) ? (_foreignCastCtx.slot || FOREIGN_SKILL_KEY) : key;
 }
 
 // ── Skill level helpers ───────────────────────────────────────
 function _skillLvl(key) {
-  if (_foreignCastCtx && _foreignCastCtx.key === key) return (player && player.foreignSkill && player.foreignSkill.level) || 0;
+  if (_foreignCastCtx && _foreignCastCtx.key === key) return _foreignCastCtx.level || 0;
   // Продвинутый вариант — от СВОЕГО уровня (slotSkillLevel, shared/definitions.js),
   // как и на сервере.
   return (typeof slotSkillLevel === 'function' && player) ? slotSkillLevel(player, key)
@@ -409,6 +415,12 @@ function recompute() {
   // Passive skills (shared/definitions.js) — class-exclusive pair + six
   // universal ones, bought with gold in the Skills → Passive tab (js/ui.js).
   const pt = (typeof passiveBonusTotal === 'function') ? passiveBonusTotal(player.passiveLevels, player.type) : null;
+  // Пассивка надетого легендарного скина — поверх своих, как в compute() на
+  // сервере. _skinWanted — надетый скин сразу (player.skin ждёт спрайтов).
+  if (pt && typeof skinPassiveBonus === 'function' && player._skinWanted) {
+    const _spb = skinPassiveBonus(player._skinWanted, player.skinStars);
+    for (const k of Object.keys(pt)) pt[k] += _spb[k] || 0;
+  }
   if (pt) hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 
@@ -1011,11 +1023,19 @@ function useSkill(idx) {
 // под чужим именем. _foreignCastCtx — единственное, что при этом видят
 // _skillLvl/_advActive/_skillMult внутри диспетчера, и он снимается сразу
 // после синхронного вызова, до того как управление вернётся куда-либо ещё.
-function useForeignSkill() {
+function useForeignSkill() { _useExtraSkill(FOREIGN_SKILL_KEY); }
+// Шестой слот — навык надетого эпического/легендарного скина. Тот же путь,
+// что у руны, только данные из player.skinSkill и свой кулдаун-ключ.
+function useSkinSkill() { _useExtraSkill(SKIN_SKILL_KEY); }
+function _extraSkillData(slot) {
+  if (!player) return null;
+  return slot === SKIN_SKILL_KEY ? player.skinSkill : player.foreignSkill;
+}
+function _useExtraSkill(slot) {
   if (!player || state !== 'playing') return;
   if ((player.stunTimer || 0) > 0) return;
   if (typeof _dbFrozen === 'function' && _dbFrozen()) return;
-  const fs = player.foreignSkill;
+  const fs = _extraSkillData(slot);
   if (!fs || !fs.cls || !fs.key) return;
   const sk = (SKILL_DEF[fs.cls] || []).find(s => s.key === fs.key);
   if (!sk) return;
@@ -1023,7 +1043,7 @@ function useForeignSkill() {
     dmgNum(player.x, player.y - 38, '🔒 Навык не изучен', '#f17e8b');
     return;
   }
-  if ((player.skillCooldowns[FOREIGN_SKILL_KEY] || 0) > 0) return;
+  if ((player.skillCooldowns[slot] || 0) > 0) return;
 
   player._skillChase = null;
 
@@ -1035,19 +1055,19 @@ function useForeignSkill() {
     if (_rangeTgt) {
       const _castRange = (player.charDef.atkRange || 60) + SKILL_RANGE_SLACK + (_rangeTgt.size || 0);
       if (dist(_rangeTgt.x, _rangeTgt.y, player.x, player.y) > _castRange) {
-        player._skillChase = { foreign: true, targetId: _rangeTgt.id };
+        player._skillChase = { foreign: true, slot, targetId: _rangeTgt.id };
         return;
       }
     }
   }
 
-  player.skillCooldowns[FOREIGN_SKILL_KEY] = sk.cd * (1 - (player.cdrPct || 0));
-  skillFlash = { key: FOREIGN_SKILL_KEY, timer: 0.4 };
+  player.skillCooldowns[slot] = sk.cd * (1 - (player.cdrPct || 0));
+  skillFlash = { key: slot, timer: 0.4 };
   player.atkAnimTimer = SKILL_CAST_TIME; player.castDuration = SKILL_CAST_TIME; player.animFrame = 0; player.animTimer = 0;
   // Чужой навык — анимации под него у класса нет, играет обычный замах.
   player._skillAnim = null;
 
-  _foreignCastCtx = { cls: fs.cls, key: sk.key };
+  _foreignCastCtx = { cls: fs.cls, key: sk.key, slot, level: fs.level || 0 };
   try {
     _dispatchSkillEffect(fs.cls, sk);
   } finally {
@@ -1820,8 +1840,10 @@ function restoreFromSave(data) {
   // legendary rune currently carries one. See FOREIGN_SKILL_KEY,
   // shared/definitions.js.
   player.foreignSkill = data.foreignSkill || null;
+  player.skinSkill = data.skinSkill || null;
   if (!player.skillCooldowns) player.skillCooldowns = { Q:0, W:0, E:0, R:0 };
   if (player.skillCooldowns[FOREIGN_SKILL_KEY] == null) player.skillCooldowns[FOREIGN_SKILL_KEY] = 0;
+  if (player.skillCooldowns[SKIN_SKILL_KEY] == null) player.skillCooldowns[SKIN_SKILL_KEY] = 0;
   // Server corrects this via codexSync moments after connect
   // (registerCodexSetItem is the only path that ever changes it), same as
   // skillLevels/passiveLevels above — restoring it here just avoids a stat

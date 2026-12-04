@@ -1744,7 +1744,73 @@ function updateSkillsUI() {
       </div>`;
     }).join('')}
     ${_foreignSkillCardHtml()}
+    ${_skinSkillCardHtml()}
   `;
+}
+
+// ── шестой слот: навык надетого скина ───────────────────────────────────
+// Эпический/легендарный скин своего класса, НАДЕТЫЙ (skinSkillOf, shared/
+// definitions.js). Уровень — от звёзд скина, книгами не качается: кнопки
+// улучшения нет, только пояснение. Снял скин — карточка и кнопка пропадают.
+function _skinSkillName(ss) {
+  const d = ss && (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key);
+  return d ? d.name : '';
+}
+function _skinSkillCardHtml() {
+  if (!player || !player.skinSkill) return '';
+  const ss = player.skinSkill;
+  const skDef = (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key) || {};
+  const level = ss.level || 0;
+  const bonusType = ((SKILL_BONUS_TYPE || {})[ss.cls] || {})[ss.key] || 'damage';
+  const mobilityMult = (ss.cls === 'mage' && ss.key === 'R') ? 2 : 1;
+  const bonusNow = _skillBonusDesc(bonusType, level, mobilityMult);
+  const dots = Array.from({ length: 10 }, (_, i) =>
+    `<span class="sk-dot${i < level ? ' filled' : ''}"></span>`
+  ).join('');
+  const skillGlyph = skDef.img
+    ? `<img src="${skDef.img}" width="22" height="22" style="image-rendering:pixelated;border-radius:3px">`
+    : iconHTML(skDef.icon, 22, '#ffb347');
+  const skin = (typeof skinById === 'function') ? skinById(ss.skinId) : null;
+  const clsName = (CHAR_DEF[ss.cls] && CHAR_DEF[ss.cls].name) || ss.cls;
+  return `<div class="skill-upg-card foreign-skill-card" style="border-color:rgba(255,179,71,.45)">
+    <div class="skill-upg-header" style="border-bottom:none;padding:0 0 6px;margin-bottom:2px">
+      <span style="color:#ffb347">${iconHTML('star', 12, '#ffb347')} ${t('skinSkillHdr')}${skin ? ' · ' + _escHtml(skin.name) : ''}</span>
+    </div>
+    <div class="skill-upg-top">
+      <div class="skill-upg-icon" style="position:relative">${skillGlyph}</div>
+      <div class="skill-upg-info">
+        <div class="skill-upg-name">${skDef.name || ''}<span class="skill-upg-lvl"> ${t('levelAbbrev')}${level}</span></div>
+        <div class="skill-upg-desc">${skDef.desc || ''}</div>
+        <div class="skill-upg-type">${_escHtml(clsName)} · ${_skillBonusTypeLabel(bonusType)}</div>
+      </div>
+    </div>
+    <div class="sk-dots">${dots}</div>
+    <div class="sk-bonus-row">${bonusNow ? `<span class="sk-bonus-now">${bonusNow}</span>` : ''}</div>
+    <div class="sk-foreign-note">${t('skinSkillNote')}</div>
+  </div>`;
+}
+// Пассивка надетого легендарного скина — на вкладке пассивок, без кнопок.
+function _skinPassiveCardHtml() {
+  if (!player || !player.skinPassive) return '';
+  const sp = player.skinPassive;
+  const p = sp.def;
+  const skin = (typeof skinById === 'function') ? skinById(player._skinWanted) : null;
+  const dots = Array.from({ length: PASSIVE_MAX_LEVEL }, (_, i) =>
+    `<span class="sk-dot${i < sp.level ? ' filled' : ''}"></span>`
+  ).join('');
+  return `<div class="sec-title" style="margin-top:14px;color:#ffb347">${t('skinPassiveHdr')}${skin ? ' · ' + _escHtml(skin.name) : ''}</div>
+  <div class="skill-upg-card" style="border-color:rgba(255,179,71,.45)">
+    <div class="skill-upg-top">
+      <div class="skill-upg-icon"><img src="${p.img}" width="22" height="22" style="image-rendering:pixelated;border-radius:3px"></div>
+      <div class="skill-upg-info">
+        <div class="skill-upg-name">${p.name}<span class="skill-upg-lvl"> ${t('levelAbbrev')}${sp.level}</span></div>
+        <div class="skill-upg-desc">${p.desc}</div>
+      </div>
+    </div>
+    <div class="sk-dots">${dots}</div>
+    <div class="sk-bonus-row"><span class="sk-bonus-now">${_passiveBonusText(p, sp.level)}</span></div>
+    <div class="sk-foreign-note">${t('skinPassiveNote')}</div>
+  </div>`;
 }
 
 // ── пятый слот: заимствованная способность ──────────────────────────────
@@ -2521,6 +2587,7 @@ function updatePassiveSkillsUI() {
     ${classDef.map(_passiveCardHtml).join('')}
     <div class="sec-title" style="margin-top:14px">${t('commonPassivesHdr')}</div>
     ${PASSIVE_COMMON_DEF.map(_passiveCardHtml).join('')}
+    ${_skinPassiveCardHtml()}
   `;
 }
 
@@ -4710,7 +4777,10 @@ const FAN_COLLAR_IN = hud(46), FAN_COLLAR_OUT = hud(57);
 // the FAN_TRAY_A1 constant above exactly at
 // seatCount=4 (same ~25° buffer past the last seat as at the near end), so
 // the tray is pixel-identical to before for every player without one.
-function _fanSeatCount() { return (player && player.foreignSkill) ? 5 : 4; }
+function _fanSeatCount() {
+  if (!player) return 4;
+  return 4 + (player.foreignSkill ? 1 : 0) + (player.skinSkill ? 1 : 0);
+}
 function _fanTrayA1(seatCount) { return FAN_A_SKILL + FAN_A_STEP * (seatCount - 1) - 25; }
 
 // Annular sector from a0° to a1°, swept counter-clockwise (a1 < a0)
@@ -4826,12 +4896,22 @@ function drawSkillButtons() {
       locked: (fs.level || 0) <= 0,
     });
   }
+  // Навык надетого эпического/легендарного скина — своё место (skillY).
+  const ss = player.skinSkill;
+  if (ss) {
+    seats.push({
+      sk: (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key) || { key: SKIN_SKILL_KEY, cd: 0 },
+      cooldownKey: SKIN_SKILL_KEY,
+      locked: (ss.level || 0) <= 0,
+      pos: getSkinSkillBtnPos(),
+    });
+  }
 
   for (let i = 0; i < seats.length; i++) {
     const { sk, locked: seatLocked } = seats[i];
     const cooldownKey = seats[i].cooldownKey || sk.key;
     const grads = _skillBtnGradCache[i];
-    const b = grads; // positions cached inside grads
+    const b = seats[i].pos || grads; // positions cached inside grads
     const locked = seatLocked != null ? seatLocked : ((player.skillLevels || {})[sk.key] || 0) <= 0;
     const cd = player.skillCooldowns[cooldownKey] || 0;
     const ready = !locked && cd <= 0;

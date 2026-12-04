@@ -1490,6 +1490,7 @@ function netConnect(onReady) {
       player.foreignSkill = payload.foreignSkill || null;
       if (!player.skillCooldowns) player.skillCooldowns = { Q: 0, W: 0, E: 0, R: 0 };
       player.skillCooldowns[FOREIGN_SKILL_KEY] = 0;
+      player.skillCooldowns[SKIN_SKILL_KEY] = 0;
     }
     csOnServerReady();
   }
@@ -3998,8 +3999,16 @@ function netSaveProgressNow() {
 //
 // Прежняя форма отправляла сумму. Сервер её, положим, не читал — но ровно так
 // же выглядел 'statsUpdate', который из этого протокола уже убирали.
+// Каст из «чужого» слота (руна X, скин Y) идёт через диспетчер класса,
+// который зовёт net* с голой клавишей Q/W/E/R — сервер же ждёт клавишу
+// слота, иначе посчитал бы навык по собственному Q/W/E/R игрока.
+// _cooldownKeyFor (js/player.js) знает, идёт ли сейчас такой каст.
+function _wireSkillKey(key) {
+  return (typeof _cooldownKeyFor === 'function') ? _cooldownKeyFor(key) : key;
+}
 function netSkillHeal(key) {
   if (!socket?.connected) return;
+  key = _wireSkillKey(key);
   socket.emit('skillHeal', { key: String(key || '') });
 }
 
@@ -4009,6 +4018,7 @@ function netSkillHeal(key) {
 // отклонялась бы молча, ровно как раньше отклонялись удары быстрых сборок.
 function netSkillHaste(key) {
   if (!socket?.connected) return;
+  key = _wireSkillKey(key);
   socket.emit('skillHaste', { key: String(key || '') });
 }
 
@@ -4018,12 +4028,14 @@ function netSkillHaste(key) {
 // сколько это даёт — решает общая таблица.
 function netSkillBuff(key) {
   if (!socket?.connected) return;
+  key = _wireSkillKey(key);
   socket.emit('skillBuff', { key: String(key || '') });
 }
 // Прибавка к атаке за уровни баф-навыка — сервер сам решает, сколько и на
 // сколько (skillBuffAtkOf); клиент шлёт только клавишу.
 function netSkillAtkBuff(key) {
   if (!socket?.connected) return;
+  key = _wireSkillKey(key);
   socket.emit('skillAtkBuff', { key: String(key || '') });
 }
 // `key` is the skill slot that was cast (Q/W/E/R). The server derives the
@@ -4034,7 +4046,7 @@ function netSkillAtkBuff(key) {
 // somebody edits.
 function netSkillAttack(enemyId, multiplier, key) {
   if (!socket?.connected) return;
-  socket.emit('skillAttack', { enemyId, key });
+  socket.emit('skillAttack', { enemyId, key: _wireSkillKey(key) });
   if (typeof combatNoteSent === 'function') combatNoteSent(enemyId, 'skill');
 }
 // ── Learning and upgrading ──────────────────────────────────────────────────
@@ -4770,7 +4782,7 @@ function netPvpAttack(targetSocketId) {
 function netPvpSkillAttack(targetId, multiplier, key) {
   if (!socket?.connected) return;
   if (typeof inSafeZone === 'function' && player && inSafeZone(player.x, player.y)) return;
-  socket.emit('pvpSkillAttack', { targetId, key });
+  socket.emit('pvpSkillAttack', { targetId, key: _wireSkillKey(key) });
 }
 
 function netPvpSkillCC(targetId, type, duration) {
@@ -4969,6 +4981,16 @@ function _applySelfSkin(skin, stars, bonus) {
   // Сумма бонусов всех скинов (надетый + чужие из коллекции) — сервер.
   player.skinBonus = bonus || null;
   player._skinWanted = sk;
+  // Навык (эпик/легендарка) и пассивка (легендарка) надетого скина — из той же
+  // общей таблицы, что у сервера (skinSkillOf/skinPassiveOf).
+  const _prevSkSkill = player.skinSkill;
+  player.skinSkill = (sk && typeof skinSkillOf === 'function') ? skinSkillOf(sk, player.skinStars) : null;
+  player.skinPassive = (sk && typeof skinPassiveOf === 'function') ? skinPassiveOf(sk, player.skinStars) : null;
+  if (player.skillCooldowns && player.skillCooldowns[SKIN_SKILL_KEY] == null) player.skillCooldowns[SKIN_SKILL_KEY] = 0;
+  if (JSON.stringify(_prevSkSkill || null) !== JSON.stringify(player.skinSkill)) {
+    if (typeof updateSkillsUI === 'function') updateSkillsUI();
+    if (typeof updatePassiveSkillsUI === 'function') updatePassiveSkillsUI();
+  }
   if (!sk) player.skin = null;
   else if (player.skin !== sk && typeof loadSprites === 'function' && SPRITE_DEF[sk]) {
     loadSprites(sk, () => { if (player && player._skinWanted === sk) player.skin = sk; });

@@ -7,7 +7,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel,
         monsterColorAtLevel, xpAtLevel, goldAtLevel, armIndexForLevel, ARM_OFFSETS, roomsInArm,
         GUILD_WAR_TOWER_HP, PASSIVE_MAX_LEVEL, PASSIVE_COMMON_DEF, ITEM_DEF,
-        skillDamageMult, skillDefIgnoreOf, FOREIGN_SKILL_KEY, SKILL_SPEED_MAX_PCT, COOP_STAGE_LEVELS, COOP_BOSS_LEVEL,
+        skillDamageMult, skillDefIgnoreOf, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, SKINS, SKIN_STAR_MAX, skinPassiveBonus, SKILL_SPEED_MAX_PCT, COOP_STAGE_LEVELS, COOP_BOSS_LEVEL,
         bossLairScaling, bossLairBoss, guildBossScaling,
         SAFE_ZONE_REGEN_PER_SEC, BUTTERFLIES_TICK_PCT, BUTTERFLIES_TICK_PCT_PVP,
         petSkillOf, PET_SKILL_PERIOD_MS, PET_SKILL_DUR_MS, UPGRADE_STEP,
@@ -40,7 +40,9 @@ const _MOVE_SPEED_ITEM_MAX = Math.max(0, ...ITEM_DEF.map(d => d.speedPct || 0));
 // below the moment MOVE_GUARD is 'enforce' (the deploy default).
 const _MOVE_SPEED_MAX = Math.max(...Object.values(CHAR_DEF).map(c => c.speed || 0)) *
   (1 + PASSIVE_MAX_LEVEL * ((PASSIVE_COMMON_DEF.find(p => p.stat === 'moveSpeedPct') || {}).perLevel || 0)
-     + _MOVE_SPEED_ITEM_MAX + SKILL_SPEED_MAX_PCT);
+     + _MOVE_SPEED_ITEM_MAX + SKILL_SPEED_MAX_PCT
+     // Пассивка легендарного скина («Быстрые ноги» поверх своих) на ★max.
+     + Math.max(0, ...SKINS.map(s => skinPassiveBonus(s.id, SKIN_STAR_MAX).moveSpeedPct || 0)));
 // ...and the rate the bucket below actually refills at, which is deliberately
 // a little faster than that.
 //
@@ -3932,6 +3934,18 @@ class Room {
     const sd = p._sd || {};
     return p._foreignSkill || sd.foreignSkill || null;
   }
+  // Шестой слот — навык надетого эпического/легендарного скина (skinSkillOf,
+  // stats.of()). Устроен как пятый: свой (класс, клавиша, уровень), не Q/W/E/R.
+  // _extraSkillOf отвечает за оба «чужих» слота разом: X — руна, Y — скин.
+  _skinSkillOf(p) {
+    const sd = p._sd || {};
+    return p._skinSkill || sd.skinSkill || null;
+  }
+  _extraSkillOf(p, key) {
+    if (key === FOREIGN_SKILL_KEY) return this._foreignSkillOf(p);
+    if (key === SKIN_SKILL_KEY) return this._skinSkillOf(p);
+    return null;
+  }
 
   // Which (class, key) pair actually answers for a cast in `key` — the
   // player's own class and that same key for any real slot, or the fifth
@@ -3941,8 +3955,8 @@ class Room {
   // goes through this so the foreign slot's real ability answers for itself
   // instead of silently matching nothing under the literal key 'X'.
   _slotClassKey(p, key) {
-    if (key === FOREIGN_SKILL_KEY) {
-      const fs = this._foreignSkillOf(p);
+    if (key === FOREIGN_SKILL_KEY || key === SKIN_SKILL_KEY) {
+      const fs = this._extraSkillOf(p, key);
       return fs ? [fs.cls, fs.key] : [null, null];
     }
     const sd = p._sd || {};
@@ -3960,8 +3974,8 @@ class Room {
     // The fifth slot keeps its own level, entirely separate from the real
     // four — see _foreignSkillOf. It never has an advanced variant (the
     // reroll jackpot only ever rolls base skill books).
-    if (key === FOREIGN_SKILL_KEY) {
-      const fs = this._foreignSkillOf(p);
+    if (key === FOREIGN_SKILL_KEY || key === SKIN_SKILL_KEY) {
+      const fs = this._extraSkillOf(p, key);
       const flvl = fs ? Math.max(0, Math.floor(Number(fs.level)) || 0) : 0;
       if (!fs || flvl <= 0) return 0;
       return skillDamageMult(fs.cls, fs.key, false, flvl, skillPct);
@@ -3986,7 +4000,7 @@ class Room {
   // skillDefIgnoreOf without a second copy of the learned/active lookup.
   // The fifth slot never has one — see _skillMultFor above.
   _advSlotActive(p, key) {
-    if (key === FOREIGN_SKILL_KEY) return false;
+    if (key === FOREIGN_SKILL_KEY || key === SKIN_SKILL_KEY) return false;
     const sd = p._sd || {};
     const learned = p._advLearned || sd.advSkillLearned || {};
     const active = p._advActive || sd.advSkillActive || {};
@@ -4062,8 +4076,8 @@ class Room {
 
   _skillCdFloor(p, key, cls, slotKey, adv) {
     let lvl;
-    if (key === FOREIGN_SKILL_KEY) {
-      const fs = this._foreignSkillOf(p);
+    if (key === FOREIGN_SKILL_KEY || key === SKIN_SKILL_KEY) {
+      const fs = this._extraSkillOf(p, key);
       lvl = fs ? fs.level : 0;
     } else {
       const levels = p._skillLevels || (p._sd && p._sd.skillLevels) || {};
@@ -5512,6 +5526,8 @@ class Room {
     // value the rest of the time. Absent entirely (trial.js's hand-built
     // preset stats) still means "leave it alone", same as the others.
     if ('foreignSkill' in st) p._foreignSkill = st.foreignSkill;
+    // Навык надетого скина — так же: null законен (скин снят/не эпик).
+    if ('skinSkill' in st) p._skinSkill = st.skinSkill;
     if (st.maxHp > 0 && p.maxHp !== st.maxHp) {
       p.maxHp = st.maxHp;
       // Other clients render this player's health bar from maxHp, so a change

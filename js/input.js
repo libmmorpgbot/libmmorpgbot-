@@ -37,6 +37,10 @@ function fanPos(r, deg) {
 }
 
 function fanSkillAngle(idx) { return FAN_A_SKILL + idx * FAN_A_STEP; }
+// Кнопка навыка надетого скина (SKIN_SKILL_KEY): сразу за способностью руны,
+// если она есть, иначе на её месте.
+function skinSkillSeatIdx() { return (player && player.foreignSkill) ? 5 : 4; }
+function getSkinSkillBtnPos() { return getSkillBtnPos(skinSkillSeatIdx(), 'skillY'); }
 
 // Cached joystick center — recomputed only on resize via updateJoyCenter()
 const _joyCenter = { x: 0, y: 0 };
@@ -61,10 +65,12 @@ function _inJoyZone(cx, cy) {
 // bounding box (what the gradient cache and the drawing code read); cx/cy/r
 // is the circle actually drawn and hit-tested.
 const _SKILL_HUD_IDS = ['skillQ', 'skillW', 'skillE', 'skillR', 'skillX'];
-function getSkillBtnPos(idx) {
+// hudId — для навыка скина (skillY): его место на дуге плавает (4-е без
+// способности руны, 5-е с ней), а сохранённая перестановка — своя.
+function getSkillBtnPos(idx, hudId) {
   const r = SKILL_SZ / 2;
   const p0 = fanPos(FAN_R_SKILL, fanSkillAngle(idx));
-  const o = (typeof hudOverride === 'function') ? hudOverride(_SKILL_HUD_IDS[idx]) : null;
+  const o = (typeof hudOverride === 'function') ? hudOverride(hudId || _SKILL_HUD_IDS[idx]) : null;
   const p = o || p0;
   return { x: p.x - r, y: p.y - r, w: SKILL_SZ, h: SKILL_SZ, cx: p.x, cy: p.y, r };
 }
@@ -288,6 +294,9 @@ function _hudEditElements() {
   ];
   if (player && player.foreignSkill) {
     list.push({ id: 'skillX', label: '5', get: () => { const p = getSkillBtnPos(4); return { x: p.cx, y: p.cy, r: p.r }; } });
+  }
+  if (player && player.skinSkill) {
+    list.push({ id: 'skillY', label: '6', get: () => { const p = getSkinSkillBtnPos(); return { x: p.cx, y: p.cy, r: p.r }; } });
   }
   if (player && player.equipment && player.equipment.pet && typeof petSkillOf === 'function' && petSkillOf(player.equipment.pet.id)) {
     list.push({ id: 'pet', label: t('hudElPet'), get: () => { const p = getPetBtnPos(); return { x: p.x, y: p.y, r: p.r }; } });
@@ -612,6 +621,14 @@ function _checkSkillTouch(cx, cy) {
     const b = getSkillBtnPos(4);
     if (Math.hypot(cx - b.cx, cy - b.cy) <= b.r + 6) {
       useForeignSkill();
+      return true;
+    }
+  }
+  // Навык надетого эпического/легендарного скина.
+  if (player.skinSkill) {
+    const b = getSkinSkillBtnPos();
+    if (Math.hypot(cx - b.cx, cy - b.cy) <= b.r + 6) {
+      useSkinSkill();
       return true;
     }
   }
@@ -1171,6 +1188,8 @@ function initInput() {
       // it has no fixed name to mnemonic off (it's whichever class's
       // ability the jackpot handed out).
       if ((e.code === 'Digit5' || e.code === 'Numpad5') && player.foreignSkill) useForeignSkill();
+      // Навык надетого скина — 6.
+      if ((e.code === 'Digit6' || e.code === 'Numpad6') && player.skinSkill) useSkinSkill();
       if (e.code === 'KeyF') usePotion();
       if (e.code === 'KeyG') useCpPotion();
       if (e.code === 'Tab') { e.preventDefault(); cycleTarget(); }
