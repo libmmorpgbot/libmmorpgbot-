@@ -3503,9 +3503,10 @@ function skinSkillDesc(def) {
   const s = p.join(', ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-// Иконка навыка скина: images/skill/skin/<id скина>.png — глифы с
-// game-icons.net (Lorc, Delapouite и др., CC BY 3.0), фон под цвет навыка.
-function skinSkillImg(skinId) { return `/images/skill/skin/${skinId}.png?v=1`; }
+// Иконка навыка скина: images/skill/skin/<id скина>.png — рисунки из набора
+// «Painterly Spell Icons» (J. W. Bjerk (eleazzaar), www.jwbjerk.com/art,
+// opengameart.org, CC-BY 3.0), уменьшены до 128×128 как остальные иконки.
+function skinSkillImg(skinId) { return `/images/skill/skin/${skinId}.png?v=2`; }
 function skinSkillDefOf(skinId) {
   return (skinId && Object.hasOwn(SKIN_SKILL_DEF, skinId)) ? SKIN_SKILL_DEF[skinId] : null;
 }
