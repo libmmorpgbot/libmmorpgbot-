@@ -36,10 +36,27 @@ function fanPos(r, deg) {
   return { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
 }
 
-function fanSkillAngle(idx) { return FAN_A_SKILL + idx * FAN_A_STEP; }
+// С доп. навыками (руна X и/или скин Y) дуга навыков сжимается: в обычной
+// раскладке 5-е место (-222°) уходит ниже хаба на ~18px и залезает под
+// нижнее меню. Сжатая дуга (-66°, шаг -34°) вмещает пять кнопок, нижняя
+// остаётся над навбаром; шестая (руна + скин сразу) встаёт на внешнюю дугу
+// зелья/цели, левее банки ЦП. Без доп. навыков — раскладка прежняя.
+const FAN_A_SKILL_TIGHT = -66;
+const FAN_A_STEP_TIGHT  = -34;
+const FAN_A_SEAT6       = -142;
+function fanExtraSeats() {
+  const p = (typeof player !== 'undefined') ? player : null;
+  return p ? (p.foreignSkill ? 1 : 0) + (p.skinSkill ? 1 : 0) : 0;
+}
+function fanSkillAngle(idx) {
+  return fanExtraSeats() ? FAN_A_SKILL_TIGHT + idx * FAN_A_STEP_TIGHT : FAN_A_SKILL + idx * FAN_A_STEP;
+}
+function fanSeatPos(idx) {
+  return idx >= 5 ? fanPos(FAN_R_OUTER, FAN_A_SEAT6) : fanPos(FAN_R_SKILL, fanSkillAngle(idx));
+}
 // Кнопка навыка надетого скина (SKIN_SKILL_KEY): сразу за способностью руны,
 // если она есть, иначе на её месте.
-function skinSkillSeatIdx() { return (player && player.foreignSkill) ? 5 : 4; }
+function skinSkillSeatIdx() { return (typeof player !== 'undefined' && player && player.foreignSkill) ? 5 : 4; }
 function getSkinSkillBtnPos() { return getSkillBtnPos(skinSkillSeatIdx(), 'skillY'); }
 
 // Cached joystick center — recomputed only on resize via updateJoyCenter()
@@ -69,7 +86,7 @@ const _SKILL_HUD_IDS = ['skillQ', 'skillW', 'skillE', 'skillR', 'skillX'];
 // способности руны, 5-е с ней), а сохранённая перестановка — своя.
 function getSkillBtnPos(idx, hudId) {
   const r = SKILL_SZ / 2;
-  const p0 = fanPos(FAN_R_SKILL, fanSkillAngle(idx));
+  const p0 = fanSeatPos(idx);
   const o = (typeof hudOverride === 'function') ? hudOverride(hudId || _SKILL_HUD_IDS[idx]) : null;
   const p = o || p0;
   return { x: p.x - r, y: p.y - r, w: SKILL_SZ, h: SKILL_SZ, cx: p.x, cy: p.y, r };

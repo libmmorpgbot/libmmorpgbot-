@@ -4775,7 +4775,7 @@ function _fanSeatCount() {
   if (!player) return 4;
   return 4 + (player.foreignSkill ? 1 : 0) + (player.skinSkill ? 1 : 0);
 }
-function _fanTrayA1(seatCount) { return FAN_A_SKILL + FAN_A_STEP * (seatCount - 1) - 25; }
+function _fanTrayA1(seatCount) { return fanSkillAngle(Math.min(seatCount, 5) - 1) - 25; }
 
 // Annular sector from a0° to a1°, swept counter-clockwise (a1 < a0)
 function _fanSector(c, rIn, rOut, a0, a1) {
@@ -4815,7 +4815,7 @@ function drawActionFan() {
   // rim above each one.
   const rims = [FAN_TRAY_A0, trayA1];
   ctx.strokeStyle = 'rgba(203,161,89,0.16)'; ctx.lineWidth = 1;
-  for (let i = 0; i < seatCount - 1; i++) {
+  for (let i = 0; i < Math.min(seatCount, 5) - 1; i++) {
     const deg = (fanSkillAngle(i) + fanSkillAngle(i + 1)) / 2;
     rims.push(deg);
     const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
