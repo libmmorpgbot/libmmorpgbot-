@@ -1038,7 +1038,7 @@ function _extraSkillData(slot) {
 function skinSkillUiDef(ss) {
   const d = ss && typeof skinSkillDefOf === 'function' ? skinSkillDefOf(ss.key) : null;
   if (!d) return null;
-  return { key: SKIN_SKILL_KEY, name: d.name, icon: d.icon, cd: d.cd, desc: skinSkillDesc(d), auto: d.auto !== false, color: d.color };
+  return { key: SKIN_SKILL_KEY, name: d.name, icon: d.icon, img: skinSkillImg(ss.key), cd: d.cd, desc: skinSkillDesc(d), auto: d.auto !== false, color: d.color };
 }
 
 // Цель для удара/рывка навыка скина: игрок в ПК (если есть) или моб.

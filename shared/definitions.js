@@ -3503,6 +3503,9 @@ function skinSkillDesc(def) {
   const s = p.join(', ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+// Иконка навыка скина: images/skill/skin/<id скина>.png — глифы с
+// game-icons.net (Lorc, Delapouite и др., CC BY 3.0), фон под цвет навыка.
+function skinSkillImg(skinId) { return `/images/skill/skin/${skinId}.png?v=1`; }
 function skinSkillDefOf(skinId) {
   return (skinId && Object.hasOwn(SKIN_SKILL_DEF, skinId)) ? SKIN_SKILL_DEF[skinId] : null;
 }
@@ -5877,7 +5880,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
-  SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
+  SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, skinSkillImg, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,

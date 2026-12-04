@@ -1762,7 +1762,9 @@ function _skinSkillCardHtml() {
   const dots = Array.from({ length: 10 }, (_, i) =>
     `<span class="sk-dot${i < level ? ' filled' : ''}"></span>`
   ).join('');
-  const skillGlyph = iconHTML(skDef.icon, 22, skDef.color || '#ffb347');
+  const skillGlyph = skDef.img
+    ? `<img src="${skDef.img}" width="26" height="26" style="border-radius:4px">`
+    : iconHTML(skDef.icon, 22, skDef.color || '#ffb347');
   const skin = (typeof skinById === 'function') ? skinById(ss.skinId) : null;
   return `<div class="skill-upg-card foreign-skill-card" style="border-color:rgba(255,179,71,.45)">
     <div class="skill-upg-header" style="border-bottom:none;padding:0 0 6px;margin-bottom:2px">
