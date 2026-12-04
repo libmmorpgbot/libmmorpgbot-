@@ -1752,26 +1752,18 @@ function updateSkillsUI() {
 // Эпический/легендарный скин своего класса, НАДЕТЫЙ (skinSkillOf, shared/
 // definitions.js). Уровень — от звёзд скина, книгами не качается: кнопки
 // улучшения нет, только пояснение. Снял скин — карточка и кнопка пропадают.
-function _skinSkillName(ss) {
-  const d = ss && (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key);
-  return d ? d.name : '';
-}
 function _skinSkillCardHtml() {
   if (!player || !player.skinSkill) return '';
   const ss = player.skinSkill;
-  const skDef = (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key) || {};
+  const skDef = skinSkillUiDef(ss) || {};
   const level = ss.level || 0;
   const bonusType = ((SKILL_BONUS_TYPE || {})[ss.cls] || {})[ss.key] || 'damage';
-  const mobilityMult = (ss.cls === 'mage' && ss.key === 'R') ? 2 : 1;
-  const bonusNow = _skillBonusDesc(bonusType, level, mobilityMult);
+  const bonusNow = _skillBonusDesc(bonusType, level, 1);
   const dots = Array.from({ length: 10 }, (_, i) =>
     `<span class="sk-dot${i < level ? ' filled' : ''}"></span>`
   ).join('');
-  const skillGlyph = skDef.img
-    ? `<img src="${skDef.img}" width="22" height="22" style="image-rendering:pixelated;border-radius:3px">`
-    : iconHTML(skDef.icon, 22, '#ffb347');
+  const skillGlyph = iconHTML(skDef.icon, 22, skDef.color || '#ffb347');
   const skin = (typeof skinById === 'function') ? skinById(ss.skinId) : null;
-  const clsName = (CHAR_DEF[ss.cls] && CHAR_DEF[ss.cls].name) || ss.cls;
   return `<div class="skill-upg-card foreign-skill-card" style="border-color:rgba(255,179,71,.45)">
     <div class="skill-upg-header" style="border-bottom:none;padding:0 0 6px;margin-bottom:2px">
       <span style="color:#ffb347">${iconHTML('star', 12, '#ffb347')} ${t('skinSkillHdr')}${skin ? ' · ' + _escHtml(skin.name) : ''}</span>
@@ -1781,7 +1773,7 @@ function _skinSkillCardHtml() {
       <div class="skill-upg-info">
         <div class="skill-upg-name">${skDef.name || ''}<span class="skill-upg-lvl"> ${t('levelAbbrev')}${level}</span></div>
         <div class="skill-upg-desc">${skDef.desc || ''}</div>
-        <div class="skill-upg-type">${_escHtml(clsName)} · ${_skillBonusTypeLabel(bonusType)}</div>
+        <div class="skill-upg-type">⏱ ${skDef.cd || 0} с · ${_skillBonusTypeLabel(bonusType)}</div>
       </div>
     </div>
     <div class="sk-dots">${dots}</div>
@@ -4900,7 +4892,7 @@ function drawSkillButtons() {
   const ss = player.skinSkill;
   if (ss) {
     seats.push({
-      sk: (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key) || { key: SKIN_SKILL_KEY, cd: 0 },
+      sk: skinSkillUiDef(ss) || { key: SKIN_SKILL_KEY, cd: 0 },
       cooldownKey: SKIN_SKILL_KEY,
       locked: (ss.level || 0) <= 0,
       pos: getSkinSkillBtnPos(),

@@ -1026,11 +1026,151 @@ function useSkill(idx) {
 function useForeignSkill() { _useExtraSkill(FOREIGN_SKILL_KEY); }
 // Шестой слот — навык надетого эпического/легендарного скина. Тот же путь,
 // что у руны, только данные из player.skinSkill и свой кулдаун-ключ.
-function useSkinSkill() { _useExtraSkill(SKIN_SKILL_KEY); }
+// Шестой слот — навык надетого эпического/легендарного скина. Свой навык
+// у каждого скина (SKIN_SKILL_DEF, shared/definitions.js), исполняет его
+// _castSkinSkill ниже, а не диспетчер классов.
+function useSkinSkill() { _useSkinSkill(); }
 function _extraSkillData(slot) {
   if (!player) return null;
   return slot === SKIN_SKILL_KEY ? player.skinSkill : player.foreignSkill;
 }
+// Показ навыка скина: то же, что кнопкам/карточкам нужно от записи SKILL_DEF.
+function skinSkillUiDef(ss) {
+  const d = ss && typeof skinSkillDefOf === 'function' ? skinSkillDefOf(ss.key) : null;
+  if (!d) return null;
+  return { key: SKIN_SKILL_KEY, name: d.name, icon: d.icon, cd: d.cd, desc: skinSkillDesc(d), auto: d.auto !== false, color: d.color };
+}
+
+// Цель для удара/рывка навыка скина: игрок в ПК (если есть) или моб.
+function _skinTarget() {
+  const pv = _pvpPlayerTarget();
+  if (pv) return { pvp: true, id: pv.id, x: pv.op.x, y: pv.op.y, ent: pv.op, size: 0 };
+  const e = _lockedEnemy() || nearestEnemy();
+  return e ? { pvp: false, id: e.id, x: e.x, y: e.y, ent: e, size: e.size || 0 } : null;
+}
+function _useSkinSkill() {
+  if (!player || state !== 'playing') return;
+  if ((player.stunTimer || 0) > 0) return;
+  if (typeof _dbFrozen === 'function' && _dbFrozen()) return;
+  const ss = player.skinSkill;
+  const d = ss && typeof skinSkillDefOf === 'function' ? skinSkillDefOf(ss.key) : null;
+  if (!d) return;
+  if ((ss.level || 0) <= 0) return;
+  if ((player.skillCooldowns[SKIN_SKILL_KEY] || 0) > 0) return;
+  player._skillChase = null;
+
+  // Удар по цели — сначала подойти на дальность (как у дальних навыков класса).
+  if (d.strike) {
+    const tg = _skinTarget();
+    if (!tg) { dmgNum(player.x, player.y - 38, 'Нет цели', '#aaa'); return; }
+    const range = Math.max(d.strike.range, (player.charDef.atkRange || 60) + SKILL_RANGE_SLACK) + tg.size;
+    if (!tg.pvp && dist(tg.x, tg.y, player.x, player.y) > range) {
+      player._skillChase = { foreign: true, slot: SKIN_SKILL_KEY, targetId: tg.id };
+      return;
+    }
+  }
+
+  player.skillCooldowns[SKIN_SKILL_KEY] = d.cd * (1 - (player.cdrPct || 0));
+  skillFlash = { key: SKIN_SKILL_KEY, timer: 0.4 };
+  player.atkAnimTimer = SKILL_CAST_TIME; player.castDuration = SKILL_CAST_TIME; player.animFrame = 0; player.animTimer = 0;
+  player._skillAnim = null;
+  _castSkinSkill(d, ss.level || 0);
+}
+
+// Исполнение навыка скина. Урон считает сервер по клавише SKIN_SKILL_KEY
+// (класс 'skin' + id скина в общих таблицах); здесь — кого задело, контроль
+// и картинка. Множитель локально — только для цифр предсказания.
+function _castSkinSkill(d, lvl) {
+  const K = SKIN_SKILL_KEY;
+  const col = d.color || '#ffb347';
+  const mult = Math.max(1, skillDamageMult(SKIN_SKILL_CLS, player.skinSkill.key, false, lvl, player.skillPct || 0) || 1);
+  const hitIds = new Set();
+  const hitMob = e => {
+    if (!e || hitIds.has(e.id) || (e.hp || 0) <= 0) return;
+    hitIds.add(e.id);
+    netSkillAttack(e.id, mult, K);
+    e.hurtTimer = 0.3;
+  };
+  const mobsIn = (x, y, r) => serverEnemies.filter(e => (e.hp || 0) > 0
+    && dist(e.x, e.y, x, y) < r + (e.size || 0) && hasLOS(player.x, player.y, e.x, e.y));
+  const pvpIn = (x, y, r) => {
+    const out = [];
+    if (!pvpMode && !clanWarEnemies.size) return out;
+    otherPlayers.forEach((op, id) => {
+      if ((op.hp || 0) <= 0 || op.x == null) return;
+      if (!pvpMode && !isWarEnemy(op)) return;
+      if (dist(op.x, op.y, x, y) < r) out.push(id);
+    });
+    return out;
+  };
+  const hitPvp = ids => ids.forEach(id => netPvpSkillAttack(id, mult, K));
+
+  if (d.aoe) {
+    spawnAOE(player.x, player.y, d.aoe.r, 'pulse', col);
+    netSpawnAoe(player.x, player.y, d.aoe.r, 'pulse', col);
+    mobsIn(player.x, player.y, d.aoe.r).forEach(hitMob);
+    hitPvp(pvpIn(player.x, player.y, d.aoe.r));
+  }
+  if (d.cone) {
+    const dir = nearestEnemyDir();
+    const len = Math.hypot(dir.dx, dir.dy) || 1, nx = dir.dx / len, ny = dir.dy / len;
+    faceTowards(player.x + nx * 50, player.y + ny * 50);
+    const cx = player.x + nx * d.cone.r * 0.5, cy = player.y + ny * d.cone.r * 0.5;
+    spawnAOE(cx, cy, d.cone.r * 0.5, 'pulse', col);
+    netSpawnAoe(cx, cy, d.cone.r * 0.5, 'pulse', col);
+    serverEnemies.forEach(e => {
+      if ((e.hp || 0) <= 0) return;
+      const ex = e.x - player.x, ey = e.y - player.y, dd = Math.hypot(ex, ey);
+      if (dd > d.cone.r + (e.size || 0) || dd < 1) return;
+      if ((ex / dd) * nx + (ey / dd) * ny > 0.3 && hasLOS(player.x, player.y, e.x, e.y)) hitMob(e);
+    });
+    hitPvp(pvpIn(player.x, player.y, d.cone.r).filter(id => {
+      const op = otherPlayers.get(id); const ex = op.x - player.x, ey = op.y - player.y, dd = Math.hypot(ex, ey) || 1;
+      return (ex / dd) * nx + (ey / dd) * ny > 0.3;
+    }));
+  }
+  if (d.strike || d.dash) {
+    const tg = _skinTarget();
+    if (d.dash) {
+      let dx, dy;
+      if (tg) { dx = tg.x - player.x; dy = tg.y - player.y; }
+      else if (joy.dx || joy.dy) { dx = joy.dx; dy = joy.dy; }
+      else { const fv = _facingVec(); dx = fv.dx; dy = fv.dy; }
+      const l = Math.hypot(dx, dy) || 1;
+      const go = tg ? Math.min(d.dash.dist, Math.max(0, l - 30)) : d.dash.dist;
+      spawnBurst(player.x, player.y, col, 8);
+      _dashTo(player.x + (dx / l) * go, player.y + (dy / l) * go);
+    }
+    if (tg) {
+      faceTowards(tg.x, tg.y);
+      const splash = (d.strike && d.strike.splash) || (d.dash && d.dash.r) || 0;
+      if (tg.pvp) netPvpSkillAttack(tg.id, mult, K);
+      else hitMob(tg.ent);
+      spawnAOE(tg.x, tg.y, splash || 40, splash ? 'pulse' : undefined, col);
+      if (splash) {
+        netSpawnAoe(tg.x, tg.y, splash, 'pulse', col);
+        mobsIn(tg.x, tg.y, splash).forEach(hitMob);
+        hitPvp(pvpIn(tg.x, tg.y, splash).filter(id => id !== tg.id));
+      }
+    }
+  }
+  // Контроль — только по мобам, по которым навык попал.
+  const ids = [...hitIds];
+  if (ids.length) {
+    if (d.stun) ids.forEach(id => { const e = serverEnemiesMap.get(id); if (e) e.stunTimer = d.stun; netSkillStun(id, d.stun); });
+    if (d.slow) { ids.forEach(id => { const e = serverEnemiesMap.get(id); if (e) e.slowTimer = d.slow; }); netSkillSlow(ids, d.slow); }
+    if (d.defDown && typeof netSkillDefDown === 'function') ids.forEach(id => netSkillDefDown(id, d.defDown));
+  }
+  if (d.buff) {
+    netSkillBuff(K);
+    if (skillBonusTypeOf(SKIN_SKILL_CLS, player.skinSkill.key) === 'buff') netSkillAtkBuff(K);
+    spawnBurst(player.x, player.y, col, 10);
+  }
+  if (d.haste) netSkillHaste(K);
+  if (d.heal) { netSkillHeal(K); spawnBurst(player.x, player.y, '#6fdc8c', 10); }
+  dmgNum(player.x, player.y - 42, '✦ ' + d.name, col);
+}
+
 function _useExtraSkill(slot) {
   if (!player || state !== 'playing') return;
   if ((player.stunTimer || 0) > 0) return;

@@ -3368,55 +3368,160 @@ function skinBonusFor(skinId, stars) {
 }
 // ── Навыки скинов ───────────────────────────────────────────────────────────
 // Эпический скин даёт +1 активный навык, легендарный — +1 активный и +1
-// пассивный. У каждого скина свой (SKIN_GRANTS). Действует только НАДЕТЫЙ
-// скин (а надеть можно лишь скин своего класса) — из коллекции навыков нет.
+// пассивный. У каждого скина СВОЙ навык (SKIN_SKILL_DEF) — не взятый у
+// другого класса, а отдельный, придуманный под класс скина. Действует только
+// НАДЕТЫЙ скин (а надеть можно лишь скин своего класса).
 //
-// Активный навык — базовый Q/W/E/R ДРУГОГО класса, в своём слоте
-// SKIN_SKILL_KEY (не Q/W/E/R и не FOREIGN_SKILL_KEY руны), со своей
-// перезарядкой. Устроен как заимствованная способность руны: тот же
-// диспетчер навыка, но уровень — от звёзд скина (SKIN_GRANT_LEVEL_BY_STARS),
-// книгами не качается. Пассивный — любая пассивка из PASSIVE_CLASS_DEF /
-// PASSIVE_COMMON_DEF по id, тоже уровнем от звёзд; складывается с
-// собственными пассивками персонажа (passiveBonusTotal) поверх.
+// Активный навык живёт в своём слоте SKIN_SKILL_KEY (не Q/W/E/R и не
+// FOREIGN_SKILL_KEY руны), со своей перезарядкой. Для сервера это пара
+// (класс 'skin', клавиша = id скина): ниже (_registerSkinSkills) каждый навык
+// вписывается в общие таблицы — SKILL_DMG_MULT, SKILL_CD_SEC, SKILL_BUFFS,
+// SKILL_HASTE, SKILL_SELF_HEAL, SKILL_BONUS_TYPE, SKILL_DEF_IGNORE — и дальше
+// урон, перезарядку, бафы и лечение проверяет тот же код, что и у обычных
+// навыков. Уровень — от звёзд скина (SKIN_GRANT_LEVEL_BY_STARS), книгами не
+// качается. Пассивный — пассивка из PASSIVE_CLASS_DEF / PASSIVE_COMMON_DEF по
+// id, тоже уровнем от звёзд; складывается с собственными пассивками.
 // «Ясный разум» (cdrPct) скинам не выдаётся: сервер считает предел
 // перезарядки от SKILL_CDR_MAX (= свой «Ясный разум» 10/10), и сверх него
 // касты отбрасывались бы. Скорость бега скина учтена в потолке
 // _MOVE_SPEED_MAX (server/game/Room.js).
 const SKIN_SKILL_KEY = 'Y';
+const SKIN_SKILL_CLS = 'skin';
 // Индекс — звёзды скина (1..SKIN_STAR_MAX), значение — уровень навыка/пассивки.
 const SKIN_GRANT_LEVEL_BY_STARS = [0, 5, 6, 7, 8, 10];
-// skill: [класс, клавиша] — базовый навык этого класса; passive: id пассивки.
+// Навык скина — набор составляющих, каждую исполняет клиент (_castSkinSkill,
+// js/player.js), а сервер проверяет по таблицам:
+//   aoe    { r, mult }          урон вокруг себя
+//   cone   { r, mult }          урон конусом в сторону цели
+//   strike { range, mult, splash? }  удар по цели (splash — ещё и по площади вокруг неё)
+//   dash   { dist, mult, r? }   рывок к цели, удар по прибытии (r — по площади)
+//   stun / slow / defDown       секунды контроля на всех, по кому попал (сервер режет до 6)
+//   defIgnore                   доля защиты цели, которую удар не учитывает
+//   buff   { atk, def, critChance, critPower, hp, sec, maxSec }  баф на себя
+//   haste  { mult, sec }        ускорение атаки
+//   heal   { pct, party? }      лечение доли макс. здоровья (party — и группу)
+//   bonus  что растёт с уровнем: damage | heal | buff (SKILL_BONUS_TYPE)
+const SKIN_SKILL_DEF = {
+  // ── эпические ──
+  // Танк
+  sk_paladin:    { name: 'Священный молот', icon: 'hammer', color: '#ffe08a', cd: 16, bonus: 'damage',
+                   strike: { range: 200, mult: 2.5 }, stun: 2 },
+  sk_bastion:    { name: 'Стена бастиона', icon: 'shield', color: '#9fc7ff', cd: 22, bonus: 'buff',
+                   aoe: { r: 100, mult: 1.5 }, buff: { def: 1.6, sec: 6, maxSec: 10 } },
+  // Рыцарь смерти
+  sk_darkknight: { name: 'Клинок бездны', icon: 'swords', color: '#a070ff', cd: 14, bonus: 'damage',
+                   cone: { r: 200, mult: 2.5 }, defDown: 4 },
+  sk_vampire:    { name: 'Кровавая жатва', icon: 'drop', color: '#e0304a', cd: 18, bonus: 'damage',
+                   aoe: { r: 130, mult: 2 }, heal: { pct: 0.10 } },
+  // Егерь
+  sk_tracker:    { name: 'Ловчая сеть', icon: 'crosshair', color: '#b8d98a', cd: 14, bonus: 'damage',
+                   cone: { r: 240, mult: 1.5 }, slow: 4 },
+  sk_darkarcher: { name: 'Теневая стрела', icon: 'bow', color: '#8a6aff', cd: 15, bonus: 'damage',
+                   strike: { range: 320, mult: 3.5 } },
+  // Маг
+  sk_redmage:    { name: 'Огненный столп', icon: 'flame', color: '#ff7a3a', cd: 12, bonus: 'damage',
+                   strike: { range: 300, mult: 2.5, splash: 80 } },
+  sk_shadowmage: { name: 'Тёмная сфера', icon: 'orb', color: '#7a4ad0', cd: 14, bonus: 'damage',
+                   aoe: { r: 150, mult: 2 }, slow: 3 },
+  // Целитель
+  sk_mystic:     { name: 'Мистическая печать', icon: 'sparkles', color: '#c79bff', cd: 20, bonus: 'heal',
+                   heal: { pct: 0.15 }, buff: { def: 1.3, sec: 5, maxSec: 10 } },
+  sk_lifeshaman: { name: 'Дух жизни', icon: 'leaf', color: '#6fdc8c', cd: 18, bonus: 'heal',
+                   heal: { pct: 0.12, party: true } },
+  // Рунный боец
+  sk_ruby:       { name: 'Рубиновый раскол', icon: 'gem', color: '#ff4a6a', cd: 16, bonus: 'damage',
+                   aoe: { r: 120, mult: 3 }, stun: 1 },
+  sk_floatblade: { name: 'Парящие клинки', icon: 'dagger', color: '#9fe0ff', cd: 12, bonus: 'damage',
+                   cone: { r: 220, mult: 2.5 } },
+  // Ассасин
+  sk_darkmage:   { name: 'Теневой шаг', icon: 'ghost', color: '#9a7aff', cd: 16, bonus: 'damage', auto: false,
+                   dash: { dist: 260, mult: 3 }, defIgnore: 0.3 },
+  sk_lich:       { name: 'Проклятие лича', icon: 'skullFace', color: '#7affd0', cd: 14, bonus: 'damage',
+                   strike: { range: 260, mult: 2 }, defDown: 6, slow: 3 },
+  // ── легендарные ──
+  // Танк
+  sk_king:       { name: 'Королевский указ', icon: 'crown', color: '#ffd24a', cd: 25, bonus: 'buff',
+                   aoe: { r: 120, mult: 2 }, buff: { atk: 1.25, def: 1.25, sec: 8, maxSec: 12 } },
+  sk_warlord:    { name: 'Сокрушительный натиск', icon: 'flag', color: '#ff9a4a', cd: 18, bonus: 'damage', auto: false,
+                   dash: { dist: 300, mult: 3.5, r: 100 }, stun: 1.5 },
+  // Рыцарь смерти
+  sk_eleythia:   { name: 'Клятва Элейтеи', icon: 'sun', color: '#fff0a0', cd: 20, bonus: 'damage',
+                   aoe: { r: 150, mult: 3 }, heal: { pct: 0.15 } },
+  sk_darklord:   { name: 'Тьма владыки', icon: 'demon', color: '#b040ff', cd: 22, bonus: 'damage',
+                   aoe: { r: 170, mult: 3.5 }, defDown: 5, slow: 3 },
+  // Егерь
+  sk_forestlord: { name: 'Корни леса', icon: 'mushroom', color: '#7acb5a', cd: 20, bonus: 'damage',
+                   aoe: { r: 180, mult: 2.5 }, stun: 2 },
+  sk_silverelf:  { name: 'Лунный залп', icon: 'moon', color: '#d8e8ff', cd: 20, bonus: 'damage',
+                   cone: { r: 260, mult: 3 }, haste: { mult: 1.6, sec: 6 } },
+  // Маг
+  sk_pyro:       { name: 'Метеор', icon: 'fireball', color: '#ff5a1a', cd: 18, bonus: 'damage',
+                   strike: { range: 320, mult: 4, splash: 120 }, stun: 1 },
+  sk_archmage:   { name: 'Чародейская буря', icon: 'lightning', color: '#8ad0ff', cd: 16, bonus: 'damage',
+                   aoe: { r: 220, mult: 3.5 } },
+  // Целитель
+  sk_ruin:       { name: 'Руинный распад', icon: 'hole', color: '#9a6a4a', cd: 20, bonus: 'damage',
+                   aoe: { r: 160, mult: 3 }, defDown: 6, heal: { pct: 0.10 } },
+  sk_highpriest: { name: 'Божественный свет', icon: 'star', color: '#fff6c0', cd: 25, bonus: 'heal',
+                   heal: { pct: 0.25, party: true }, buff: { def: 1.3, sec: 6, maxSec: 10 } },
+  // Рунный боец
+  sk_royal:      { name: 'Королевская руна', icon: 'medal', color: '#ffcf4a', cd: 25, bonus: 'buff',
+                   buff: { atk: 1.3, critPower: 0.3, sec: 8, maxSec: 12 } },
+  sk_runelord:   { name: 'Рунный взрыв', icon: 'burst', color: '#6ab8ff', cd: 20, bonus: 'damage',
+                   aoe: { r: 160, mult: 4 }, stun: 1.5 },
+  // Ассасин
+  sk_thiefking:  { name: 'Удар из тени', icon: 'dagger', color: '#c0a0ff', cd: 18, bonus: 'damage', auto: false,
+                   dash: { dist: 280, mult: 4.5 }, defIgnore: 0.5 },
+  sk_poisonlord: { name: 'Ядовитое облако', icon: 'flask', color: '#8aff4a', cd: 16, bonus: 'damage',
+                   aoe: { r: 160, mult: 2.5 }, slow: 4, defDown: 5 },
+};
+// Описание навыка — собирается из составляющих, чтобы текст не разошёлся с
+// тем, что навык делает.
+function skinSkillDesc(def) {
+  if (!def) return '';
+  const p = [];
+  const x = m => '×' + m;
+  if (def.aoe) p.push(`${x(def.aoe.mult)} урон вокруг (радиус ${def.aoe.r})`);
+  if (def.cone) p.push(`${x(def.cone.mult)} урон конусом (${def.cone.r})`);
+  if (def.strike) p.push(`${x(def.strike.mult)} урон по цели` + (def.strike.splash ? ` и вокруг неё (${def.strike.splash})` : ''));
+  if (def.dash) p.push(`рывок к цели, ${x(def.dash.mult)} урон` + (def.dash.r ? ` по площади (${def.dash.r})` : ''));
+  if (def.defIgnore) p.push(`игнор ${Math.round(def.defIgnore * 100)}% защиты`);
+  if (def.stun) p.push(`стан ${def.stun} с`);
+  if (def.slow) p.push(`замедление ${def.slow} с`);
+  if (def.defDown) p.push(`−20% защиты цели на ${def.defDown} с`);
+  if (def.heal) p.push(`лечит ${Math.round(def.heal.pct * 100)}% HP` + (def.heal.party ? ' себе и группе' : ''));
+  if (def.buff) {
+    const b = def.buff, q = [];
+    if (b.atk) q.push(`+${Math.round((b.atk - 1) * 100)}% атаки`);
+    if (b.def) q.push(`+${Math.round((b.def - 1) * 100)}% защиты`);
+    if (b.critChance) q.push(`+${Math.round(b.critChance * 100)}% шанса крита`);
+    if (b.critPower) q.push(`+${Math.round(b.critPower * 100)}% силы крита`);
+    if (b.hp) q.push(`+${Math.round((b.hp - 1) * 100)}% здоровья`);
+    p.push(q.join(', ') + ` на ${b.sec} с`);
+  }
+  if (def.haste) p.push(`скорость атаки ×${def.haste.mult} на ${def.haste.sec} с`);
+  const s = p.join(', ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function skinSkillDefOf(skinId) {
+  return (skinId && Object.hasOwn(SKIN_SKILL_DEF, skinId)) ? SKIN_SKILL_DEF[skinId] : null;
+}
+// Пассивка легендарного скина — id пассивки.
 const SKIN_GRANTS = {
-  // ── эпические: +1 активный ──
-  sk_darkknight: { skill: ['lev', 'W'] },          // Смерч клинков
-  sk_vampire:    { skill: ['warlock', 'Q'] },      // Тёмное исцеление
-  sk_paladin:    { skill: ['runefighter', 'W'] },  // Встряска
-  sk_bastion:    { skill: ['mage', 'E'] },         // Барьер
-  sk_ruby:       { skill: ['deathknight', 'E'] },  // Ярость
-  sk_floatblade: { skill: ['deathknight', 'W'] },  // Вихрь клинка
-  sk_mystic:     { skill: ['mage', 'R'] },         // Телепорт
-  sk_lifeshaman: { skill: ['runefighter', 'E'] },  // Регенерация
-  sk_darkmage:   { skill: ['warlock', 'W'] },      // Оковы тьмы
-  sk_lich:       { skill: ['mage', 'Q'] },         // Ледяной шар
-  sk_redmage:    { skill: ['deathknight', 'Q'] },  // Вампиризм
-  sk_shadowmage: { skill: ['assassin', 'Q'] },     // Шепот смерти
-  sk_tracker:    { skill: ['assassin', 'R'] },     // Бегство
-  sk_darkarcher: { skill: ['assassin', 'E'] },     // Пронзание
-  // ── легендарные: +1 активный +1 пассивный ──
-  sk_king:        { skill: ['ranger', 'R'],      passive: 'allhp' },       // Скорость атаки + Живучесть
-  sk_warlord:     { skill: ['runefighter', 'W'], passive: 'dkatk' },       // Встряска + Кровавый пакт
-  sk_eleythia:    { skill: ['lev', 'R'],         passive: 'deftank' },     // Рывок света + Несокрушимость
-  sk_darklord:    { skill: ['warlock', 'W'],     passive: 'allcritdmg' },  // Оковы тьмы + Кровавая ярость
-  sk_royal:       { skill: ['lev', 'E'],         passive: 'allatkspeed' }, // Гнев мертвеца + Стремительность
-  sk_runelord:    { skill: ['mage', 'W'],        passive: 'asatk' },       // Ледяная нова + Клинок в тени
-  sk_pyro:        { skill: ['runefighter', 'Q'], passive: 'allcritdmg' },  // Сильный удар + Кровавая ярость
-  sk_archmage:    { skill: ['warlock', 'E'],     passive: 'healdef' },     // Тёмный щит + Оберег тьмы
-  sk_ruin:        { skill: ['mage', 'Q'],        passive: 'mageatk' },     // Ледяной шар + Поток маны
-  sk_highpriest:  { skill: ['runefighter', 'E'], passive: 'allregen' },    // Регенерация + Регенерация
-  sk_forestlord:  { skill: ['warlock', 'Q'],     passive: 'allregen' },    // Тёмное исцеление + Регенерация
-  sk_silverelf:   { skill: ['mage', 'R'],        passive: 'allspeed' },    // Телепорт + Быстрые ноги
-  sk_thiefking:   { skill: ['ranger', 'E'],      passive: 'allspeed' },    // Прыжок + Быстрые ноги
-  sk_poisonlord:  { skill: ['deathknight', 'Q'], passive: 'allatkspeed' }, // Вампиризм + Стремительность
+  sk_king:       { passive: 'allhp' },       // Живучесть
+  sk_warlord:    { passive: 'dkatk' },       // Кровавый пакт
+  sk_eleythia:   { passive: 'deftank' },     // Несокрушимость
+  sk_darklord:   { passive: 'allcritdmg' },  // Кровавая ярость
+  sk_royal:      { passive: 'allatkspeed' }, // Стремительность
+  sk_runelord:   { passive: 'asatk' },       // Клинок в тени
+  sk_pyro:       { passive: 'allcritdmg' },  // Кровавая ярость
+  sk_archmage:   { passive: 'healdef' },     // Оберег тьмы
+  sk_ruin:       { passive: 'mageatk' },     // Поток маны
+  sk_highpriest: { passive: 'allregen' },    // Регенерация
+  sk_forestlord: { passive: 'allregen' },    // Регенерация
+  sk_silverelf:  { passive: 'allspeed' },    // Быстрые ноги
+  sk_thiefking:  { passive: 'allspeed' },    // Быстрые ноги
+  sk_poisonlord: { passive: 'allatkspeed' }, // Стремительность
 };
 function skinGrantLevel(stars) {
   const st = Math.max(0, Math.min(SKIN_STAR_MAX, Math.floor(Number(stars) || 0)));
@@ -3424,13 +3529,13 @@ function skinGrantLevel(stars) {
 }
 // Активный навык надетого скина: { cls, key, level, skinId } или null.
 // Только эпик и легендарка — у прочих редкостей записи в SKIN_GRANTS нет.
+// Для сервера навык — пара (SKIN_SKILL_CLS, id скина), как (класс, клавиша).
 function skinSkillOf(skinId, stars) {
   const s = skinById(skinId);
-  const g = s && Object.hasOwn(SKIN_GRANTS, s.id) ? SKIN_GRANTS[s.id] : null;
   const lvl = skinGrantLevel(stars);
-  if (!g || !g.skill || lvl <= 0) return null;
+  if (!s || lvl <= 0 || !skinSkillDefOf(s.id)) return null;
   if (s.rarity !== 'epic' && s.rarity !== 'legendary') return null;
-  return { cls: g.skill[0], key: g.skill[1], level: lvl, skinId: s.id };
+  return { cls: SKIN_SKILL_CLS, key: s.id, level: lvl, skinId: s.id };
 }
 // Определение пассивки по id среди ВСЕХ классов и общих — у скина пассивка
 // может быть чужого класса (passiveDefById ищет только в своём).
@@ -5197,6 +5302,28 @@ function skillSelfHealOf(charClass, key, adv, skillLvl, skillPct, maxHp) {
   return Math.max(1, Math.round(maxHp * pct * skillHealMult(skillLvl, skillPct)));
 }
 
+// ── навыки скинов → общие таблицы навыков ──────────────────────────────────
+// Каждый навык скина (SKIN_SKILL_DEF выше) вписывается сюда как класс
+// SKIN_SKILL_CLS с клавишей = id скина. Дальше сервер считает его урон
+// (skillDamageMult), перезарядку (skillCooldownFloorMs), бафы, ускорение и
+// лечение теми же функциями, что у обычных навыков, — отдельной проверки
+// под скины нет и не нужно.
+(function _registerSkinSkills() {
+  const C = SKIN_SKILL_CLS;
+  for (const t of [SKILL_DMG_MULT, SKILL_CD_SEC, SKILL_BUFFS, SKILL_HASTE, SKILL_SELF_HEAL, SKILL_BONUS_TYPE, SKILL_BUFF_ATK_SEC, SKILL_DEF_IGNORE]) t[C] = {};
+  for (const [id, d] of Object.entries(SKIN_SKILL_DEF)) {
+    const dmg = (d.aoe && d.aoe.mult) || (d.cone && d.cone.mult) || (d.strike && d.strike.mult) || (d.dash && d.dash.mult) || null;
+    SKILL_DMG_MULT[C][id] = { base: dmg, adv: null };
+    SKILL_CD_SEC[C][id] = [d.cd, d.cd];
+    if (d.buff) SKILL_BUFFS[C][id] = { base: { ...d.buff } };
+    if (d.haste) SKILL_HASTE[C][id] = { mult: d.haste.mult, sec: d.haste.sec };
+    if (d.heal) SKILL_SELF_HEAL[C][id] = { pct: d.heal.pct, party: !!d.heal.party };
+    SKILL_BONUS_TYPE[C][id] = d.bonus || (dmg ? 'damage' : d.heal ? 'heal' : 'buff');
+    if (SKILL_BONUS_TYPE[C][id] === 'buff' && d.buff) SKILL_BUFF_ATK_SEC[C][id] = [d.buff.sec + 1, d.buff.sec + 1];
+    if (d.defIgnore) SKILL_DEF_IGNORE[C][id] = { base: d.defIgnore };
+  }
+})();
+
 // ── Оффлайн-фарм ──────────────────────────────────────────────────────────
 // Игрок выбирает локацию, выходит из игры, а при следующем входе получает то,
 // что успел бы нафармить там за это время. Сервер при этом НЕ крутит мир:
@@ -5750,7 +5877,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
-  SKIN_SKILL_KEY, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
+  SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,

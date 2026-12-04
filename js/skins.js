@@ -51,9 +51,8 @@ function _skinGrantHtml(id, stars) {
   if (!ss && !sp) return '';
   const p = [];
   if (ss) {
-    const d = (SKILL_DEF[ss.cls] || []).find(x => x.key === ss.key);
-    const cn = (typeof CHAR_DEF !== 'undefined' && CHAR_DEF[ss.cls] && CHAR_DEF[ss.cls].name) || ss.cls;
-    if (d) p.push(`✦ ${_escHtml(d.name)} <span style="opacity:.7">(${_escHtml(cn)}) ур.${ss.level}</span>`);
+    const d = skinSkillDefOf(ss.key);
+    if (d) p.push(`✦ ${_escHtml(d.name)} <span style="opacity:.7">ур.${ss.level}</span><br><span style="opacity:.75;font-weight:400">${_escHtml(skinSkillDesc(d))}</span>`);
   }
   if (sp) p.push(`✧ ${_escHtml(sp.def.name)} <span style="opacity:.7">ур.${sp.level}</span>`);
   return `<div class="skn-stats" style="color:#ffb347">${p.join('<br>')}</div>`;

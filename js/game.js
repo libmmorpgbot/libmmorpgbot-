@@ -571,8 +571,8 @@ function _autoCastSkills(dt) {
   // Навык надетого скина — после своих четырёх, по тем же правилам.
   const ss = player.skinSkill;
   if (ss && (ss.level || 0) > 0 && !offSlots[SKIN_SKILL_KEY] && (player.skillCooldowns[SKIN_SKILL_KEY] || 0) <= 0) {
-    const sk = (SKILL_DEF[ss.cls] || []).find(s => s.key === ss.key);
-    if (sk && sk.auto !== false) {
+    const sk = skinSkillUiDef(ss);
+    if (sk && sk.auto) {
       _autoCasting = true;
       try { useSkinSkill(); } finally { _autoCasting = false; }
       if (player._skillChase) player._skillChase.auto = true;
