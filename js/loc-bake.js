@@ -196,6 +196,16 @@ function locBakeLo() {
   return e && _locLo && _locLo.ok ? _locLo.img : null;
 }
 
+// Фильтр для вкладки «Карта»: тёмные рендеры (ночь, подземелья) осветлить,
+// светлые (снег, пустыня) оставить как есть.
+function locBakeMapFilter() {
+  const e = locBakeEntry();
+  if (!e || !e.base) return 'none';
+  const n = parseInt(e.base.slice(1), 16);
+  const lum = (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+  return lum < 0.3 ? 'brightness(1.45) saturate(1.1)' : 'none';
+}
+
 // Оттенок, которым подкрашены герои и монстры на этой карте (0xffffff — никакого).
 function locBakeTint() {
   const e = locBakeEntry();

@@ -2708,16 +2708,31 @@ function drawMapPanel() {
   const panel = document.getElementById('panel-map');
   const pw = panel.clientWidth;
   const ph = Math.max(180, Math.floor((panel.clientHeight - 240) * 0.85));
-  mc.width = pw; mc.height = ph;
+  // Холст — в разрешении экрана: картинка локации на телефоне иначе мылится.
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  mc.width = Math.round(pw * dpr); mc.height = Math.round(ph * dpr);
   mc.style.width = pw + 'px'; mc.style.height = ph + 'px';
   const mx2 = mc.getContext('2d');
+  mx2.setTransform(dpr, 0, 0, dpr, 0, 0);
   const b = _currentLocationBounds() || { tx0: 0, ty0: 0, tx1: dungeon.w - 1, ty1: dungeon.h - 1 };
   const bw = b.tx1 - b.tx0 + 1, bh = b.ty1 - b.ty0 + 1;
   const sc = Math.min((pw - 20) / bw, (ph - 10) / bh);
   const ox = (pw - bw * sc) / 2, oy = 8;
   const wx = tx => ox + (tx - b.tx0) * sc, wy = ty => oy + (ty - b.ty0) * sc;
   mx2.fillStyle = '#070604'; mx2.fillRect(0, 0, pw, ph);
-  for (let ty = b.ty0; ty <= b.ty1; ty++) {
+  // Нарисованная в Blender локация (js/loc-bake.js) — её настоящая картинка;
+  // иначе (или пока грузится) — силуэт пола.
+  const _lo = typeof locBakeLo === 'function' ? locBakeLo() : null;
+  if (_lo) {
+    const P = _LOC_LO;
+    mx2.imageSmoothingEnabled = true;
+    mx2.save();
+    mx2.beginPath(); mx2.roundRect ? mx2.roundRect(ox, oy, bw * sc, bh * sc, 8) : mx2.rect(ox, oy, bw * sc, bh * sc); mx2.clip();
+    mx2.filter = locBakeMapFilter();
+    mx2.drawImage(_lo, b.tx0 * P, b.ty0 * P, bw * P, bh * P, ox, oy, bw * sc, bh * sc);
+    mx2.filter = 'none';
+    mx2.restore();
+  } else for (let ty = b.ty0; ty <= b.ty1; ty++) {
     for (let tx = b.tx0; tx <= b.tx1; tx++) {
       const t = dungeon.grid[ty][tx]; if (t === WALL) continue;
       mx2.fillStyle = th.mmFloor;
@@ -2802,7 +2817,9 @@ function drawMapPanel() {
 // вход, игрок, монстры и другие игроки. Холст — в разрешении экрана, иначе
 // подписи на телефоне расплываются.
 function drawWorldMapPanel() {
-  const img = worldMapCanvas();
+  // Нарисованная в Blender местность (js/loc-bake.js), пока не загрузилась —
+  // схема местности.
+  const img = (typeof locBakeLo === 'function' && locBakeLo()) || worldMapCanvas();
   const mc = document.getElementById('map-canvas');
   const panel = document.getElementById('panel-map');
   const pw = panel.clientWidth;
@@ -2825,7 +2842,11 @@ function drawWorldMapPanel() {
   c.save();
   rr(pad, pad, mapW, mapH, 10); c.clip();
   c.imageSmoothingEnabled = true;
+  // Рендер локации тёмный, как ночь в игре: на карте его чуть осветлить.
+  const _baked = typeof locBakeLo === 'function' && img === locBakeLo();
+  if (_baked) c.filter = locBakeMapFilter();
   c.drawImage(img, pad, pad, mapW, mapH);
+  c.filter = 'none';
 
   // споты: круг яруса и пунктир по краю
   const spots = dungeon.openWorld.spots || [];
