@@ -239,7 +239,7 @@ const SETUP = `
   loadSprites('lev');
 
   // Enemies — entity sprites, HP bars, status tints, selection ring, labels.
-  const eids = Object.keys(ENEMY_SPRITE_DEF || {});
+  const eids = Object.keys(typeof PM_MONSTER !== 'undefined' ? PM_MONSTER : {});
   serverEnemies = [];
   for (let i = 0; i < 12; i++) {
     const e = {

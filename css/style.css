@@ -3274,7 +3274,10 @@ canvas { display:block; width:100%; height:100%; }
   border: 1px solid color-mix(in srgb, var(--bc) 40%, transparent);
   overflow: hidden;
 }
-.lair-sprite { display: block; background-repeat: no-repeat; image-rendering: pixelated; }
+.lair-sprite { display: block; }
+/* Иконка монстра из атласа «Пограничья» (pmThumbHTML, js/pm-monsters.js). */
+.pm-thumb { position: relative; display: inline-block; overflow: hidden; flex: none; }
+.pm-thumb > span { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; }
 .lair-badge {
   position: absolute; right: 2px; bottom: 2px;
   min-width: 20px; padding: 1px 4px; border-radius: 6px;
@@ -4621,9 +4624,6 @@ canvas { display:block; width:100%; height:100%; }
   border-radius: 50%; background: radial-gradient(closest-side, rgba(255,40,30,.55), transparent); }
 .elp-mon .elp-mon-img { position: relative; }
 .elp-mon-name { margin-top: 2px; font-size: 11px; font-weight: 700; color: #e9d3cf; text-align: center; }
-.elp-mon-img { background-repeat: no-repeat; background-position: 0 0; image-rendering: auto; }
-.elp-anim { animation: elpFrames .9s steps(var(--cols)) infinite; }
-@keyframes elpFrames { to { background-position-x: calc(var(--w) * var(--cols) * -1); } }
 @keyframes elpPulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 
 .elp-chips { display: flex; flex-wrap: wrap; gap: 6px; }

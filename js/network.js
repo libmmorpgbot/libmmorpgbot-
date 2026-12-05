@@ -2129,16 +2129,15 @@ function netConnect(onReady) {
       const _seen = typeof _isPosVisible !== 'function' || _isPosVisible(px, py);
       if (typeof Sound !== 'undefined' && _seen) Sound.death();
     }
-    const dd = e && typeof ENEMY_SPRITE_DEF !== 'undefined' && ENEMY_SPRITE_DEF[e.eid]?.sheets?.death;
     const pmDie = e && typeof PM_MONSTER !== 'undefined' && PM_MONSTER[e.eid];
-    if (e && (dd || pmDie) && !(_predicted && e._deathTimer !== undefined && e._deathTimer <= 0)) {
+    if (e && pmDie && !(_predicted && e._deathTimer !== undefined && e._deathTimer <= 0)) {
       // Keep the corpse just long enough to play the death animation;
       // game.js removes it when _deathTimer expires. All targeting/collision
       // loops skip hp <= 0, so the corpse is inert. Предсказанную смерть не
       // перезапускаем — анимация уже идёт.
       e.hp = 0;
       e.atkAnimTimer = 0; e.hurtTimer = 0; e._moveTimer = 0;
-      if (!_predicted || e._deathTimer === undefined) e._deathTimer = pmDie ? 1.6 : dd.cols / dd.fps + 0.1;
+      if (!_predicted || e._deathTimer === undefined) e._deathTimer = 1.6;
     } else {
       serverEnemiesMap.delete(id);
       if (typeof pixiRemoveEnemy === 'function') pixiRemoveEnemy(id);

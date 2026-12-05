@@ -292,9 +292,8 @@ function combatPredictKill(enemyId) {
   e._predDead = true;
   e.hp = 0;
   e.atkAnimTimer = 0; e.hurtTimer = 0; e._moveTimer = 0;
-  const dd = typeof ENEMY_SPRITE_DEF !== 'undefined' && ENEMY_SPRITE_DEF[e.eid]?.sheets?.death;
   const pmDie = typeof PM_MONSTER !== 'undefined' && PM_MONSTER[e.eid];
-  e._deathTimer = pmDie ? 1.6 : dd ? dd.cols / dd.fps + 0.1 : 0.3;
+  e._deathTimer = pmDie ? 1.6 : 0.3;
   if (enemyId === targetId && !targetIsPlayer) { targetId = null; targetIsPlayer = false; }
   spawnBurst(e.x, e.y, e.color || '#f80', 8);
   if (typeof fxKill === 'function') fxKill(e.x, e.y, e.color || '#ff8a4a');

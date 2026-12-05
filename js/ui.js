@@ -5949,14 +5949,10 @@ function _eliteFmtLeft(ms) {
   return (d > 0 ? `${d}${t('eliteDaysShort')} ` : '') + `${p2(h)}:${p2(m)}:${p2(ss)}`;
 }
 
-// Анимированный спрайт вида: idle-лист, нижний ряд (взгляд вниз).
+// Спрайт вида — кадр из атласа «Пограничья» (js/pm-monsters.js).
 function _eliteMonsterThumb(eid, px) {
-  const def = typeof ENEMY_SPRITE_DEF !== 'undefined' ? ENEMY_SPRITE_DEF[eid] : null;
-  const sh = def && def.sheets && def.sheets.idle;
-  if (!sh) return `<div class="elp-mon-img" style="width:${px}px;height:${px}px"></div>`;
-  const src = sh.src.startsWith('/') ? sh.src : '/' + sh.src;
-  return `<div class="elp-mon-img elp-anim" style="width:${px}px;height:${px}px;--w:${px}px;--cols:${sh.cols};
-    background-image:url('${src}');background-size:${sh.cols * px}px ${4 * px}px"></div>`;
+  const html = typeof pmThumbHTML === 'function' ? pmThumbHTML(eid, px, 'elp-mon-img') : '';
+  return html || `<div class="elp-mon-img" style="width:${px}px;height:${px}px"></div>`;
 }
 
 function _eliteLocName(key) {
@@ -10435,16 +10431,11 @@ function _fearModel() {
 // day, any boss); entering and dying are free. State comes from
 // _bossLairState / _bossLairInRun (js/network.js _initBossLairHandlers).
 
-// First frame of the boss's idle sheet as a CSS sprite — the same art that
-// walks around in the hall (ENEMY_SPRITE_DEF, js/sprites.js).
+// The boss as it looks in the hall: a frame of its «Пограничье» atlas
+// (js/pm-monsters.js).
 function _lairBossIcon(eid, size) {
-  const def = typeof ENEMY_SPRITE_DEF !== 'undefined' && ENEMY_SPRITE_DEF[eid];
-  const idle = def && def.sheets && def.sheets.idle;
-  if (!idle) return iconHTML('crown', Math.round(size * 0.6), '#e5484d');
-  // Zoomed past the frame and re-centred: the creature sits in the middle of
-  // a 64px frame with a lot of empty margin, so at 1:1 a rat is a speck.
-  const z = 1.6, f = size * z, off = -(f - size) / 2;
-  return `<span class="lair-sprite" style="width:${size}px;height:${size}px;background-image:url('/${idle.src}');background-size:${idle.cols * f}px auto;background-position:${off}px ${off}px"></span>`;
+  const html = typeof pmThumbHTML === 'function' ? pmThumbHTML(eid, size, 'lair-sprite') : '';
+  return html || iconHTML('crown', Math.round(size * 0.6), '#e5484d');
 }
 
 function _lairFmt(n) {

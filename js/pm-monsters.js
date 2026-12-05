@@ -108,6 +108,21 @@ function pmPreload(eid, onDone) {
   return true;
 }
 
+// Иконка монстра для окон (элитные, логово боссов): первый кадр стойки
+// лицом к нам из атласа, вписанный в квадрат px×px. Без PIXI — просто CSS.
+// Оттенок вида (PM_MONSTER[eid][1]) здесь не применяется.
+function pmThumbHTML(eid, px, cls) {
+  const def = typeof PM_MONSTER !== 'undefined' ? PM_MONSTER[eid] : null;
+  const d = def && typeof PM_SPR !== 'undefined' ? PM_SPR[def[0]] : null;
+  if (!d) return '';
+  const st = d.an && d.an.stance ? d.an.stance[0] : 0;
+  const o = (st * 8 + 6) * 6, f = d.f;
+  const w = Math.max(1, f[o + 2]), h = Math.max(1, f[o + 3]);
+  const k = px * 0.92 / Math.max(w, h);
+  return `<span class="pm-thumb ${cls || ''}" style="width:${px}px;height:${px}px"><span style="width:${w}px;height:${h}px;` +
+    `background:url('/images/pm/${def[0]}.webp?v=${PM_VER}') -${f[o]}px -${f[o + 1]}px no-repeat;transform:translate(-50%,-50%) scale(${k.toFixed(3)})"></span></span>`;
+}
+
 // Направление 0..7 по вектору взгляда на экране (y вниз). Порядок кадров в
 // атласах — по часовой: 0 — запад, 1 — СЗ, 2 — север (спиной к нам),
 // 3 — СВ, 4 — восток, 5 — ЮВ, 6 — юг (лицом к нам), 7 — ЮЗ. Раньше здесь

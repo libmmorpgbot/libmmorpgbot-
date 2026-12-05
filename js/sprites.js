@@ -376,157 +376,28 @@ function preloadAllSprites() {
   for (let k = 0; k < 3; k++) next();
 }
 
-// ── ENEMY SPRITE SHEETS ─────────────────────────────────────────────────────
-// images/monsters/<Вид><ярус>/{idle,walk,attack,death}.png — свои, отрендерены
-// в том же ракурсе и свете, что и листы классов. У всех одна раскладка: кадр
-// 128×128, 4 ряда направлений (0=вниз 1=вверх 2=влево 3=вправо), стоит — 6
-// кадров, идёт / бьёт / умирает — по 8. Ярус 1 — страж, 2 — воин, 3 — босс
-// своего рукава (shared/definitions.js ENEMY_DEF).
-function _monsterSheets(name, slow) {
-  const f = slow ? 0.8 : 1;
-  const sh = (key, cols, fps, loop) => ({ src: `images/monsters/${name}/${key}.png`, cols, fps: Math.round(fps * f), loop });
-  return { frameW: 128, frameH: 128, sheets: {
-    idle: sh('idle', 6, 8, true), walk: sh('walk', 8, 12, true),
-    attack: sh('attack', 8, 14, false), death: sh('death', 8, 10, false),
-  } };
-}
-const ENEMY_SPRITE_DEF = {
-  // ── Arm 1 (levels 1-30) ──────────────────────────────────────────────────
-  rat_guard:         _monsterSheets('Rat1'),
-  rat_warrior:       _monsterSheets('Rat2'),
-  slime_guard:       _monsterSheets('Slime1'),
-  slime_warrior:     _monsterSheets('Slime2'),
-  imp_guard:         _monsterSheets('Imp1'),
-  imp_warrior:       _monsterSheets('Imp2'),
-  imp_boss:          _monsterSheets('Imp3'),
-  // ── Arm 2 (levels 31-60) ─────────────────────────────────────────────────
-  zombie_guard:      _monsterSheets('Zombie1'),
-  zombie_warrior:    _monsterSheets('Zombie2'),
-  lizardman_guard:   _monsterSheets('Lizardman1'),
-  lizardman_warrior: _monsterSheets('Lizardman2'),
-  orc_guard:         _monsterSheets('Orc1'),
-  orc_warrior:       _monsterSheets('Orc2'),
-  orc_boss:          _monsterSheets('Orc3'),
-  // ── Arm 3 (levels 61-90) ─────────────────────────────────────────────────
-  plant_guard:       _monsterSheets('Plant1'),
-  plant_warrior:     _monsterSheets('Plant2'),
-  vampire_guard:     _monsterSheets('Vampire1'),
-  vampire_warrior:   _monsterSheets('Vampire2'),
-  beholder_guard:    _monsterSheets('Beholder1'),
-  beholder_warrior:  _monsterSheets('Beholder2'),
-  beholder_boss:     _monsterSheets('Beholder3'),
-  // ── Arm 4 (levels 91-120) — крупные, двигаются чуть медленнее ─────────────
-  ent_guard:         _monsterSheets('Ent1', true),
-  ent_warrior:       _monsterSheets('Ent2', true),
-  demon_guard:       _monsterSheets('Demon1', true),
-  demon_warrior:     _monsterSheets('Demon2', true),
-  demon_boss:        _monsterSheets('Demon3', true),
-  // Admin-summoned world-event boss (shared/definitions.js EVENT_BOSS) and the
-  // 10-player corridor race boss (server/game/Room.js spawnRaceBoss) — the same
-  // Demon3 art as the arm boss, drawn far larger via their own size. Each needs
-  // its own entry because sprites are looked up by eid (js/ui.js
-  // updateEventBossHpBar keys off eid === 'demon_event_boss').
-  demon_event_boss:  _monsterSheets('Demon3', true),
-  race10_boss:       _monsterSheets('Demon3', true),
-  // Подземелье (Dungeon) zone guards — shared/definitions.js's DUNGEON_LICH.
-  dungeon_lich_skeleton:  _monsterSheets('Lich1'),
-  dungeon_lich_blue:      _monsterSheets('Lich2'),
-  dungeon_lich_commander: _monsterSheets('Lich3'),
-};
+// ── ENEMY SPRITES ───────────────────────────────────────────────────────────
+// Все монстры рисуются атласами «Пограничья» (js/pm-monsters.js, images/pm/).
+// Прежние листы images/monsters/<Вид><ярус> и монстры атласа «Пепельного
+// края» удалены. ENEMY_SPRITE_DEF оставлен пустым: старые проверки
+// ENEMY_SPRITE_DEF[eid] по всему клиенту просто ничего не находят.
+const ENEMY_SPRITE_DEF = {};
 
 const enemySpriteCache = {};
-// eid -> Promise resolved once every sheet for that enemy is loaded AND decoded.
+// eid -> Promise resolved once that enemy's atlas is loaded (or given up on).
 // Callers may ask for the same eid again while a load is still in flight (e.g.
-// the loading-screen gate and drawEnemySprite's own lazy-load both do) — chain
-// onto the existing promise instead of firing onDone before decode finishes.
+// the loading-screen gate and the lazy-load next to the monster both do).
 const _enemySpriteLoadPromises = {};
-
-// Same rationale/fix as _SPRITE_CELL_H above, applied to monsters: enemy
-// sheets are a 4-facing-row × N-frame grid in one image (up to ~1664×512px
-// for a 13-frame death sheet) fed straight into PIXI.BaseTexture.from() on
-// the raw Image with no rasterize step at all — profiling found that the
-// first texture upload for a never-before-seen species+animation costs
-// ~5-10ms avg, spiking past 30ms, and (same as the player bug) the raw
-// Image stays a re-decode risk for as long as it's cached. Unlike player
-// sheets there's no real headroom to downscale here — source frames are
-// already only 64 or 128px and enemies render at up to ~130 world px — so
-// this rasterizes 1:1 (cellH = def.frameH, i.e. scale 1) purely to convert
-// Image → Canvas; a canvas's raw pixel buffer isn't subject to the
-// browser's compressed-image-bitmap eviction/re-decode behavior the way an
-// <img> is, which is the actual freeze this avoids, not a byte-size cut.
-// A sheet whose img.onerror fires (mobile network blip, a request dropped
-// mid-flight) used to just count as "done" and leave enemySpriteCache[eid][key]
-// pointing at the broken <img> forever — _enemyTextures' naturalWidth check
-// then treats that as "not yet rasterized" on every future frame, so the
-// sprite never appears again for the rest of the session even though the
-// server keeps simulating and hitting with that enemy: exactly the "monster
-// hits you but you can't see it" symptom. A few retries with backoff gives a
-// transient failure a real chance to recover before this enemy is given up on.
-const ENEMY_SPRITE_LOAD_RETRIES = 4;
-const ENEMY_SPRITE_RETRY_DELAY_MS = 600;
 
 function loadEnemySprites(eid, onDone) {
   onDone = onDone || function () {};
-  // Монстр «Пограничья» (js/pm-monsters.js): качаем его атлас, а не прежние
-  // листы — иначе экран загрузки и подгрузка рядом с монстром тратили время
-  // на старую картинку, и игрок видел сначала её, а потом новую. Если атлас
-  // так и не загрузился — тогда уже прежние листы, чтобы монстр не остался
-  // невидимым.
-  if (typeof pmOwns === 'function' && pmOwns(eid)) {
-    if (_enemySpriteLoadPromises[eid]) { _enemySpriteLoadPromises[eid].then(onDone); return; }
-    enemySpriteCache[eid] = {};
-    const p = new Promise(res => pmPreload(eid, res)).then(() => {
-      if (pmOwns(eid)) return;
-      delete enemySpriteCache[eid];
-      delete _enemySpriteLoadPromises[eid];
-      return new Promise(res => loadEnemySprites(eid, res));
-    });
-    _enemySpriteLoadPromises[eid] = p;
-    p.then(onDone);
-    return;
-  }
-  const def = ENEMY_SPRITE_DEF[eid];
-  if (!def || !def.sheets) { onDone(); return; }
   if (_enemySpriteLoadPromises[eid]) { _enemySpriteLoadPromises[eid].then(onDone); return; }
   enemySpriteCache[eid] = {};
-  const keys = Object.keys(def.sheets);
-  let total = keys.length, done = 0;
-  let resolveReady;
-  _enemySpriteLoadPromises[eid] = new Promise(res => { resolveReady = res; });
-  function tick() { if (++done >= total) resolveReady(); }
-  keys.forEach(key => {
-    const sh = def.sheets[key];
-    let attempt = 0;
-    const load = () => {
-      const img = new Image();
-      img.src = sh.src + (attempt > 0 ? (sh.src.includes('?') ? '&' : '?') + 'retry=' + attempt : '');
-      img.onload = () => {
-        const raster = () => _queueRaster(() => {
-          // 4 facing rows × sh.cols frames, all in this one sheet image.
-          // tick() in finally — a bad decode degrades to the raw Image
-          // (same as the onerror branch below) instead of stalling this
-          // enemy's gate forever.
-          try {
-            enemySpriteCache[eid][key] = _rasterizeSheet(img, { n: sh.cols * 4, cols: sh.cols }, def, def.frameH);
-          } finally { tick(); }
-        });
-        if (img.decode) img.decode().then(raster, raster); else raster();
-      };
-      img.onerror = () => {
-        attempt++;
-        if (attempt <= ENEMY_SPRITE_LOAD_RETRIES) {
-          setTimeout(load, ENEMY_SPRITE_RETRY_DELAY_MS * attempt);
-        } else {
-          console.error('[sprites] gave up loading enemy sheet after retries:', eid, key, sh.src);
-          tick();
-        }
-      };
-      enemySpriteCache[eid][key] = img;
-    };
-    load();
-  });
-  if (total === 0) resolveReady();
-  _enemySpriteLoadPromises[eid].then(onDone);
+  // Атлас «Пограничья»; другого спрайта у монстра нет — если атлас так и не
+  // загрузился (pmPreload зовёт onDone и при неудаче), монстр без картинки.
+  const p = new Promise(res => { if (typeof pmPreload !== 'function' || !pmPreload(eid, res)) res(); });
+  _enemySpriteLoadPromises[eid] = p;
+  p.then(onDone);
 }
 
 // Sheet rows are uniform across all enemy sheets: 0=down 1=up 2=left 3=right

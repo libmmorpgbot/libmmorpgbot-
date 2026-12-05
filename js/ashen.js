@@ -3,8 +3,9 @@
 // ─────────────────────────────────────────────────────────
 // Перенесено из одиночной игры «Пепельный край» (ashen-edge.html): биомы
 // (лес, топи, погост, пустоши, крепость, перевал, бездна), их земля, дорога,
-// декор — деревья, ели, скалы, могилы, кристаллы, жаровни — и пиксельные
-// монстры 0x72 «16x16 Dungeon Tileset» (CC0, images/ae/atlas.png).
+// декор — деревья, ели, скалы, могилы, кристаллы, жаровни; из атласа 0x72
+// «16x16 Dungeon Tileset» (CC0, images/ae/atlas.png) — только пол и предметы,
+// монстры рисуются атласами «Пограничья» (js/pm-monsters.js).
 //
 // Геометрия этажей не меняется: стены остаются стенами сервера
 // (dungeon.grid). Меняется только то, что нарисовано в чанках пола
@@ -13,7 +14,7 @@
 // дорогой, комната — поляной. Всё детерминировано хэшем клетки (_zh), поэтому
 // соседние чанки стыкуются без швов.
 
-const AE_SL = {"npc_knight_green":[208,236,15,20],"npc_knight_blue":[224,236,15,20],"npc_knight_yellow":[192,236,15,20],"npc_paladin":[240,236,15,20],"npc_sage":[98,224,12,16],"npc_merchant":[98,240,13,16],"npc_dwarf":[128,241,16,15],"monster_elemental_plant":[67,192,10,16],"monster_goblin":[2,166,10,10],"monster_skelet":[19,146,10,14],"monster_imp":[3,180,10,12],"monster_chort":[50,176,11,16],"monster_demon":[133,178,22,30],"weapon_sword_rusty":[163,10,10,21],"weapon_sword_steel":[179,10,10,21],"weapon_sword_ruby":[195,10,10,21],"weapon_sword_golden":[147,42,10,21],"floor_plain":[32,48,16,16],"floor_stain_1":[0,32,16,16],"floor_stain_2":[16,32,16,16],"floor_stain_3":[32,32,16,16],"floor_light":[64,112,16,16],"column":[208,181,16,43],"skull":[21,55,6,6],"box":[80,107,16,21],"boxes_stacked":[96,96,16,32],"chest_closed":[224,178,16,14],"chest_golden_closed":[240,178,16,14],"floor_gargoyle_red_basin":[0,80,16,16],"flask_big_red":[196,180,9,11],"flask_big_blue":[196,212,9,11],"torch_1":[132,154,8,20],"torch_2":[148,153,8,21],"torch_3":[164,154,8,20],"torch_4":[180,153,8,21],"torch_5":[196,153,8,21],"torch_6":[212,154,8,20],"torch_7":[228,155,8,19],"torch_8":[244,155,8,19],"monster_bat":[64,144,16,9],"monster_zombie":[36,144,8,16],"monster_zombie_green":[52,144,8,16],"monster_zombie_small":[3,150,9,10],"monster_zombie_tall":[35,224,10,16],"monster_elemental_goo":[80,195,16,13],"monster_necromancer":[82,144,13,16],"monster_elemental_fire":[34,192,12,16],"monster_bies":[34,176,11,16],"monster_orc":[34,160,11,16],"monster_orc_masked":[18,161,12,15],"monster_orc_armored":[49,160,13,16],"monster_orc_veteran":[65,161,13,15],"monster_orc_shaman":[82,161,11,15],"monster_dark_knight":[96,139,16,21],"monster_elemental_water":[17,192,15,16],"monster_elemental_air":[51,192,10,16],"monster_elemental_earth":[1,192,13,16],"monster_wogol":[19,176,10,16],"monster_demonolog":[82,176,13,16],"monster_rokita":[66,176,12,16],"monster_tentackle":[160,177,32,31],"monster_ogre":[102,182,20,26],"wall_flag_red":[192,64,16,16],"wall_flag_blue":[224,64,16,16],"floor_gargoyle_red_puddle":[48,80,16,16],"npc_elf":[162,241,12,15],"monster_elemental_fire_small":[35,213,9,11],"monster_elemental_plant_small":[67,214,10,10],"monster_elemental_water_small":[18,214,11,10],"monster_elemental_air_small":[51,214,9,10],"monster_elemental_earth_small":[3,214,9,10],"monster_elemental_goo_small":[81,215,13,9],"npc_elf_2":[177,240,15,16]};
+const AE_SL = {"npc_knight_green":[208,236,15,20],"npc_knight_blue":[224,236,15,20],"npc_knight_yellow":[192,236,15,20],"npc_paladin":[240,236,15,20],"npc_sage":[98,224,12,16],"npc_merchant":[98,240,13,16],"npc_dwarf":[128,241,16,15],"weapon_sword_rusty":[163,10,10,21],"weapon_sword_steel":[179,10,10,21],"weapon_sword_ruby":[195,10,10,21],"weapon_sword_golden":[147,42,10,21],"floor_plain":[32,48,16,16],"floor_stain_1":[0,32,16,16],"floor_stain_2":[16,32,16,16],"floor_stain_3":[32,32,16,16],"floor_light":[64,112,16,16],"column":[208,181,16,43],"skull":[21,55,6,6],"box":[80,107,16,21],"boxes_stacked":[96,96,16,32],"chest_closed":[224,178,16,14],"chest_golden_closed":[240,178,16,14],"floor_gargoyle_red_basin":[0,80,16,16],"flask_big_red":[196,180,9,11],"flask_big_blue":[196,212,9,11],"torch_1":[132,154,8,20],"torch_2":[148,153,8,21],"torch_3":[164,154,8,20],"torch_4":[180,153,8,21],"torch_5":[196,153,8,21],"torch_6":[212,154,8,20],"torch_7":[228,155,8,19],"torch_8":[244,155,8,19],"wall_flag_red":[192,64,16,16],"wall_flag_blue":[224,64,16,16],"floor_gargoyle_red_puddle":[48,80,16,16],"npc_elf":[162,241,12,15],"npc_elf_2":[177,240,15,16]};
 
 // Атлас грузится сразу. Чанки, запечённые до его прихода, остались без
 // черепов и колонн из атласа — поэтому по приходу их пересобираем.
@@ -589,25 +590,6 @@ function _aeLairFloor(c, x, y, tx, ty) {
   c.imageSmoothingEnabled = true;
 }
 
-// ── Монстры ──────────────────────────────────────────────
-// Вид Liberty → спрайт «Пепельного края» из атласа. fly — висит над тенью
-// и покачивается в воздухе. Неизвестные виды (вышки, особые режимы)
-// остаются со своими листами анимаций.
-const AE_MONSTER = {
-  rat_guard: ['monster_goblin'], rat_warrior: ['monster_wogol'],
-  slime_guard: ['monster_elemental_goo_small'], slime_warrior: ['monster_elemental_goo'],
-  imp_guard: ['monster_imp', 1], imp_warrior: ['monster_bies'], imp_boss: ['monster_chort'],
-  zombie_guard: ['monster_zombie'], zombie_warrior: ['monster_zombie_green'],
-  lizardman_guard: ['monster_orc_masked'], lizardman_warrior: ['monster_rokita'],
-  orc_guard: ['monster_orc'], orc_warrior: ['monster_orc_armored'], orc_boss: ['monster_orc_veteran'],
-  plant_guard: ['monster_elemental_plant_small'], plant_warrior: ['monster_elemental_plant'],
-  vampire_guard: ['monster_bat', 1], vampire_warrior: ['monster_necromancer'],
-  beholder_guard: ['monster_elemental_air', 1], beholder_warrior: ['monster_elemental_water'], beholder_boss: ['monster_tentackle'],
-  ent_guard: ['monster_elemental_earth'], ent_warrior: ['monster_ogre'],
-  demon_guard: ['monster_demonolog'], demon_warrior: ['monster_dark_knight'], demon_boss: ['monster_demon'],
-  demon_event_boss: ['monster_demon'], race10_boss: ['monster_demon'],
-  dungeon_lich_skeleton: ['monster_skelet'], dungeon_lich_blue: ['monster_necromancer'], dungeon_lich_commander: ['monster_dark_knight'],
-};
 
 // ── Динамика боя, как в «Пепельном крае» ─────────────────
 // Только вид: хитстоп (кадр почти замирает на крите и убийстве), брызги по
