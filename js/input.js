@@ -187,10 +187,21 @@ function getOfflineFarmBtnPos() {
   return { x: pRight - hud(78) - hud(5) - w, y: py + hud(5), w, h };
 }
 
-// Под «Комбо».
-function getMailBonusBtnPos() {
+// «БОСС» — красная, сразу под «Комбо», только на Троне LIBERTY🗽
+// (openThroneBossPanel, js/ui.js). Вне Трона слот схлопнут до нулевой высоты.
+function _bossBtnVisible() {
+  return typeof dungeon !== 'undefined' && !!dungeon && !!dungeon.throne;
+}
+function getBossBtnPos() {
   const cb = getComboBtnPos();
+  if (!_bossBtnVisible()) return { x: cb.x, y: cb.y + cb.h, w: cb.w, h: 0 };
   return { x: cb.x, y: cb.y + cb.h + 6, w: cb.w, h: cb.h };
+}
+
+// Под «Комбо» (и под «БОССом» на Троне).
+function getMailBonusBtnPos() {
+  const cb = getBossBtnPos();
+  return { x: cb.x, y: cb.y + cb.h + 6, w: cb.w, h: getComboBtnPos().h };
 }
 
 // Кнопка бонуса сезонного билета — в слоте «Письма», когда письма нет, и
@@ -751,6 +762,16 @@ function _checkPvpBtnTouch(cx, cy) {
   return false;
 }
 
+function _checkBossBtnTouch(cx, cy) {
+  if (!_bossBtnVisible()) return false;
+  const bb = getBossBtnPos();
+  if (cx >= bb.x && cx <= bb.x + bb.w && cy >= bb.y && cy <= bb.y + bb.h) {
+    if (typeof openThroneBossPanel === 'function') openThroneBossPanel();
+    return true;
+  }
+  return false;
+}
+
 function _checkComboBtnTouch(cx, cy) {
   const cb = getComboBtnPos();
   if (cx >= cb.x && cx <= cb.x + cb.w && cy >= cb.y && cy <= cb.y + cb.h) {
@@ -987,6 +1008,7 @@ function onTS(e) {
     if (_checkPvpBtnTouch(p.x, p.y)) continue;
     if (_checkFriendBtnTouch(p.x, p.y)) continue;
     if (_checkComboBtnTouch(p.x, p.y)) continue;
+    if (_checkBossBtnTouch(p.x, p.y)) continue;
     if (_checkOfflineFarmBtnTouch(p.x, p.y)) continue;
     if (_checkSeasonBonusBtnTouch(p.x, p.y)) continue;
     if (_checkMailBonusBtnTouch(p.x, p.y)) continue;
@@ -1084,6 +1106,7 @@ function onMD(e) {
   if (_checkPvpBtnTouch(p.x, p.y)) return;
   if (_checkFriendBtnTouch(p.x, p.y)) return;
   if (_checkComboBtnTouch(p.x, p.y)) return;
+  if (_checkBossBtnTouch(p.x, p.y)) return;
   if (_checkOfflineFarmBtnTouch(p.x, p.y)) return;
   if (_checkSeasonBonusBtnTouch(p.x, p.y)) return;
   if (_checkMailBonusBtnTouch(p.x, p.y)) return;

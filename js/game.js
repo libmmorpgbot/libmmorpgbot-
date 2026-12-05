@@ -1871,6 +1871,7 @@ function _renderUI() {
   drawPvpButton();
   if (typeof drawFriendButton === 'function') drawFriendButton();
   drawComboButton();
+  if (typeof drawThroneBossButton === 'function') drawThroneBossButton();
   drawOfflineFarmButton();
   drawMailBonusButton();
   if (typeof drawSeasonBonusButton === 'function') drawSeasonBonusButton();

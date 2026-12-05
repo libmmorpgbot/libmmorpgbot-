@@ -5531,6 +5531,118 @@ function drawComboButton() {
 }
 
 // ─────────────────────────────────────────────────────────
+//  БОСС BUTTON — красная, под «Комбо», только на Троне LIBERTY🗽
+//  (getBossBtnPos, js/input.js). Окно: 4 босса Трона, их дроп и респаун.
+//  Статус — из bossStatus[arm] (gameStart + событие 'bossStatus' при смерти,
+//  js/network.js); arm у каждого босса свой (server/game/dungeon.js
+//  generateThrone).
+// ─────────────────────────────────────────────────────────
+function drawThroneBossButton() {
+  if (!player || !player.type) return;
+  if (typeof _bossBtnVisible !== 'function' || !_bossBtnVisible()) return;
+  const r = getBossBtnPos();
+  if (!r.h) return;
+  const F = 'system-ui, -apple-system, Arial';
+  const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 380);
+  ctx.save();
+  const grad = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
+  grad.addColorStop(0, '#b3121f');
+  grad.addColorStop(1, '#5a050c');
+  ctx.fillStyle = grad;
+  roundRect(ctx, r.x, r.y, r.w, r.h, 9); ctx.fill();
+  ctx.strokeStyle = `rgba(255,120,120,${(0.55 + 0.4 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, r.x, r.y, r.w, r.h, 9); ctx.stroke();
+  const anyAlive = _throneBossList().some(b => _throneBossState(b).alive);
+  const lbl = (anyAlive ? '💀 ' : '⏳ ') + t('throneBossBtnLbl');
+  ctx.font = `bold ${hudF(11)}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffe2e2';
+  ctx.fillText(lbl, r.x + r.w / 2, r.y + r.h / 2, r.w - hud(6));
+  ctx.restore();
+}
+
+function _throneBossList() {
+  return [
+    { id: 'throne_epic',  arm: 'throne',    name: 'Император LIBERTY', lvl: 60, color: '#ffd76a', drop: 'throneBossDropEpic',  info: 'throneBossInfoEpic', weekly: true },
+    { id: 'throne_demon', arm: 'right',     name: 'Босс демонов',      lvl: 78, color: '#ff8a6a', drop: 'throneBossDropDemon', info: 'throneBossInfoDemon' },
+    { id: 'world_boss',   arm: 'openWorld', name: 'Владыка Мира',      lvl: 60, color: '#c060ff', drop: 'throneBossDropLord',  info: 'throneBossInfoLord' },
+    { id: 'abyss_boss',   arm: 'abyss',     name: 'Владыка Бездны',    lvl: 60, color: '#ff4a5e', drop: 'throneBossDropAbyss', info: 'throneBossInfoAbyss' },
+  ];
+}
+
+// Сервер шлёт 'bossStatus' только при смерти: когда respawnAt прошёл,
+// босс уже снова стоит на карте.
+function _throneBossState(b) {
+  const st = (typeof bossStatus !== 'undefined' && bossStatus) ? bossStatus[b.arm] : null;
+  const now = Date.now();
+  if (!st || st.alive || !st.respawnAt || st.respawnAt <= now) return { alive: true };
+  return { alive: false, left: st.respawnAt - now };
+}
+
+function _throneBossFmtLeft(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d > 0) return t('throneBossLeftD').replace('{d}', d).replace('{h}', h).replace('{m}', mm);
+  return t('dungeonBossRespawnFmt').replace('{h}', h).replace('{m}', mm);
+}
+
+function _throneBossRender() {
+  const body = document.getElementById('throne-boss-body');
+  if (!body) return;
+  const live = (typeof serverEnemies !== 'undefined' && serverEnemies) ? serverEnemies : [];
+  body.innerHTML = _throneBossList().map(b => {
+    const se = live.find ? live.find(e => e && e.id === b.id) : null;
+    const name = (se && se.name) || b.name;
+    const lvl = (se && (se.rlvl || se.level)) || b.lvl;
+    const st = _throneBossState(b);
+    const status = st.alive
+      ? `<span style="color:#7cf08a;font-weight:700">● ${t('throneBossAlive')}</span>`
+      : `<span style="color:#ffb46a;font-weight:700">⏳ ${_throneBossFmtLeft(st.left)}</span>`;
+    const resp = b.weekly ? t('throneBossWeekly') : t('throneBossResp12');
+    return `<div style="border:1px solid ${b.color}55;background:linear-gradient(180deg,${b.color}18,rgba(0,0,0,.25));border-radius:12px;padding:10px 11px;margin-bottom:9px">
+      <div style="display:flex;align-items:baseline;gap:6px">
+        <div style="font-weight:800;font-size:14.5px;color:${b.color}">💀 ${name}</div>
+        <div style="font-size:12px;color:#d9c2c2">[${lvl}]</div>
+        ${b.weekly ? `<div style="margin-left:auto;font-size:10.5px;font-weight:800;color:#1a0f00;background:#ffd76a;border-radius:6px;padding:1px 6px">${t('throneBossEpicTag')}</div>` : ''}
+      </div>
+      <div style="font-size:12px;color:#cdb8b8;margin-top:3px">${t(b.info)}</div>
+      <div style="font-size:12px;color:#f3e3c8;margin-top:6px"><b>${t('throneBossDropHdr')}:</b> ${t(b.drop)}</div>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:7px;font-size:12px">
+        ${status}<span style="color:#a58f8f">${resp}</span>
+      </div>
+    </div>`;
+  }).join('') + `<div style="font-size:11.5px;color:#ff9a9a;text-align:center;margin-top:2px">⚔ ${t('throneBossPvpNote')}</div>`;
+}
+
+let _throneBossIv = null;
+function openThroneBossPanel() {
+  closeThroneBossPanel();
+  const ov = document.createElement('div');
+  ov.id = 'throne-boss-ov';
+  ov.onclick = () => closeThroneBossPanel();
+  ov.style.cssText = 'position:fixed;inset:0;z-index:240;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML = `<div onclick="event.stopPropagation()" style="width:100%;max-width:380px;max-height:86vh;display:flex;flex-direction:column;background:#1a0a0c;border-radius:16px;border:1px solid rgba(255,90,90,.35);padding:14px 14px 12px;">
+    <div style="display:flex;align-items:center;margin-bottom:10px;flex-shrink:0">
+      <div style="font-weight:800;font-size:16px;color:#ff6a6a">💀 ${t('throneBossTitle')}</div>
+      <button onclick="closeThroneBossPanel()" style="margin-left:auto;background:none;border:none;color:#c99;font-size:20px;cursor:pointer;padding:0 6px">×</button>
+    </div>
+    <div id="throne-boss-body" class="ov-scroll" style="flex:1;min-height:0;overflow:auto;margin:0 -4px;padding:0 4px"></div>
+  </div>`;
+  document.getElementById('app').appendChild(ov);
+  _throneBossRender();
+  _throneBossIv = setInterval(() => {
+    if (!document.getElementById('throne-boss-ov')) { clearInterval(_throneBossIv); _throneBossIv = null; return; }
+    _throneBossRender();
+  }, 10000);
+}
+
+function closeThroneBossPanel() {
+  const ov = document.getElementById('throne-boss-ov');
+  if (ov) ov.remove();
+  if (_throneBossIv) { clearInterval(_throneBossIv); _throneBossIv = null; }
+}
+
+// ─────────────────────────────────────────────────────────
 //  ОФФЛАЙН BUTTON — на плашке слева от «Турнира», синяя, видна всем. Окно открывается только
 //  с сезонным билетом (_checkOfflineFarmBtnTouch, js/input.js); сервер
 //  проверяет билет сам (server/offline-farm.js).
