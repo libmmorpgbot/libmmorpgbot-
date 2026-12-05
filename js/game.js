@@ -1877,6 +1877,7 @@ function _renderUI() {
   if (typeof drawSeasonBonusButton === 'function') drawSeasonBonusButton();
   drawStarterBonusButton();
   drawFrostButton();
+  if (typeof drawSnowRushHud === 'function') drawSnowRushHud();
   drawBuffStrip();
   drawPartyButton();
   drawPartyHUD();

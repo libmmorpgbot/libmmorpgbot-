@@ -40,6 +40,7 @@ const { Session, activeSessions, sessionClaims } = require('./session');
 const world = require('./world');
 const eliteMob = require('./game/elite');
 const snowman = require('./game/snowman');
+const snowrush = require('./game/snowrush');
 const version = require('./version');
 const party = require('./party');
 const modesLib = require('./modes');
@@ -1656,6 +1657,8 @@ async function boot() {
 
   // Снеговик (событие «Мороз») — тоже один на весь сервер, в начале каждого часа.
   snowman.init({ io, roomOf: world.roomOf });
+  // «Снеговики» — ежедневное событие в 16:00 МСК (server/game/snowrush.js).
+  snowrush.init({ io, roomOf: world.roomOf });
 
   // 2c. The event modes. Their schedules start here, which is why this is after
   //     the floors exist and before the first player can connect: a mode that
@@ -1795,6 +1798,15 @@ async function boot() {
           await sess.pushBalances().catch(() => {});
         }
         sk.emit('friendEventDecided', d);
+      }
+    },
+    // Админ решил фото задания «Мороза» (server/snow-proof-cards.js).
+    notifySnowProof: async (playerId, d) => {
+      for (const sk of io.sockets.sockets.values()) {
+        if (!sk.data || Number(sk.data.playerId) !== Number(playerId)) continue;
+        const sess = sk.data.session;
+        if (d.approved && sess && sess.authed) await sess.pushItems().catch(() => {});
+        sk.emit('snowProofDecided', d);
       }
     },
   });

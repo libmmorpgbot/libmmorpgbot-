@@ -6423,6 +6423,8 @@ function onFrostRatingData(data) {
   _frostData = data || null;
   if (data && data.shop !== undefined) _frostShopState = data.shop;
   if (data && data.status) onSnowmanStatus(data.status);
+  if (data && data.rush) onSnowRush(data.rush);
+  if (data && data.proof) { _snowProof = data.proof; _spRender(); }
   const list = document.getElementById('frost-list');
   if (list) list.innerHTML = data && data.ready === false ? `<div class="rating-empty">${t('frostNotReady')}</div>` : _frostRatingHtml(data);
   if (data && data.delivered > 0) showEventBossBanner(tVars('frostDeliveredMsg', { n: data.delivered }), '#7fd4ff');
@@ -6528,6 +6530,152 @@ function onFrostShopError(msg) {
   showEventBossBanner('⚠ ' + (msg || t('frostShopFailed')), '#ff8a80');
 }
 
+// ─────────────────────────────────────────────────────────
+//  СНЕГОВИКИ — ежедневное событие (server/game/snowrush.js): в 16:00 МСК
+//  SNOW_RUSH_COUNT снеговиков на Локации 1 ур. на 5 минут, счёт — добитые.
+//  Пока идёт — плашка сверху: таймер, свой счёт, лидер. Подробно — в окне
+//  «Мороз» (раздел «Снеговики»).
+// ─────────────────────────────────────────────────────────
+let _snowRush = null;        // { active, endsAt | nextAt, top, floor, finished }
+let _snowRushMine = 0;
+let _snowRushSkew = 0;
+function _srNow() { return Date.now() + _snowRushSkew; }
+function _srFmt(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
+}
+
+function onSnowRush(st) {
+  if (Number.isFinite(st.now)) _snowRushSkew = st.now - Date.now();
+  const wasActive = !!(_snowRush && _snowRush.active);
+  _snowRush = st;
+  if (st.active && !wasActive) {
+    _snowRushMine = 0;
+    if (typeof showEventBossBanner === 'function') showEventBossBanner(tVars('snowRushStartMsg', { n: SNOW_RUSH_COUNT }), '#7fd4ff');
+  }
+  if (st.finished && Array.isArray(st.top)) {
+    const lead = st.top[0];
+    if (typeof showEventBossBanner === 'function') {
+      showEventBossBanner(lead ? tVars('snowRushEndMsg', { name: lead.name || '?', n: lead.kills, mine: _snowRushMine })
+        : t('snowRushEndNone'), '#7fd4ff');
+    }
+  }
+  _srRenderBox();
+}
+
+function onSnowRushKill({ kills }) {
+  _snowRushMine = kills || 0;
+  if (player && typeof dmgNum === 'function') dmgNum(player.x, player.y - 60, `☃ ${_snowRushMine}`, '#9fe4ff', 20);
+}
+
+// Плашка сверху по центру, только пока событие идёт.
+function drawSnowRushHud() {
+  const st = _snowRush;
+  if (!st || !st.active || !player || !player.type) return;
+  const left = st.endsAt - _srNow();
+  if (left <= 0) return;
+  const F = 'system-ui, -apple-system, Arial';
+  const w = hud(210), h = hud(40);
+  const x = (W - w) / 2, y = hud(130);
+  const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 300);
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,24,38,.86)';
+  roundRect(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = `rgba(150,220,255,${(0.5 + 0.4 * pulse).toFixed(3)})`; ctx.lineWidth = 1.5;
+  roundRect(ctx, x, y, w, h, 10); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${hudF(12)}px ${F}`; ctx.fillStyle = '#e4f6ff';
+  ctx.fillText(`☃ ${t('snowRushTitle')} · ${_srFmt(left)} · ${tVars('snowRushMineFmt', { n: _snowRushMine })}`, x + w / 2, y + h * 0.33, w - hud(8));
+  const lead = st.top && st.top[0];
+  ctx.font = `${hudF(10)}px ${F}`; ctx.fillStyle = '#9fe4ff';
+  ctx.fillText(lead ? tVars('snowRushLeadFmt', { name: lead.name || '?', n: lead.kills }) : t('snowRushWhere'), x + w / 2, y + h * 0.72, w - hud(8));
+  ctx.restore();
+}
+
+function _srBoxHtml() {
+  const st = _snowRush;
+  const now = _srNow();
+  const head = `<div class="frp-sr-sub">${tVars('snowRushRuleFmt', { n: SNOW_RUSH_COUNT, hp: SNOW_RUSH_HP })}</div>`;
+  if (!st) return head;
+  let body;
+  if (st.active) {
+    const rows = (st.top || []).map((r, i) => `<div class="frp-sr-row"><span>${i + 1}. ${_escHtml(r.name || '?')}</span><b>${r.kills} ☃</b></div>`).join('');
+    body = `<div class="frp-sr-live">● ${t('snowRushLive')} · ${_srFmt(st.endsAt - now)} · ${tVars('snowRushMineFmt', { n: _snowRushMine })}</div>${rows}`;
+  } else {
+    body = `<div class="frp-sr-next">${tVars('snowRushNextFmt', { t: _srFmt((st.nextAt || now) - now) })}</div>`;
+  }
+  const prizes = (typeof SNOW_RUSH_PRIZES !== 'undefined' ? SNOW_RUSH_PRIZES : []).map(p =>
+    `<span class="elp-chip frp-chip">${p.from === p.to ? p.from : p.from + '–' + p.to}: ${p.qty} ❄</span>`).join('')
+    + `<span class="elp-chip frp-chip">${t('snowRushOthers')}: ${SNOW_RUSH_PARTICIPANT} ❄</span>`;
+  return head + body + `<div class="elp-chips" style="margin-top:6px">${prizes}</div>`;
+}
+function _srRenderBox() {
+  const el = document.getElementById('frost-rush');
+  if (el) el.innerHTML = _srBoxHtml();
+}
+
+// ── Задание: фото комментария (server/snow-proof-cards.js) ─────────────────
+let _snowProof = null;       // { status: null | pending | approved | rejected, reward }
+let _snowProofBusy = false;
+function _spHtml() {
+  const st = _snowProof || {};
+  const reward = st.reward || SNOW_PROOF_REWARD;
+  let state = '', btn = '';
+  if (st.status === 'approved') state = `<div class="frp-sp-ok">✅ ${t('snowProofDone')}</div>`;
+  else if (st.status === 'pending') state = `<div class="frp-sp-wait">⏳ ${t('snowProofPending')}</div>`;
+  else {
+    if (st.status === 'rejected') state = `<div class="frp-sp-no">🚫 ${t('snowProofRejected')}</div>`;
+    btn = `<button class="frp-codex-btn" ${_snowProofBusy ? 'disabled' : ''} onclick="document.getElementById('snow-proof-file').click()">📎 ${_snowProofBusy ? '…' : t('snowProofAttach')}</button>
+      <input id="snow-proof-file" type="file" accept="image/*" style="display:none" onchange="_snowProofPick(this)">`;
+  }
+  return `<div class="frp-sp-desc">${tVars('snowProofDesc', { n: reward })}</div>${state}${btn}`;
+}
+function _spRender() { const el = document.getElementById('frost-proof'); if (el) el.innerHTML = _spHtml(); }
+
+// Сжать до JPEG, чтобы пролезть в сокет (SNOW_PROOF_MAX_BYTES).
+function _snowProofPick(input) {
+  const f = input && input.files && input.files[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type)) { showEventBossBanner('⚠ ' + t('snowProofBadFile'), '#ff8a80'); return; }
+  _snowProofBusy = true; _spRender();
+  const img = new Image();
+  const url = URL.createObjectURL(f);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    let side = 1400, q = 0.82, data = '';
+    for (let i = 0; i < 8; i++) {
+      const k = Math.min(1, side / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      data = cv.toDataURL('image/jpeg', q);
+      if ((data.length - 23) * 0.75 <= SNOW_PROOF_MAX_BYTES * 0.95) break;
+      side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.06);
+    }
+    if (!netSnowProofSubmit(data)) { _snowProofBusy = false; _spRender(); return; }
+    setTimeout(() => { if (_snowProofBusy) { _snowProofBusy = false; _spRender(); } }, 15000);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); _snowProofBusy = false; _spRender(); showEventBossBanner('⚠ ' + t('snowProofBadFile'), '#ff8a80'); };
+  img.src = url;
+}
+function onSnowProofSent({ proof }) {
+  _snowProofBusy = false;
+  if (proof) _snowProof = proof;
+  _spRender();
+  showEventBossBanner('📸 ' + t('snowProofSentMsg'), '#7fd4ff');
+}
+function onSnowProofError(msg) {
+  _snowProofBusy = false; _spRender();
+  showEventBossBanner('⚠ ' + (msg || t('snowProofFailed')), '#ff8a80');
+}
+function onSnowProofDecided({ approved, qty, pending }) {
+  _snowProof = Object.assign({}, _snowProof || {}, { status: approved ? 'approved' : 'rejected' });
+  _spRender();
+  showEventBossBanner(approved ? tVars(pending > 0 ? 'snowProofOkFullMsg' : 'snowProofOkMsg', { n: qty }) : t('snowProofNoMsg'), approved ? '#7fd4ff' : '#ff8a80');
+  if (approved && typeof _frostRenderMe === 'function') _frostRenderMe();
+}
+
 function _closeFrostPanel() {
   const ov = document.getElementById('frost-ov');
   if (ov) ov.remove();
@@ -6559,6 +6707,12 @@ function openFrostPanel() {
 
       <div id="frost-me" class="elp-me frp-me">…</div>
 
+      <div class="elp-sec-hdr frp-hdr">☃ ${t('snowRushHdr')}</div>
+      <div id="frost-rush" class="frp-sr">${_srBoxHtml()}</div>
+
+      <div class="elp-sec-hdr frp-hdr">📸 ${t('snowProofHdr')}</div>
+      <div id="frost-proof" class="frp-sp">${_spHtml()}</div>
+
       <div class="elp-sec-hdr frp-hdr">${t('frostShopHdr')}</div>
       <div id="frost-shop">${_frostShopHtml()}</div>
 
@@ -6583,6 +6737,7 @@ function openFrostPanel() {
   let n = 0;
   _frostTick = setInterval(() => {
     _frostRenderTimer();
+    _srRenderBox();
     if (++n % 20 === 0 && typeof netFrostRating === 'function') netFrostRating();
   }, 1000);
   if (typeof netFrostRating === 'function') netFrostRating();

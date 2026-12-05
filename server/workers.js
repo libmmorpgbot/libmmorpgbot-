@@ -15,6 +15,7 @@ const ops = require('./tg-ops');
 const tgAdmin = require('./tg-admin');
 const cards = require('./ops-cards');
 const friendCards = require('./friend-cards');
+const snowProofCards = require('./snow-proof-cards');
 const gram = require('./db/repos/gram');
 const money = require('./db/repos/money');
 const items = require('./db/repos/items');
@@ -218,7 +219,7 @@ async function pollOps(opts = {}) {
   loop();
 }
 
-async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward } = {}) {
+async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward, notifySnowProof } = {}) {
   // The admin panel first: its buttons all start `a:` and belong to nobody
   // else. A withdrawal card's do not, so the two cannot be confused.
   if (await tgAdmin.handleCallback(cq)) return;
@@ -229,6 +230,9 @@ async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward 
 
   // Заявки на награды «Дружбы» — `fr:` (server/friend-cards.js).
   if (await friendCards.handleCallback(cq, { notify: notifyFriendReward }) !== null) return;
+
+  // Задание «Мороза»: фото комментария — `sp:` (server/snow-proof-cards.js).
+  if (await snowProofCards.handleCallback(cq, { notify: notifySnowProof }) !== null) return;
 
   const handled = await cards.handleWithdrawCallback(cq, {
     feePct: _GRAM_WITHDRAW_FEE_PCT,

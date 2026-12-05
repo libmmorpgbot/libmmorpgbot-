@@ -12,7 +12,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         SAFE_ZONE_REGEN_PER_SEC, BUTTERFLIES_TICK_PCT, BUTTERFLIES_TICK_PCT_PVP,
         petSkillOf, PET_SKILL_PERIOD_MS, PET_SKILL_DUR_MS, UPGRADE_STEP,
         ATK_SLOW_CLASSES, ATK_SLOW_SEC, atkSlowStack, upgLvlCapped, skillDefDownOf,
-        DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP,
+        DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP, SNOW_RUSH_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
   dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, throneEpicNextSpawnAt,
 } = require('../../shared/definitions');
@@ -1028,6 +1028,59 @@ class Room {
     return e;
   }
 
+  // ── Снеговики (ежедневное событие, server/game/snowrush.js) ──────────────
+  // SNOW_RUSH_COUNT маленьких снеговиков по всей карте; удар — 1 урона, как
+  // по большому (_hitSnowman), но живут SNOW_RUSH_HP ударов и в зачёт идёт
+  // только добивание. Убитого заменяет новый в другом месте (onGone →
+  // планировщик), пока событие идёт, — на карте всё время ~SNOW_RUSH_COUNT.
+  spawnSnowRush(n, onGone) {
+    const pool = this.enemies.filter(e => !e.elite && !e.snowman && !e.isBoss && !e.guildWar && e.spawnX != null);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let x, y;
+      if (pool.length) {
+        const tpl = pool[Math.floor(Math.random() * pool.length)];
+        x = tpl.spawnX + (Math.random() - 0.5) * TILE * 6; y = tpl.spawnY + (Math.random() - 0.5) * TILE * 6;
+      } else if (this._dungeon && this._dungeon.spawn) {
+        x = this._dungeon.spawn.x + (Math.random() - 0.5) * TILE * 20; y = this._dungeon.spawn.y + (Math.random() - 0.5) * TILE * 20;
+      } else continue;
+      const at = this._nearestWalkable(x, y);
+      if (!at) continue;
+      x = at.x; y = at.y;
+      const id = `srush_${this.floor}_${Date.now()}_${this._srushSeq = (this._srushSeq || 0) + 1}`;
+      const e = {
+        id, eid: 'snowman', name: 'Снеговик', color: '#dff3ff',
+        snowman: true, snowRush: true, isBoss: false, arm: 'snowRush', rlvl: 0,
+        size: 22, maxHp: SNOW_RUSH_HP, hp: SNOW_RUSH_HP,
+        atk: 0, def: 0, spd: 0, xp: 0, gold: 0,
+        x, y, spawnX: x, spawnY: y,
+        atkTimer: 1, hurtTimer: 0, atkAnimTimer: 0,
+        aggro: false, aggroR: 0, ccImmune: true,
+        _sx: x, _sy: y, _shp: SNOW_RUSH_HP,
+        _hitters: new Map(), _onRushGone: onGone || null,
+        _idx: this._allocIdx(),
+      };
+      this.enemies.push(e);
+      this._enemyMap.set(e.id, e);
+      out.push(e);
+    }
+    return out;
+  }
+
+  // Конец события: оставшиеся снеговики убираются у всех, без зачёта.
+  clearSnowRush() {
+    let n = 0;
+    for (const e of this.enemies) {
+      if (!e.snowRush || e._evtRemove) continue;
+      e.hp = 0; e._evtRemove = true; e._onRushGone = null; n++;
+      this.io.to(`floor_${this.floor}`).emit('enemyKilled', { id: e.id, ex: e.x, ey: e.y, color: e.color });
+    }
+    if (n) this._evtPurge = true;
+    return n;
+  }
+
+  snowRushAlive() { return this.enemies.filter(e => e.snowRush && e.hp > 0 && !e._evtRemove).length; }
+
   isSnowmanAlive() {
     const e = this._snowmanId ? this._enemyMap.get(this._snowmanId) : null;
     return !!(e && e.hp > 0);
@@ -1051,6 +1104,7 @@ class Room {
       ex: enemy.x, ey: enemy.y, color: enemy.color, eid: enemy.eid, arm: enemy.arm,
       snowmanId: enemy.id, killerTg: attacker.telegramId ? String(attacker.telegramId) : null,
       hitters: [...enemy._hitters.keys()],
+      snowRush: !!enemy.snowRush,
     };
   }
 
@@ -2551,6 +2605,15 @@ class Room {
         // крыле — заводит общий на весь сервер планировщик (server/game/
         // elite.js), которому здесь и сообщается о смерти.
         // Снеговик: убирается, о смерти узнаёт планировщик (server/game/snowman.js).
+        if (e.snowRush) {
+          if (!e._evtRemove) {
+            e._evtRemove = true;
+            this._evtPurge = true;
+            const cb = e._onRushGone; e._onRushGone = null;
+            if (cb) { try { cb(this.floor, e); } catch (err) { console.error('[snowrush] onGone:', err.message); } }
+          }
+          return;
+        }
         if (e.snowman) {
           if (!e._evtRemove) {
             e._evtRemove = true;

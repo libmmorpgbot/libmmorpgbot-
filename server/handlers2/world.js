@@ -772,6 +772,13 @@ module.exports = function registerWorld(s, safeOn, deps) {
       ex: result.ex, ey: result.ey, color: result.color,
     });
 
+    // «Снеговики» (ежедневное событие): в зачёт — добивание, награда — по
+    // итогам события (server/game/snowrush.js).
+    if (result.snowRush) {
+      const kills = require('../game/snowrush').registerKill({ tg: result.killerTg, name: s.username || '' });
+      if (kills) s.socket.emit('snowRushKill', { kills });
+      return;
+    }
     // Снеговик: ни опыта, ни золота, ни лута — только льдинки всем, кто бил.
     if (result.snowman) { onSnowmanKill(result); return; }
 

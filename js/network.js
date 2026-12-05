@@ -1224,6 +1224,8 @@ function netConnect(onReady) {
     // Где сейчас снеговик — для кнопки «Мороз» (её таймер иначе пуст до
     // первого появления или смерти).
     if (socket?.connected) socket.emit('snowmanStatus');
+    // «Снеговики» (ежедневное событие) — идёт ли сейчас и когда следующее.
+    if (socket?.connected) socket.emit('snowRushStatus');
     // The tile raster is a pure function of the grid, so it only needs
     // rebuilding when the grid did (see _resumeSameFloor above).
     if (!_resumeSameFloor) buildTileCanvas();
@@ -5091,6 +5093,12 @@ function netEliteRating() {
 function netFrostRating() {
   if (socket?.connected) socket.emit('frostRating');
 }
+// Задание «Мороза»: фото комментария (data URL JPEG, сжато в _snowProofPick).
+function netSnowProofSubmit(image) {
+  if (!socket?.connected) return false;
+  socket.emit('snowProofSubmit', { image });
+  return true;
+}
 // Магазин снежинок: купить qty штук товара (у крутки — 1 или 10).
 function netFrostShopBuy(id, qty) {
   if (socket?.connected) socket.emit('frostShopBuy', { id, qty });
@@ -6244,6 +6252,13 @@ function _initGramHandlers(s) {
   s.on('maintenanceSoon', (d) => {
     if (typeof onMaintenanceSoon === 'function') onMaintenanceSoon(d || {});
   });
+  // «Снеговики» и задание «фото комментария» (server/game/snowrush.js,
+  // server/snow-proof-cards.js).
+  s.on('snowRush', (st) => { if (typeof onSnowRush === 'function') onSnowRush(st || {}); });
+  s.on('snowRushKill', (d) => { if (typeof onSnowRushKill === 'function') onSnowRushKill(d || {}); });
+  s.on('snowProofSent', (d) => { if (typeof onSnowProofSent === 'function') onSnowProofSent(d || {}); });
+  s.on('snowProofError', ({ msg } = {}) => { if (typeof onSnowProofError === 'function') onSnowProofError(msg); });
+  s.on('snowProofDecided', (d) => { if (typeof onSnowProofDecided === 'function') onSnowProofDecided(d || {}); });
   s.on('frostShopResult', (d) => {
     if (typeof onFrostShopResult === 'function') onFrostShopResult(d || {});
   });

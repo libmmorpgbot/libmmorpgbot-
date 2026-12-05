@@ -6154,3 +6154,14 @@ canvas { display:block; width:100%; height:100%; }
 #maint-soon-bar .msb-ico { font-size: 14px; }
 #maint-soon-bar.urgent { border-color: #ff5a4f; background: rgba(60, 12, 10, .96); animation: msb-pulse 1s ease-in-out infinite; }
 @keyframes msb-pulse { 50% { box-shadow: 0 0 18px rgba(255, 80, 70, .7); } }
+
+/* «Снеговики» и задание «фото комментария» в окне «Мороз» */
+.frp-sr, .frp-sp { background: rgba(20,50,72,.35); border: 1px solid rgba(150,220,255,.18); border-radius: 12px; padding: 10px 12px; }
+.frp-sr-sub, .frp-sp-desc { font-size: 12px; color: #b8dcef; line-height: 1.45; }
+.frp-sr-live { margin: 8px 0 6px; font-size: 13px; font-weight: 800; color: #7ff0b4; }
+.frp-sr-next { margin-top: 8px; font-size: 13px; font-weight: 700; color: #e4f6ff; }
+.frp-sr-row { display: flex; justify-content: space-between; font-size: 12.5px; color: #e4f6ff; padding: 2px 0; }
+.frp-sr-row b { color: #9fe4ff; }
+.frp-sp-ok { margin-top: 8px; font-size: 13px; font-weight: 800; color: #7ff0b4; }
+.frp-sp-wait { margin-top: 8px; font-size: 13px; font-weight: 700; color: #ffd27a; }
+.frp-sp-no { margin-top: 8px; font-size: 12.5px; font-weight: 700; color: #ff9a8a; }

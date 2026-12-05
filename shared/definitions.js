@@ -828,6 +828,37 @@ const SNOWMAN_ICE_KILL = 5;
 const SNOWMAN_RESPAWN_MIN_MS = 40 * 60 * 1000;
 const SNOWMAN_RESPAWN_MAX_MS = 60 * 60 * 1000;
 
+// ── Снеговики (ежедневное событие) ─────────────────────────────────────────
+// Каждый день в SNOW_RUSH_HOUR_MSK по Москве на SNOW_RUSH_FLOOR (Локация 1 ур.
+// — туда может зайти любой) встают SNOW_RUSH_COUNT маленьких снеговиков на
+// SNOW_RUSH_MS. У каждого SNOW_RUSH_HP ударов, любой удар — 1 урона (как у
+// большого снеговика: сила персонажа не решает, решает скорость). Убитого
+// заменяет новый в другом месте. Счёт — сколько добил; по окончании первые
+// места получают снежинки (SNOW_RUSH_PRIZES), всем добившим хотя бы одного —
+// SNOW_RUSH_PARTICIPANT. Логика — server/game/snowrush.js.
+const SNOW_RUSH_DAYS_MSK = [0, 1, 2, 3, 4, 5, 6];
+const SNOW_RUSH_HOUR_MSK = 16;
+const SNOW_RUSH_MS = 5 * 60 * 1000;
+const SNOW_RUSH_COUNT = 100;
+const SNOW_RUSH_HP = 10;
+const SNOW_RUSH_FLOOR_KEY = 'left';
+const SNOW_RUSH_PRIZES = [
+  { from: 1, to: 1,  qty: 30 },
+  { from: 2, to: 3,  qty: 20 },
+  { from: 4, to: 10, qty: 10 },
+];
+const SNOW_RUSH_PARTICIPANT = 2;
+function snowRushPrize(rank) {
+  const p = SNOW_RUSH_PRIZES.find(x => rank >= x.from && rank <= x.to);
+  return p ? p.qty : SNOW_RUSH_PARTICIPANT;
+}
+// Задание «Мороза»: фото комментария в любом паблике с упоминанием игры
+// LIBERTY — после проверки админом SNOW_PROOF_REWARD снежинок, один раз.
+const SNOW_PROOF_REWARD = 30;
+// Фото сжимается на клиенте; сокет пропускает пакет до 512 КБ (app.js
+// maxHttpBufferSize), base64 раздувает на треть.
+const SNOW_PROOF_MAX_BYTES = 360 * 1024;
+
 // Магазин снежинок (окно «Мороз», repos/frost.js buy): снежинки из рюкзака
 // меняются на товар. Цена — за одну штуку товара. Каждого товара — не больше
 // FROST_SHOP_WEEK_LIMIT штук в неделю на игрока; неделя — с понедельника 00:00
@@ -5874,6 +5905,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
+  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, SNOW_PROOF_REWARD, SNOW_PROOF_MAX_BYTES,
   SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer, FROST_DAILY_PRIZES, frostDailyPrize,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,
