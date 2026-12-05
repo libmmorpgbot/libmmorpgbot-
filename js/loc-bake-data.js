@@ -3,4 +3,4 @@
 // lo.webp — вся карта мелко, meta.json — огни и список кусков крон).
 // id = FNV-1a от RLE местности (+ «a» у Бездны) или «g» + FNV-1a сетки + «:» + оформление.
 // Нет записи — карта рисуется кодом, как раньше (js/loc-bake.js).
-const LOC_BAKE = {"04b9d555": {"base": "#61717e", "dir": "farmZone", "fx": "snow", "h": 64, "tint": "e2ecff", "v": 2, "w": 64, "water": "ice"}, "265ccb1a": {"base": "#221b1e", "dir": "dungeon", "fx": "embers", "h": 84, "tint": "ffe0cc", "v": 3, "w": 84, "water": "lava"}};
+const LOC_BAKE = {"04b9d555": {"base": "#61717e", "dir": "farmZone", "fx": "snow", "h": 64, "tint": "e2ecff", "v": 2, "w": 64, "water": "ice"}, "265ccb1a": {"base": "#221b1e", "dir": "dungeon", "fx": "embers", "h": 84, "tint": "ffe0cc", "v": 3, "w": 84, "water": "lava"}, "ce7ea7a7": {"base": "#1a2410", "dir": "left", "fx": "flies", "h": 136, "tint": "e6f0e2", "v": 1, "w": 92, "water": "water"}};
