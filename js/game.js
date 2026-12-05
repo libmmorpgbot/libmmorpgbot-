@@ -3220,8 +3220,9 @@ function _buildChunk(cx, cy) {
   const bake = typeof locBakeChunk === 'function' ? locBakeChunk(cx, cy) : null;
   if (bake) {
     if (bake.img) c.drawImage(bake.img, bake.sx, bake.sy, bake.sw, bake.sh, x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height);
+    else if (bake.lo) c.drawImage(bake.lo.img, bake.lo.sx, bake.lo.sy, bake.lo.sw, bake.lo.sh, x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height);
     else { c.fillStyle = bake.base; c.fillRect(x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height); }
-    _chunkTorches.set(cx + ',' + cy, []);
+    _chunkTorches.set(cx + ',' + cy, locBakeFires(cx, cy));
     _drawChunkClassPads(c, cx * _CHUNK_T, cy * _CHUNK_T,
       Math.min(dungeon.w - 1, cx * _CHUNK_T + _CHUNK_T - 1), Math.min(dungeon.h - 1, cy * _CHUNK_T + _CHUNK_T - 1));
     return cv;

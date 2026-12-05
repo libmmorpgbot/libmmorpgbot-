@@ -19,6 +19,7 @@ module.exports = [
   'js/ashen.js',
   'js/loc-bake-data.js',
   'js/loc-bake.js',
+  'js/loc-fx.js',
   'js/pm-data.js',
   'js/pm-monsters.js',
   'js/definitions.js',

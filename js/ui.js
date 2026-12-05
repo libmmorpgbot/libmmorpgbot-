@@ -4314,10 +4314,12 @@ function drawMiniMapPanel() {
   // repositioned for the current sub-tile offset.
   // Мир: вместо силуэта «пол/стена» — окно той же картинки местности, что и
   // во вкладке карты (worldMapCanvas, js/zones.js): лес, река, дороги в цвете.
-  const _wmc = dungeon.openWorld && typeof worldMapCanvas === 'function' ? worldMapCanvas() : null;
+  // Нарисованная в Blender локация (js/loc-bake.js) — окно её мелкой картинки.
+  const _mmLo = typeof locBakeLo === 'function' ? locBakeLo() : null;
+  const _wmc = _mmLo || (dungeon.openWorld && typeof worldMapCanvas === 'function' ? worldMapCanvas() : null);
   if (_wmc) {
     ctx.imageSmoothingEnabled = true;
-    const P = WORLD_MAP_PX;
+    const P = _mmLo ? _LOC_LO : WORLD_MAP_PX;
     ctx.drawImage(_wmc, winTx * P, winTy * P, winTilesX * P, winTilesY * P, mmX, mmY, mmW, mmH);
     ctx.imageSmoothingEnabled = false;
   }

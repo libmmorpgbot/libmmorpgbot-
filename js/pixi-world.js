@@ -21,6 +21,7 @@ let _projCt   = null;   // magic bolts (pooled sprites — three circles each wa
 let _playerCt = null;
 let _plAura = null;
 let _dmgNumCt = null;
+let _locWaterCt = null, _locOverWrap = null, _locAmbCt = null;   // js/loc-fx.js
 let _petCt = null; // holds every player's pet follower (see _updatePets)
 // Помощник игрока (js/helpers.js): эффекты на полу — под игроком, сам он и
 // частицы — над ним. См. _updateHelperLayer.
@@ -576,6 +577,7 @@ function _dropGpuState() {
   _projSpr.length = 0; _projN = 0;
   _lightSpr.length = 0; _lightN = 0;
   _partSpr.length = 0; _partN = 0;
+  if (typeof locFxDrop === 'function') locFxDrop();
   _fxTex = null; if (_darkSpr) { try { _darkSpr.parent && _darkSpr.parent.removeChild(_darkSpr); } catch (e) { /* stage gone */ } } _darkSpr = null; _fxPools.ground.length = 0; _fxPools.top.length = 0; _fxPools.smoke.length = 0;
   _decSpr.length = 0; _decN = 0;
   _wallSpr.length = 0; _wallN = 0;
@@ -780,14 +782,20 @@ function pixiInit(canvasEl) {
   _decalCt  = new PIXI.Container();
   _wallCt   = new PIXI.Container();
   _dmgNumCt = new PIXI.Container();
+  // Нарисованные локации (js/loc-fx.js): блики воды — над землёй, кроны и
+  // частицы погоды — над героями.
+  _locWaterCt  = new PIXI.Container();
+  _locOverWrap = new PIXI.Container();
+  _locAmbCt    = new PIXI.Container();
 
   // _voidSpr идёт ПЕРВЫМ ребёнком — под всеми тайлами. Он не часть мира и
   // не двигается вместе с ним: это фон за краем карты (см. _makeVoidSprite).
   _worldCt.addChild(
-    _voidSpr, _tileCt, _decalCt, _lightsCt, _aoeGfx, _fxGroundCt,
+    _voidSpr, _tileCt, _decalCt, _locWaterCt, _lightsCt, _aoeGfx, _fxGroundCt,
     _npcCt, _dropCt, _partCt,
     _enemyCt, _otherPCt, _projGfx, _projCt,
-    _helperGroundCt, _petCt, _playerCt, _helperCt, _fxSmokeCt, _fxTopCt, _wallCt, _dmgNumCt
+    _helperGroundCt, _petCt, _playerCt, _helperCt, _fxSmokeCt, _fxTopCt, _wallCt,
+    _locOverWrap, _locAmbCt, _dmgNumCt
   );
   _worldCt.scale.set(ZOOM); // constant — set once, never changed in the render loop
   _pixiApp.stage.addChild(_worldCt);
@@ -1347,7 +1355,7 @@ function _pmUpdateEnemy(e, obj, dt, ds) {
   const al = dead ? Math.max(0, 1 - Math.max(0, obj._pmT - 0.9) / 0.6) : 1;
   s.alpha = al; s.visible = al > 0;
   const hit = (e.hurtTimer || 0) > 0.2;
-  s.tint = hit ? 0xffb0a0 : (e.slowTimer || 0) > 0 ? 0x9cc8ff : (def[1] || 0xffffff);
+  s.tint = locFxTint(hit ? 0xffb0a0 : (e.slowTimer || 0) > 0 ? 0x9cc8ff : (def[1] || 0xffffff));
   obj.spr.visible = false;
   return feet - fly - sh.d.bh * sc * 0.85 + 4;
 }
@@ -1597,6 +1605,12 @@ function _updateLights(ts) {
     const flick = 0.8 + 0.15 * Math.sin(ts * 0.006 + t.x * 0.11) + 0.08 * Math.sin(ts * 0.023 + t.y * 0.05);
     const fx = t.x + Math.sin(ts * 0.014 + t.x) * 1.2;
     const fy = t.y - 2 + Math.sin(ts * 0.02 + t.y) * 1;
+    if (t.small) {
+      // Свечи с нарисованной локации (js/loc-bake.js): маленькое тёплое пятно.
+      _glowSpr(t.x, t.y, 26 * flick, 0xffb050, 0.16 * flick, _texGlow, 128);
+      _glowSpr(fx, fy, 2.2 * flick, 0xffe6a8, 0.85, _texDot, 64);
+      continue;
+    }
     if (t.big) {
       // Жаровня Подземелья: широкое тёплое пятно и крупное пламя языками.
       if (!lite) _glowSpr(t.x, t.y + 8, 130 * flick, 0xff6a20, 0.16 * flick, _texGlow, 128);
@@ -2542,7 +2556,7 @@ function _drawSnowmanSprite(e, obj, tex, tm, hurt, shake, K, base) {
   spr.scale.set(_SNOWMAN_SCALE * (1 + breath + squash), _SNOWMAN_SCALE * (1 - breath - squash));
   spr.x = shake; spr.y = base + 2;
   spr.rotation = Math.sin(tm * 1.3) * 0.025;
-  spr.tint = hurt ? 0xd8f0ff : 0xffffff;
+  spr.tint = locFxTint(hurt ? 0xd8f0ff : 0xffffff);
   spr.alpha = 1;
   // Полоса — на 16 px над макушкой; кольцо цели — под спрайтом, а не поверх.
   const top = spr.y - 49 * _SNOWMAN_SCALE;
@@ -2707,7 +2721,7 @@ function _updateEnemyObj(e, obj, dt, pulse, bossGlow) {
       }
       spr.x        = -ds * 0.5 + _fx;
       spr.y        = -ds * 0.55 + _fy;
-      spr.tint    = (e.hurtTimer > 0) ? 0xff4444 : 0xffffff;
+      spr.tint    = locFxTint((e.hurtTimer > 0) ? 0xff4444 : 0xffffff);
       spr.visible = true;
     } else { spr.visible = false; }
   } else {
@@ -3176,7 +3190,7 @@ function _updatePlayer(dt, ts) {
     const _lg = _lungeOffset(player);
     _plSpr.x = player.x - dw / 2 + _lg.x;
     _plSpr.y = player.y - dh * 0.62 + _lg.y;
-    _plSpr.tint    = (player.hurtTimer > 0) ? 0xff4444 : 0xffffff;
+    _plSpr.tint    = locFxTint((player.hurtTimer > 0) ? 0xff4444 : 0xffffff);
     _plSpr.visible = true;
     usedSprite = true;
   } else {
@@ -3552,6 +3566,7 @@ function pixiWorldRender(dt, ts, camX, camY, theme) {
   _layer('player', () => _updatePlayer(dt, ts));
   _layer('helper', () => _updateHelperLayer(dt, ts));
   _layer('fx', () => _updateFx());
+  _layer('locfx', () => locFxUpdate(ts, camX, camY));
   _layer('dark', () => _updateAbyssDark(camX, camY));
   _layer('dmg', () => _updateDmgNums());
   _layer('stickers', () => _updateStickers(camX, camY));
