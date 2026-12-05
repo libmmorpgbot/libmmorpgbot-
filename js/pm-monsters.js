@@ -7,7 +7,7 @@
 // Видов 19, монстров в Liberty больше — недостающих рисуем теми же видами,
 // но в другом цвете и размере.
 
-const PM_VER = 1;
+const PM_VER = 3;
 // eid → [вид, оттенок, множитель роста]
 const PM_MONSTER = {
   rat_guard:         ['goblin'],
@@ -44,7 +44,7 @@ const PM_MONSTER = {
   // Император LIBERTY (Трон, generateThrone) — Статуя Свободы с мечом,
   // свой атлас (images/pm/liberty_emperor.webp). eid у него на сервере —
   // beholder_boss (таблицы дропа), поэтому вид выбирается по id: pmKey.
-  throne_emperor:    ['liberty_emperor', 0, 2.1],
+  throne_emperor:    ['liberty_emperor', 0, 1.8],
 };
 // Ключ PM_MONSTER для монстра: обычно eid, у Императора — свой вид.
 function pmKey(e) { return e && e.id === 'throne_epic' ? 'throne_emperor' : e && e.eid; }
