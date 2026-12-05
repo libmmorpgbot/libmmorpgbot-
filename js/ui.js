@@ -13637,10 +13637,27 @@ function _renderSoundPicker() {
     </div>
     <div style="font-size:11px;color:#82745b;margin-top:8px;text-align:center">${t('perfModeHint')}</div>
 
+    <div class="gram-section-title" style="margin:18px 0 10px">${t('gfxQTitle')}</div>
+    <div class="lang-card-grid" style="grid-template-columns:repeat(3,1fr)">
+      ${[['low', '🔋', 'gfxQLow'], ['mid', '⚖️', 'gfxQMid'], ['high', '💎', 'gfxQHigh']].map(([q, ic, k]) => `
+      <button class="lang-card${gfxQuality() === q ? ' active' : ''}" onclick="_setGfxQuality('${q}')">
+        <span class="lang-card-flag">${ic}</span>
+        <span class="lang-card-name">${t(k)}</span>
+        ${gfxQuality() === q ? '<span class="lang-card-check">✓</span>' : ''}
+      </button>`).join('')}
+    </div>
+    <div style="font-size:11px;color:#82745b;margin-top:8px;text-align:center">${t('gfxQHint')}</div>
+
     <div class="gram-section-title" style="margin:18px 0 10px">${t('hudLayoutTitle')}</div>
     <button class="skill-upg-btn" style="background:linear-gradient(135deg,#654668,#4187b9)" onclick="openHudEditMode()">${t('hudLayoutOpenBtn')}</button>
     <div style="font-size:11px;color:#82745b;margin-top:8px;text-align:center">${t('hudLayoutHint')}</div>
   `;
+}
+
+function _setGfxQuality(q) {
+  setGfxQuality(q);
+  if (typeof _doResize === 'function') _doResize(true);
+  _renderSoundPicker();
 }
 
 function _setPerfMode(v) {

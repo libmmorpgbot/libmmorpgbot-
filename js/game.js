@@ -4371,7 +4371,7 @@ window.addEventListener('load', () => {
   // loss, and the blank-world watchdog.
   let _rzW = -1, _rzH = -1, _rzDpr = -1;
   const resize = (force) => {
-    const _dpr = Math.min(window.devicePixelRatio || 1, _isMobile ? 1.5 : 2);
+    const _dpr = typeof gfxHudDpr === 'function' ? gfxHudDpr(_isMobile) : Math.min(window.devicePixelRatio || 1, _isMobile ? 1.5 : 2);
     const _w = appEl.clientWidth, _h = appEl.clientHeight;
     // ── нулевой размер НЕ ПРИНИМАЕТСЯ ────────────────────────────────────
     // Свёрнутая игра, переключение приложений, зависший интернет в Telegram —
@@ -4398,7 +4398,7 @@ window.addEventListener('load', () => {
     // WebGL resolution capped at 1.5 (same cap for mobile and desktop) so
     // the GPU fill-rate stays reasonable on high-DPR phones without
     // sacrificing visual quality the way res=1.0 would.
-    const _pixiRes = Math.min(window.devicePixelRatio || 1, 1.5);
+    const _pixiRes = typeof gfxWorldRes === 'function' ? gfxWorldRes(_isMobile) : Math.min(window.devicePixelRatio || 1, 1.5);
     pixiResize(W, H, _pixiRes);
     // UI overlay — 2D canvas for HUD, joystick, name labels, etc.
     _uiOverlay.width  = Math.round(W * DPR);

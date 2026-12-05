@@ -85,6 +85,37 @@ function setPerfMode(v) {
   try { localStorage.setItem('liberty.perfMode', _perfMode ? '1' : '0'); } catch (e) { /* приватный режим */ }
 }
 
+// Качество графики (Профиль → Звук → «Качество графики»): свойство экрана,
+// как perfMode выше. 'low' — мир в 1×, для слабых телефонов; 'mid' — как было
+// всегда (мир до 1.5×, HUD до 1.5× на телефоне и 2× на ПК); 'high' — плотность
+// экрана целиком, до 3× — чётче спрайты, текст и края, но больше работы GPU.
+let _gfxQ = null;
+function gfxQuality() {
+  if (_gfxQ === null) {
+    let v;
+    try { v = localStorage.getItem('liberty.gfxQ'); } catch (e) { v = null; }
+    _gfxQ = (v === 'low' || v === 'high') ? v : 'mid';
+  }
+  return _gfxQ;
+}
+function setGfxQuality(v) {
+  _gfxQ = (v === 'low' || v === 'high') ? v : 'mid';
+  try { localStorage.setItem('liberty.gfxQ', _gfxQ); } catch (e) { /* приватный режим */ }
+}
+// Разрешение мира (WebGL) и HUD-холста для текущего качества.
+function gfxWorldRes(mobile) {
+  const d = window.devicePixelRatio || 1, q = gfxQuality();
+  if (q === 'low') return 1;
+  if (q === 'high') return Math.min(d, 3);
+  return Math.min(d, 1.5);
+}
+function gfxHudDpr(mobile) {
+  const d = window.devicePixelRatio || 1, q = gfxQuality();
+  if (q === 'low') return Math.min(d, 1.5);
+  if (q === 'high') return Math.min(d, 3);
+  return Math.min(d, mobile ? 1.5 : 2);
+}
+
 // Which other players get drawn this frame — null means "everyone" (mode
 // off, or already at/under the cap), which both callers below treat as "no
 // filter". Kept as one function so the sprite pass (pixi-world.js
