@@ -3012,6 +3012,7 @@ function buildTileCanvas() {
   _chunkTorches.clear();
   if (typeof pixiInvalidateChunks === 'function') pixiInvalidateChunks();
   _mmTileCv = null; // minimap floor-tile buffer (js/ui.js) — new dungeon grid
+  if (typeof locBakeReset === 'function') locBakeReset();
 }
 
 // ── устройство не тянет столько холстов ─────────────────────────────────────
@@ -3211,6 +3212,20 @@ function _buildChunk(cx, cy) {
   const ty0 = Math.max(0, cy * _CHUNK_T - 1);
   const tx1 = Math.min(dungeon.w - 1, (cx + 1) * _CHUNK_T);
   const ty1 = Math.min(dungeon.h - 1, (cy + 1) * _CHUNK_T);
+
+  // Локация, отрендеренная в Blender (js/loc-bake.js): земля, деревья, скалы,
+  // вода и свет — одной картинкой; кодом поверх — только значки классов.
+  // Пока кусок грузится — заливка основным тоном карты, потом чанк
+  // перестраивается сам.
+  const bake = typeof locBakeChunk === 'function' ? locBakeChunk(cx, cy) : null;
+  if (bake) {
+    if (bake.img) c.drawImage(bake.img, bake.sx, bake.sy, bake.sw, bake.sh, x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height);
+    else { c.fillStyle = bake.base; c.fillRect(x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height); }
+    _chunkTorches.set(cx + ',' + cy, []);
+    _drawChunkClassPads(c, cx * _CHUNK_T, cy * _CHUNK_T,
+      Math.min(dungeon.w - 1, cx * _CHUNK_T + _CHUNK_T - 1), Math.min(dungeon.h - 1, cy * _CHUNK_T + _CHUNK_T - 1));
+    return cv;
+  }
 
   // NOTE: no 1px features — flat multi-pixel fills only, so the bilinear
   // blit at ZOOM 0.75 stays clean (thin lines would render unevenly).
@@ -3506,6 +3521,14 @@ function _buildChunk(cx, cy) {
   // instead: the first miss still bakes blank, but the load that follows
   // invalidates every cached chunk (pixiInvalidateChunks) so the next frame
   // rebuilds this one with the portrait actually in it.
+  _drawChunkClassPads(c, ptx0, pty0, ptx1, pty1);
+
+  return cv;
+}
+
+
+// Значки классов в зале Подземелья — см. комментарий у вызова в _buildChunk.
+function _drawChunkClassPads(c, ptx0, pty0, ptx1, pty1) {
   if (dungeon.classPads && typeof CHAR_DEF !== 'undefined' && typeof drawClassBadgeCtx === 'function') {
     for (const pad of dungeon.classPads) {
       if (pad.tx < ptx0 || pad.tx > ptx1 || pad.ty < pty0 || pad.ty > pty1) continue;
@@ -3522,10 +3545,7 @@ function _buildChunk(cx, cy) {
       drawClassBadgeCtx(c, pad.cls, px, py, TILE);
     }
   }
-
-  return cv;
 }
-
 
 function playerDie() {
   // Guarded because several paths can report the same death (a playerHurt

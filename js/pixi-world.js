@@ -1093,6 +1093,16 @@ function pixiClearWorld() {
 }
 
 // Called from buildTileCanvas() on floor change
+// Один чанк — его спрайт с текстурой; следующий кадр построит его заново
+// (js/loc-bake.js: догрузился кусок картинки).
+function pixiInvalidateChunk(key) {
+  const spr = _chunkSprCache.get(key);
+  if (!spr) return;
+  _tileCt.removeChild(spr);
+  spr.destroy({ texture: true, baseTexture: true });
+  _chunkSprCache.delete(key);
+}
+
 function pixiInvalidateChunks() {
   _chunkSprCache.forEach(spr => {
     _tileCt.removeChild(spr);
