@@ -2198,6 +2198,31 @@ const DUNGEON_BOSS_STAR_SHARDS = [50, 300];
 // и обычными ударами не бьёт. Ближний бой (atkType 'melee') вынужден стоять
 // вплотную, поэтому теряет меньше — от meleeMinPct до meleeMaxPct.
 const DUNGEON_BOSS_SLAM = { r: 200, windupMs: 2500, everyMinMs: 10000, everyMaxMs: 15000, minPct: 0.9, maxPct: 1.0, meleeMinPct: 0.3, meleeMaxPct: 0.5 };
+// ── Трон LIBERTY🗽 ──────────────────────────────────────────────────────────
+// Вместо прежних коридора 60 уровня (right), Мира и Бездны — одна локация
+// (generateThrone, server/game/dungeon.js), устроенная как Подземелье: в центре
+// площадь, кольцами вокруг — споты. Монстры спотов — те же, что были в
+// коридоре 60 уровня (Древень/Демон, 61-77, двадцать спотов). На площадях —
+// три босса прежних локаций: Демон коридора (его прежний дроп, arm 'right'),
+// Владыка Мира (дроп Владыки Мира, arm 'openWorld') и Владыка Бездны (дроп
+// Бездны ×WORLD_BOSS_DROP_MULT, arm 'abyss') — у всех таймер 1-2 часа. В
+// центре — эпический босс (arm 'throne'): раз в неделю, весь дроп Владыки Мира
+// и со 100% одна случайная часть уникального сета любого класса.
+const THRONE_NAME = 'Трон LIBERTY🗽';
+const THRONE_ENTRY_LEVEL = 60;
+const ABYSS_BOSS_NAME = 'Владыка Бездны';
+const THRONE_EPIC_NAME = 'Император LIBERTY';
+// Сила эпического: как у Владыки Подземелья (здоровье, атака, защита, дальний
+// бой, массовый удар), здоровье ещё ×THRONE_EPIC_HP_MULT — он раз в неделю.
+const THRONE_EPIC_HP_MULT = 2;
+const THRONE_EPIC_CLAN_XP = 5000;
+// Появляется раз в неделю: воскресенье, 20:00 МСК. Убили — следующее воскресенье.
+const THRONE_EPIC_DAYS_MSK = [0];
+const THRONE_EPIC_HOURS_MSK = [20];
+function throneEpicNextSpawnAt(from = Date.now()) {
+  return nextEventStartAt(THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, from);
+}
+
 // Размер этажа в тайлах.
 const WORLD_W = 150;
 const WORLD_H = 110;
@@ -5933,6 +5958,7 @@ if (typeof module !== 'undefined') module.exports = {
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB,
   DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES, DUNGEON_SCROLL_CHANCE,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_MELEE_DEF_MULT, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, DUNGEON_BOSS_SLAM, dungeonBossNextSpawnAt,
+  THRONE_NAME, THRONE_ENTRY_LEVEL, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
   CLASS_GEAR_SALVAGE_RECIPES, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
   CLASS_CHANGE_FIRST_NEXUM, CLASS_CHANGE_GRAM,
   craftResultEnhance,

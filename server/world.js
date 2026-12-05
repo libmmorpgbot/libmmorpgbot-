@@ -11,7 +11,7 @@
 
 const Room = require('./game/Room');
 const { FLOOR_IDS, FLOOR_REGISTRY } = require('./game/floors');
-const { ARM_LEVEL_REQ, FARM_ENTRY_LEVEL, FARM_HIGH_ENTRY_LEVEL, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, FARM2_SEASON_ENTRY_LEVEL, DUNGEON_ENTRY_LEVEL, seasonActive, seasonTicketPeriodOn } = require('../shared/definitions');
+const { ARM_LEVEL_REQ, FARM_ENTRY_LEVEL, FARM_HIGH_ENTRY_LEVEL, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, FARM2_SEASON_ENTRY_LEVEL, DUNGEON_ENTRY_LEVEL, THRONE_ENTRY_LEVEL, seasonActive, seasonTicketPeriodOn } = require('../shared/definitions');
 
 const floorRooms = new Map();
 
@@ -24,6 +24,8 @@ const ZONE_LEVEL_REQ = {
   farmHigh: FARM_HIGH_ENTRY_LEVEL,
   openWorld: WORLD_ENTRY_LEVEL,
   abyss: ABYSS_ENTRY_LEVEL,
+  // Трон LIBERTY🗽 — вместо коридора 60 уровня, Мира и Бездны.
+  throne: THRONE_ENTRY_LEVEL,
   farmEliteSeason: FARM2_SEASON_ENTRY_LEVEL,
   // Сезонное крыло — та же зона 20+, только за билетом; уровень с неё никто
   // не снимал, билет добавлен СВЕРХУ (TICKET_ONLY ниже), а не вместо.
@@ -74,11 +76,13 @@ const FLOOR_KEY = Object.fromEntries(Object.entries(FLOOR_IDS).map(([k, v]) => [
 // elimination, so returning someone to an event they are no longer in would be
 // worse than the hub.
 const STANDABLE = new Set([
-  FLOOR_IDS.hub, FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.right,
+  FLOOR_IDS.hub, FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom,
   FLOOR_IDS.farmZone, FLOOR_IDS.farmHigh, FLOOR_IDS.farmSeason, FLOOR_IDS.farmHighSeason, FLOOR_IDS.guildWar, FLOOR_IDS.arena,
   // farmEliteSeason здесь нет: у каждого своя копия (handlers2/farm2season.js),
   // и после перезахода игрок появляется в городе, а не в общей копии этажа.
-  FLOOR_IDS.openWorld, FLOOR_IDS.abyss,
+  // Коридор 60 уровня, Мир и Бездна убраны — их заменил Трон: игрок,
+  // вышедший там, появляется в городе.
+  FLOOR_IDS.throne,
   FLOOR_IDS.dungeon, FLOOR_IDS.dungeonLev, FLOOR_IDS.dungeonDeathknight, FLOOR_IDS.dungeonRanger,
   FLOOR_IDS.dungeonMage, FLOOR_IDS.dungeonWarlock, FLOOR_IDS.dungeonRunefighter, FLOOR_IDS.dungeonAssassin,
 ]);

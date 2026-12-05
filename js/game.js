@@ -1546,7 +1546,7 @@ function update(dt, realDt) {
     // Владыка Подземелья невосприимчив к контролю (ccImmune на сервере) —
     // стан/замедление, которые клиент ставит сам в момент каста, снимаем
     // сразу, чтобы над ним не мелькали эффекты, которых нет.
-    if (e.id === 'dungeon_boss') { e.stunTimer = 0; e.slowTimer = 0; e.defDownTimer = 0; }
+    if (e.id === 'dungeon_boss' || e.id === 'throne_epic') { e.stunTimer = 0; e.slowTimer = 0; e.defDownTimer = 0; }
     if ((e.stunTimer || 0) > 0) e.stunTimer -= dt;
     if ((e.slowTimer || 0) > 0) e.slowTimer -= dt;
     if ((e.defDownTimer || 0) > 0) e.defDownTimer -= dt;
@@ -2295,6 +2295,13 @@ function _buildArmGates() {
       { target: 'openWorld', req: wde.req || 0, label: typeof t === 'function' ? t('worldLbl') : 'Мир' }
     );
   }
+  // Трон LIBERTY🗽 (generateThrone) — вместо коридора 60 уровня, Мира и Бездны.
+  const the = dungeon.throneEntry;
+  if (the) {
+    _portalDestinations.push(
+      { target: 'throne', req: the.req || 0, label: typeof t === 'function' ? t('throneLbl') : 'Трон LIBERTY🗽' }
+    );
+  }
   // Бездна — та же карта, что у Мира, монстры 60 уровня ×2; гейт 50.
   const abe = dungeon.abyssEntry;
   if (abe) {
@@ -2669,11 +2676,12 @@ function _buildDecals(ts) {
   // в Подземелье это свиток, который там падает, на этажах — уровни.
   if (dungeon.aeMap && dungeon.aeMap.spots) {
     for (const sp of dungeon.aeMap.spots) {
-      const txt = dungeon.dungeonZone ? sp.name
+      // sp.label / sp.color — свои подписи боссов (Трон, generateThrone).
+      const txt = sp.label ? sp.label : dungeon.dungeonZone ? sp.name
         : sp.boss ? '\u{1F480} ' + (typeof t === 'function' ? t('bossTag') : 'БОСС') + ` [${sp.lvl[0]}]`
         : `[${sp.lvl[0] === sp.lvl[1] ? sp.lvl[0] : sp.lvl[0] + '-' + sp.lvl[1]}]`;
       _decalLbls.push({ wx: sp.x, wy: sp.y - sp.r, dy: -6, text: txt,
-        color: dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
+        color: sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
     }
   }
   // Пад в сезонное крыло — то же кольцо, что и у возврата, только запертое,
@@ -3571,7 +3579,8 @@ function playerDie() {
     const _dRoom = (typeof _getRoomAt === 'function') ? _getRoomAt(player.x, player.y) : null;
     const _dSpot = dungeon && dungeon.openWorld && _dRoom && _dRoom.spot
       && (dungeon.openWorld.spots || []).find(sp => sp.id === _dRoom.spot);
-    const _dLoc = dungeon && dungeon.openWorld
+    const _dLoc = dungeon && dungeon.throne ? (typeof t === 'function' ? t('throneLbl') : 'Трон LIBERTY🗽')
+      : dungeon && dungeon.openWorld
       ? `${typeof t === 'function' ? t(dungeon.openWorld.abyss ? 'abyssLbl' : 'worldLbl') : 'Мир'}${_dSpot ? ' · ' + _dSpot.name : ''}`
       : (_dRoom?.arm && typeof _armLabel === 'function')
       ? `${_armLabel(_dRoom.arm)} ${typeof t === 'function' ? t('corridorSuffix') : 'коридор'} · ${typeof t === 'function' ? t('levelAbbrev') : 'Ур.'} ${_dRoom.monsterLvl}` : (typeof t === 'function' ? t('centralHall') : 'Город');

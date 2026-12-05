@@ -37,7 +37,7 @@ const io = { to: () => ({ emit: () => {} }), emit: (ev, m) => { if (ev === 'chat
 console.log('\nelite-check');
 
 const rooms = new Map();
-const ALL = [FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.right, FLOOR_IDS.farmZone,
+const ALL = [FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.throne, FLOOR_IDS.farmZone,
   FLOOR_IDS.farmHigh, FLOOR_IDS.farmSeason, FLOOR_IDS.farmHighSeason, FLOOR_IDS.hub, FLOOR_IDS.farmZone2];
 for (const f of ALL) {
   const r = new Room(f, io, {}, null);
@@ -138,7 +138,7 @@ head('один на весь сервер, респ 60-70 минут');
   eq(alive.length, 1, 'жив ровно один на весь сервер');
   ok(!rooms.get(FLOOR_IDS.hub).isEliteAlive() && !rooms.get(FLOOR_IDS.farmZone2).isEliteAlive(),
     'в хабе и Элитной фарм-зоне не появляется');
-  eq(rooms.get(FLOOR_IDS.right).eliteCandidates().length, 0, 'в коридоре 61-78 подходящих монстров нет');
+  ok(!elite.ELITE_FLOORS.includes(FLOOR_IDS.throne) && !rooms.get(FLOOR_IDS.throne).isEliteAlive(), 'на Троне (бывший коридор 61-78) не появляется');
   ok(rooms.get(FLOOR_IDS.bottom).eliteCandidates().every(x => x.rlvl <= 45), 'в коридоре 41-60 — только до 45-го');
   // Много появлений подряд: встаёт по разным локациям, всегда 1-45.
   const seen = new Set();

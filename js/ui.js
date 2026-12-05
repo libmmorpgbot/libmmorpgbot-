@@ -2632,6 +2632,8 @@ function _currentLocationBounds() {
   // so there's no `bounds` sub-object to check the way the namedZones list
   // below needs: dungeonZone alone (generateDungeonZone, server/game/
   // dungeon.js) is enough to both name it and cover it entirely.
+  // Трон LIBERTY🗽 — вся карта одна локация (generateThrone).
+  if (dungeon.throne) return { tx0: 0, ty0: 0, tx1: dungeon.w - 1, ty1: dungeon.h - 1, zoneLabel: 'throneLbl' };
   if (dungeon.dungeonZone) {
     // Общая локация ('all'): класс свитка — у спота, где стоит игрок.
     const _dr = dungeon.dungeonZone === 'all' && typeof _getRoomAt === 'function' ? _getRoomAt(player.x, player.y) : null;
@@ -2988,6 +2990,8 @@ function drawWorldMapPanel() {
 // have their own bestiary list or none at all).
 function _currentArmIdx() {
   if (!dungeon || !dungeon.rooms || !player) return null;
+  // Трон: монстры спотов — монстры прежнего коридора 60 уровня (рукав 4).
+  if (dungeon.throne) return 4;
   const sz = dungeon.safeZone;
   if (sz && player.x >= sz.x1 && player.x <= sz.x2 && player.y >= sz.y1 && player.y <= sz.y2) return null;
   const margin = 6;

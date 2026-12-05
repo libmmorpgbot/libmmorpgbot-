@@ -1,6 +1,7 @@
 const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES, FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_STAT_MULT,
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB, DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES,
-  DUNGEON_BOSS_MULT, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_SLAM } = require('../../shared/definitions');
+  DUNGEON_BOSS_MULT, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_SLAM,
+  THRONE_NAME, THRONE_ENTRY_LEVEL, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT } = require('../../shared/definitions');
 
 function seededRng(seed) {
   let s = seed >>> 0;
@@ -222,7 +223,8 @@ function generateHub() {
   const rooms = [hub];
   const enemyList = [];
 
-  const armEntries = ARM_NAMES.map(dir => ({ dir, req: ARM_LEVEL_REQ[dir] || 0 }));
+  // Коридор 60 уровня заменён Троном LIBERTY🗽 (throneEntry ниже).
+  const armEntries = ARM_NAMES.filter(dir => dir !== 'right').map(dir => ({ dir, req: ARM_LEVEL_REQ[dir] || 0 }));
 
   return {
     grid, rooms, w: DW, h: DH,
@@ -241,11 +243,9 @@ function generateHub() {
     // два по имени, и «список фарм-зон» на две зоны стоил бы обеим сторонам
     // больше, чем стоит одна строка.
     farmHighEntry: { req: FARM_HIGH_ENTRY_LEVEL },
-    // Мир — открытая локация со спотами (generateWorld, ниже). Тот же
-    // приём: один пункт списка телепорта со своим гейтом.
-    worldEntry: { req: WORLD_ENTRY_LEVEL },
-    // Бездна — та же карта, что у Мира, свой пункт списка телепорта.
-    abyssEntry: { req: ABYSS_ENTRY_LEVEL },
+    // Трон LIBERTY🗽 (generateThrone, ниже) — вместо Мира, Бездны и
+    // коридора 60 уровня. Тот же приём: один пункт списка телепорта.
+    throneEntry: { req: THRONE_ENTRY_LEVEL },
     // Подземелье — третий пункт того же списка, со своим гейтом. Сама зона
     // (пустой зал с 7 телепортами по классам) живёт на своём этаже
     // (generateDungeonHub, ниже), здесь только запись для пада.
@@ -1050,6 +1050,147 @@ function generateDungeonHub() {
     // (подпись места, бестиарий, круг АВТО), класс спота — в rooms.
     dungeonZone: 'all',
     aeMap: { biome: 'lair', name: 'Подземелье', terrain: M.rle, spots: spotInfo },
+    enemies: enemyList,
+  };
+}
+
+// ── Трон LIBERTY🗽 ──────────────────────────────────────────────────────────
+// Заменил коридор 60 уровня, Мир и Бездну (блок THRONE_* в
+// shared/definitions.js). Карта — как у Подземелья: вход внизу, в центре
+// площадь эпического босса, вокруг неё треугольником — площади трёх боссов
+// прежних локаций, дальше два кольца спотов (внешнее — 12, внутреннее — 8).
+// Монстры спотов — двадцать спотов прежнего коридора 60 уровня: те же виды
+// (FLOOR_ENEMIES[4]), уровни 61-77 и та же половинная сила; младшие — на
+// внешнем кольце, у входа, старшие — на внутреннем. arm у них прежний,
+// 'right': добыча, задания на Древней и Демонов и поведение остаются ровно
+// такими, какими были в коридоре.
+function generateThrone() {
+  const W = 120, H = 120, C = { x: 60, y: 57 };
+  const armIdx = 4, dir = 'right';
+  const fe = FLOOR_ENEMIES[armIdx];
+  const N = roomsInArm(armIdx);
+  const off = ARM_OFFSETS[armIdx - 1];
+  const ring = (n, R, a0, r) => Array.from({ length: n }, (_, k) => {
+    const a = a0 + k * (Math.PI * 2 / n);
+    return { x: Math.round(C.x + Math.cos(a) * R), y: Math.round(C.y + Math.sin(a) * R * 0.95), r };
+  });
+  const deg = d => d * Math.PI / 180;
+  const outer = ring(12, 46, deg(-90 + 15), 4.5);
+  const inner = ring(8, 31, deg(-90 + 22.5), 4.5);
+  const mobSpots = [...outer, ...inner];
+  // Площади боссов: сверху — Демон, справа внизу — Владыка Бездны, слева
+  // внизу — Владыка Мира. Дорога от входа идёт между двумя нижними.
+  const [bTop, bRight, bLeft] = ring(3, 18, deg(-90), 5);
+  const epic = { x: C.x, y: C.y, r: 6 };
+  const spawnT = { x: C.x, y: 111 };
+  const roads = [[[C.x, 116], [C.x, C.y]],
+    ...[bTop, bRight, bLeft, ...mobSpots].map(sp => [[C.x, C.y], [sp.x, sp.y]])];
+  const M = _aeOpenMap({ seed: 2026 * 1337 + 6060, w: W, h: H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
+    boss: epic, roads, groves: 70, ponds: 6, rockShare: 0.85, keep: [{ x: C.x, y: 115, r: 2 }] });
+  const rng = M.rng;
+  const rooms = [], enemyList = [], spotInfo = [];
+  let eid = 0;
+
+  mobSpots.forEach((sp, k) => {
+    const lo = Math.min(N - 1, 1 + Math.floor(k * (N - 2) / (mobSpots.length - 1)));
+    const hi = Math.min(N - 1, lo + 2);
+    const pool = bandForLocalLevel(fe, lo).pool;
+    const d = _enemyByEid.get(pool[Math.floor(rng() * pool.length)]);
+    rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
+    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
+    if (!d) return;
+    const n = 10 + Math.floor(rng() * 6);
+    const pack = [];
+    M.spotTiles(sp, n).forEach(({ gx, gy }) => {
+      const localLvl = lo + Math.floor(rng() * (hi - lo + 1));
+      const mLvl = off + localLvl;
+      const stats = monsterStatsAtLevel(mLvl, d.eType);
+      const ex = gx * TILE + TILE / 2, ey = gy * TILE + TILE / 2;
+      pack.push({
+        id: `e_throne_${eid++}`, ...d, isBoss: false, arm: dir, spot: 'k' + k,
+        rlvl: mLvl,
+        name: monsterNameAtLevel(d.name, localLvl, false, d.fem, N - 1),
+        color: monsterColorAtLevel(d.color, d.endColor, localLvl, false, N - 1),
+        maxHp: Math.floor(stats.hp * 0.5), hp: Math.floor(stats.hp * 0.5),
+        atk: Math.floor(stats.atk * 0.5), def: stats.def, spd: d.spd * 1.5,
+        xp: xpAtLevel(mLvl), gold: goldAtLevel(mLvl),
+        x: ex, y: ey, spawnX: ex, spawnY: ey,
+        atkTimer: 1 + rng(), aggro: false, aggroR: 175 + rng() * 55,
+      });
+    });
+    const ids = pack.map(e => e.id);
+    pack.forEach(e => { e.packMateIds = ids.filter(id => id !== e.id); });
+    enemyList.push(...pack);
+  });
+
+  // Босс на площади: комната, подпись над площадью и сам монстр.
+  const addBoss = (sp, spotId, label, color, e) => {
+    const bx = sp.x * TILE + TILE / 2, by = sp.y * TILE + TILE / 2;
+    rooms.push(M.spotRoom(sp, { isSmall: false, arm: e.arm, monsterLvl: e.rlvl, isBoss: true, isWorldSpot: true, spot: spotId }));
+    spotInfo.push({ id: spotId, name: label, label: `\u{1F480} ${label} [${e.rlvl}]`, color, boss: true,
+      lvl: [e.rlvl, e.rlvl], x: bx, y: by, r: sp.r * TILE });
+    enemyList.push({ ...e, isBoss: true, spot: spotId, x: bx, y: by, spawnX: bx, spawnY: by, atkTimer: 1 + rng() });
+  };
+
+  // Демон — босс прежнего коридора 60 уровня, с его прежними правилами и
+  // добычей (arm 'right': таймер 1-2 часа, свиток босса).
+  const demon = _enemyByEid.get(fe.boss);
+  if (demon) {
+    const mLvl = off + N;
+    const st = monsterStatsAtLevel(mLvl, 'boss');
+    addBoss(bTop, 'boss', monsterNameAtLevel(demon.name, N, true, demon.fem, N - 1), '#ff8a6a', {
+      id: 'throne_demon', ...demon, arm: dir, rlvl: mLvl,
+      name: monsterNameAtLevel(demon.name, N, true, demon.fem, N - 1),
+      color: monsterColorAtLevel(demon.color, demon.endColor, N, true, N - 1),
+      maxHp: st.hp, hp: st.hp, atk: st.atk, def: st.def, spd: demon.spd * 1.5,
+      xp: xpAtLevel(mLvl), gold: goldAtLevel(mLvl), aggro: false, aggroR: 175 + rng() * 55,
+    });
+  }
+  const beholder = _enemyByEid.get(FLOOR_ENEMIES[3].boss);
+  const bs = monsterStatsAtLevel(WORLD_BOSS_LEVEL, 'boss');
+  const lordXp = xpAtLevel(WORLD_BOSS_LEVEL) * WORLD_XP_MULT * 20, lordGold = goldAtLevel(WORLD_BOSS_LEVEL) * 20;
+  // Владыка Мира — как был в Мире: та же сила, дроп Владыки Мира (openWorld).
+  if (beholder) {
+    addBoss(bLeft, 'lord', WORLD_BOSS_SPOT.bossName, '#c060ff', {
+      id: 'world_boss', ...beholder, arm: 'openWorld', openWorld: true, rlvl: WORLD_BOSS_LEVEL,
+      name: WORLD_BOSS_SPOT.bossName, size: 34,
+      maxHp: Math.floor(bs.hp * WORLD_BOSS_HP_MULT), hp: Math.floor(bs.hp * WORLD_BOSS_HP_MULT),
+      atk: bs.atk, def: bs.def, spd: beholder.spd * 1.5, xp: lordXp, gold: lordGold, aggro: false, aggroR: 220,
+    });
+  }
+  // Владыка Бездны — у Бездны своего босса не было: сила Владыки Мира
+  // ×ABYSS_MOB_STAT_MULT (как монстры Бездны против монстров Мира), дроп
+  // Бездны с множителем босса (abyss + openWorld, rollLoot).
+  if (demon) {
+    addBoss(bRight, 'abyss_lord', ABYSS_BOSS_NAME, '#ff4a5e', {
+      id: 'abyss_boss', ...demon, arm: 'abyss', abyss: true, openWorld: true, rlvl: WORLD_BOSS_LEVEL,
+      name: ABYSS_BOSS_NAME, size: 38, color: '#b0102a',
+      maxHp: Math.floor(bs.hp * WORLD_BOSS_HP_MULT * ABYSS_MOB_STAT_MULT), hp: Math.floor(bs.hp * WORLD_BOSS_HP_MULT * ABYSS_MOB_STAT_MULT),
+      atk: bs.atk * ABYSS_MOB_STAT_MULT, def: bs.def * ABYSS_MOB_STAT_MULT, spd: demon.spd * 1.5,
+      xp: lordXp * ABYSS_MOB_STAT_MULT, gold: lordGold * ABYSS_MOB_STAT_MULT, aggro: false, aggroR: 220,
+    });
+  }
+  // Эпический босс — в центре, раз в неделю (epicBoss, Room.js
+  // _bossRespawnAtFor). Сила Владыки Подземелья, здоровье ×THRONE_EPIC_HP_MULT;
+  // дроп — Владыки Мира и гарантированная часть уникального сета (rollLoot).
+  if (beholder) {
+    const hp = Math.floor(bs.hp * WORLD_BOSS_HP_MULT * DUNGEON_BOSS_MULT * DUNGEON_BOSS_HP_MULT * THRONE_EPIC_HP_MULT);
+    addBoss(epic, 'epic', THRONE_EPIC_NAME, '#ffd76a', {
+      id: 'throne_epic', ...beholder, arm: 'throne', openWorld: true, epicBoss: true,
+      ccImmune: true, slam: DUNGEON_BOSS_SLAM, rlvl: WORLD_BOSS_LEVEL, name: THRONE_EPIC_NAME, size: 46,
+      maxHp: hp, hp,
+      atk: Math.round(bs.atk * DUNGEON_BOSS_MULT / DUNGEON_BOSS_ATK_DIV), def: bs.def * DUNGEON_BOSS_MULT, spd: beholder.spd * 1.5,
+      atkRange: DUNGEON_BOSS_ATK_RANGE, xp: lordXp * 2, gold: lordGold * 2,
+      aggro: false, aggroR: DUNGEON_BOSS_ATK_RANGE + 20,
+    });
+  }
+
+  return {
+    grid: M.grid, rooms, w: M.w, h: M.h,
+    spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
+    returnPad: { x: C.x * TILE + TILE / 2, y: 115 * TILE + TILE / 2 },
+    throne: true,
+    aeMap: { biome: 'lair', name: THRONE_NAME, terrain: M.rle, spots: spotInfo },
     enemies: enemyList,
   };
 }
@@ -1978,6 +2119,6 @@ function generateFarmHighSeason() {
 
 module.exports = {
   generateHub, generateArm, generateOpenArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
-  generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone,
+  generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
   TILE, WALL, FLOOR,
 };

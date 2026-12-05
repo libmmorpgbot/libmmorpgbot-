@@ -666,7 +666,7 @@ function _releaseLogin() {
 // иначе size + 20). atkRange на клиент не приходит, поэтому берём его из
 // тех же определений, откуда его берёт сервер: личи Подземелья и Владыка.
 function _enemyAtkReach(eid, id, size) {
-  if (id === 'dungeon_boss' && typeof DUNGEON_BOSS_ATK_RANGE !== 'undefined') return DUNGEON_BOSS_ATK_RANGE;
+  if ((id === 'dungeon_boss' || id === 'throne_epic') && typeof DUNGEON_BOSS_ATK_RANGE !== 'undefined') return DUNGEON_BOSS_ATK_RANGE;
   if (typeof eid === 'string' && typeof DUNGEON_LICH !== 'undefined') {
     for (const k in DUNGEON_LICH) if (DUNGEON_LICH[k].eid === eid) return DUNGEON_LICH[k].atkRange || 210;
   }
@@ -1731,7 +1731,7 @@ function netConnect(onReady) {
               otherProjs.push({ x: (se.x + tx) / 2, y: (se.y + ty) / 2, sx: se.x, sy: se.y - 10, tx, ty,
                 vx: 0, vy: 0, color: '#9fd4ff', size: 4, life: 0.3, maxLife: 0.3, projType: 'lightning', fromEnemy: true });
               if (typeof spawnBurst === 'function') spawnBurst(tx, ty, '#cfe9ff', 8);
-            } else if (se.id === 'dungeon_boss') {
+            } else if (se.id === 'dungeon_boss' || se.id === 'throne_epic') {
               // Владыка Подземелья бьёт издалека — крупный фиолетовый шар.
               // life — ровно на дистанцию до цели, чтобы шар не улетал за неё.
               const dlen = Math.hypot(tx - se.x, ty - se.y) || 1;

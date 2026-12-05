@@ -41,7 +41,7 @@ const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
   FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
-  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
+  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
@@ -90,7 +90,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     bottom: 'Нижний коридор', right: 'Правый коридор',
     guildWar: 'Война гильдий', farmZone: 'Фарм-зона', farmHigh: 'Фарм зона 2',
     farmZone2: 'Элитная фарм-зона', farmSeason: 'Сезонное крыло', farmHighSeason: 'Сезонное крыло Фарм зоны 2',
-    openWorld: 'Мир', abyss: 'Бездна', farmEliteSeason: 'Сезонная элитная фарм-зона 2',
+    openWorld: 'Мир', abyss: 'Бездна', throne: 'Трон LIBERTY🗽', farmEliteSeason: 'Сезонная элитная фарм-зона 2',
     arena: 'Арена мирового босса', pvpArena: 'Арена 3×3', race10: 'Кровавая Башня',
     fear: 'Страх', coop: 'Сотрудничество', tournament: 'Турнир', trial: 'Испытание',
     dungeon: 'Подземелье',
@@ -591,7 +591,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
       const qty = lo + Math.floor(rand() * (hi - lo + 1));
       if (star && qty > 0) out.items.push({ id: star.id, name: star.name, rarity: star.rarity, qty });
     }
-    if (result.dungeonBoss && rand() < (DUNGEON_BOSS_UNIQUE_SET_CHANCE || 0)) {
+    // Император LIBERTY (Трон) — часть уникального сета на 100%, не броском.
+    if ((result.dungeonBoss && rand() < (DUNGEON_BOSS_UNIQUE_SET_CHANCE || 0)) || result.epicBoss) {
       const pool = ITEM_DEF.filter(d => d.uniqueSet);
       if (pool.length) {
         const it = pool[Math.floor(rand() * pool.length)];
@@ -969,8 +970,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
       let clanBoss = null;
       if (result.isBoss && result.openWorld && WORLD_BOSS_CLAN_XP > 0) {
         const m = await clans.clanOf(t, pid);
-        const xp = m ? await clans.addBonusXp(t, m.clanId, pid, 'world_boss', WORLD_BOSS_CLAN_XP) : null;
-        if (xp) clanBoss = { clanId: m.clanId, amount: WORLD_BOSS_CLAN_XP, ...xp };
+        // Император LIBERTY (Трон) — тем же источником, своей суммой.
+        const amt = result.epicBoss ? THRONE_EPIC_CLAN_XP : WORLD_BOSS_CLAN_XP;
+        const xp = m ? await clans.addBonusXp(t, m.clanId, pid, 'world_boss', amt) : null;
+        if (xp) clanBoss = { clanId: m.clanId, amount: amt, ...xp };
       }
       // Владыка Подземелья — так же, своим источником и своей суммой.
       if (result.dungeonBoss && DUNGEON_BOSS_CLAN_XP > 0) {
@@ -1072,15 +1075,17 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // строкой — если выпала часть уникального сета. После транзакции, как и
     // GRAM элитного выше: объявляем только то, что действительно выдано
     // (вещь, не влезшая в сумку, не выпадает вовсе).
-    if (result.dungeonBoss) {
+    if (result.dungeonBoss || result.epicBoss) {
       const who = s.username || '?';
       const now = new Date().toISOString();
-      io.emit('chatMsg', { username: 'СОБЫТИЕ', text: `💀 ${who} добил Владыку Подземелья!`, time: now });
+      const bossName = result.epicBoss ? 'Императора LIBERTY' : 'Владыку Подземелья';
+      const fromName = result.epicBoss ? 'Императора LIBERTY' : 'Владыки Подземелья';
+      io.emit('chatMsg', { username: 'СОБЫТИЕ', text: `💀 ${who} добил ${bossName}!`, time: now });
       for (const it of reward.items) {
         if (it.dropped) continue;
         const def = ITEM_DEF.find(d => d.id === it.id);
         if (def && def.uniqueSet) {
-          io.emit('chatMsg', { username: 'СОБЫТИЕ', text: `🌟 ${who} получил с Владыки Подземелья уникальную вещь: ${def.name}!`, time: now });
+          io.emit('chatMsg', { username: 'СОБЫТИЕ', text: `🌟 ${who} получил с ${fromName} уникальную вещь: ${def.name}!`, time: now });
         }
       }
     }

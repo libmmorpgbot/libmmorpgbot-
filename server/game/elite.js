@@ -31,7 +31,7 @@ const {
 // Не входят: инстансы и режимы (Страх, Башня, Сотрудничество, турнир, арены),
 // Элитная фарм-зона (вход только партией) и Подземелье (вход по классу).
 const ELITE_FLOORS = [
-  FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.right,
+  FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom,
   FLOOR_IDS.farmZone, FLOOR_IDS.farmHigh, FLOOR_IDS.farmSeason, FLOOR_IDS.farmHighSeason,
 ];
 // Строка в boss_state: (floor = сезонное крыло первой зоны, arm = 'elite').

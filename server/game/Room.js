@@ -14,7 +14,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         ATK_SLOW_CLASSES, ATK_SLOW_SEC, atkSlowStack, upgLvlCapped, skillDefDownOf,
         DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
-  dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT,
+  dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, throneEpicNextSpawnAt,
 } = require('../../shared/definitions');
 const _ATK_SLOW_CLS = new Set(ATK_SLOW_CLASSES);
 
@@ -716,6 +716,8 @@ function _bossRespawnSecs() {
 // (dungeonBossNextSpawnAt, shared/definitions.js); остальные — через 1-2 часа.
 function _bossRespawnAtFor(e, now = Date.now()) {
   if (e && e.dungeonBoss) return dungeonBossNextSpawnAt(now);
+  // Император LIBERTY (Трон, generateThrone) — раз в неделю.
+  if (e && e.epicBoss) return throneEpicNextSpawnAt(now);
   return now + _bossRespawnSecs() * 1000;
 }
 
@@ -1979,7 +1981,7 @@ class Room {
     // coop only ever carries `bounds` here (see generateCoop's own comment)
     // — `lanes`/`boss`/`bossRoomX0` are per-run geometry Room.js reads
     // directly off this._dungeon.coop, never meant for the wire.
-    return { gridPacked: this._gridPacked, rooms: d.rooms, spawn: d.spawn, w: d.w, h: d.h, safeZone: d.safeZone, armEntries: d.armEntries, farmZoneEntry: d.farmZoneEntry, farmHighEntry: d.farmHighEntry, worldEntry: d.worldEntry, abyssEntry: d.abyssEntry, dungeonEntry: d.dungeonEntry, returnPad: d.returnPad, seasonPad: d.seasonPad, corridorGates: d.corridorGates, race10: d.race10, guildWar: d.guildWar, farmZone: d.farmZone, farmHigh: d.farmHigh, farmZone2: d.farmZone2, openWorld: d.openWorld, aeMap: d.aeMap, aeEvent: d.aeEvent, classPads: d.classPads, dungeonZone: d.dungeonZone, tournamentArena: d.tournamentArena, coop: d.coop ? { bounds: d.coop.bounds, barriers: d.coop.barriers } : undefined };
+    return { gridPacked: this._gridPacked, rooms: d.rooms, spawn: d.spawn, w: d.w, h: d.h, safeZone: d.safeZone, armEntries: d.armEntries, farmZoneEntry: d.farmZoneEntry, farmHighEntry: d.farmHighEntry, worldEntry: d.worldEntry, abyssEntry: d.abyssEntry, dungeonEntry: d.dungeonEntry, throneEntry: d.throneEntry, throne: d.throne, returnPad: d.returnPad, seasonPad: d.seasonPad, corridorGates: d.corridorGates, race10: d.race10, guildWar: d.guildWar, farmZone: d.farmZone, farmHigh: d.farmHigh, farmZone2: d.farmZone2, openWorld: d.openWorld, aeMap: d.aeMap, aeEvent: d.aeEvent, classPads: d.classPads, dungeonZone: d.dungeonZone, tournamentArena: d.tournamentArena, coop: d.coop ? { bounds: d.coop.bounds, barriers: d.coop.barriers } : undefined };
   }
 
   _inSafeZone(x, y) {
@@ -2175,7 +2177,7 @@ class Room {
     const status = {};
     // 'openWorld' — Владыка Мира (generateWorld), тот же механизм таймера;
     // 'dungeon' — Владыка Подземелья (generateDungeonHub), раз в сутки.
-    [...ARM_NAMES, 'openWorld', 'dungeon'].forEach(arm => {
+    [...ARM_NAMES, 'openWorld', 'abyss', 'throne', 'dungeon'].forEach(arm => {
       const boss = this.enemies.find(e => e.isBoss && e.arm === arm);
       if (!boss) return;
       // Срок истёк, пока комната спала без игроков, — босс жив уже сейчас.
@@ -2763,7 +2765,7 @@ class Room {
           // становилось здоровье игрока — а оно уезжает в базу в целую колонку.
           // Владыка Подземелья: ближнему бою защита ×DUNGEON_BOSS_MELEE_DEF_MULT.
           let _vDef = this._defOf(closest);
-          if (e.dungeonBoss && _charDef(closest.type)?.atkType === 'melee') _vDef *= DUNGEON_BOSS_MELEE_DEF_MULT;
+          if ((e.dungeonBoss || e.epicBoss) && _charDef(closest.type)?.atkType === 'melee') _vDef *= DUNGEON_BOSS_MELEE_DEF_MULT;
           const dmg = Math.max(1, Math.round(e.atk - _vDef));
           closest.hp = Math.max(0, closest.hp - dmg);
           // Straight down the victim's own socket, not io.to(id): the room
@@ -5800,7 +5802,7 @@ class Room {
       // alone reads every later kill of that spawn as a repeat of the first.
       // The reward path keys its idempotency on it, and without this a player
       // farming one spawn was paid exactly once, ever.
-      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite };
+      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite };
     }
     if (enemy.raceBoss) return { killed: false, hp: enemy.hp, dmg, isCrit, raceBoss: true };
     return { killed: false, hp: enemy.hp, dmg, isCrit };
@@ -5909,7 +5911,7 @@ class Room {
       // alone reads every later kill of that spawn as a repeat of the first.
       // The reward path keys its idempotency on it, and without this a player
       // farming one spawn was paid exactly once, ever.
-      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite };
+      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite };
     }
     if (enemy.raceBoss) return { killed: false, hp: enemy.hp, dmg, isCrit, raceBoss: true };
     return { killed: false, hp: enemy.hp, dmg, isCrit };

@@ -1,6 +1,6 @@
 const {
   generateHub, generateOpenArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
-  generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone,
+  generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
 } = require('./dungeon');
 const { FEAR_FLOOR_ID } = require('../../shared/definitions');
 
@@ -59,6 +59,10 @@ const FLOOR_IDS = {
   // Бездна — та же открытая карта, что у Мира, монстры 60 уровня ×2
   // (generateWorld({ abyss: true }), блок ABYSS_* в shared/definitions.js).
   abyss: 28,
+  // Трон LIBERTY🗽 (generateThrone) — заменил коридор 60 уровня (right),
+  // Мир (openWorld) и Бездну (abyss). Их id остаются занятыми: этажи
+  // больше не создаются, но старые номера ни за кем другим не числятся.
+  throne: 30,
   // Сезонная элитная фарм-зона 2 — общий этаж за сезонным билетом
   // (generateFarmZone2({ season: true }), блок FARM2_SEASON_*).
   farmEliteSeason: 29,
@@ -72,7 +76,6 @@ const FLOOR_REGISTRY = [
   { id: FLOOR_IDS.left,     key: 'left',     generate: () => generateOpenArm('left', 1) },
   { id: FLOOR_IDS.top,      key: 'top',      generate: () => generateOpenArm('top', 2) },
   { id: FLOOR_IDS.bottom,   key: 'bottom',   generate: () => generateOpenArm('bottom', 3) },
-  { id: FLOOR_IDS.right,    key: 'right',    generate: () => generateOpenArm('right', 4) },
   { id: FLOOR_IDS.guildWar, key: 'guildWar', generate: () => generateGuildWar() },
   { id: FLOOR_IDS.farmZone, key: 'farmZone', generate: () => generateFarmZone() },
   { id: FLOOR_IDS.arena,    key: 'arena',    generate: () => generateArena() },
@@ -84,11 +87,10 @@ const FLOOR_REGISTRY = [
   { id: FLOOR_IDS.farmHigh, key: 'farmHigh', generate: () => generateFarmHigh() },
   { id: FLOOR_IDS.farmSeason, key: 'farmSeason', generate: () => generateFarmSeason() },
   { id: FLOOR_IDS.farmHighSeason, key: 'farmHighSeason', generate: () => generateFarmHighSeason() },
-  { id: FLOOR_IDS.openWorld, key: 'openWorld', generate: () => generateWorld() },
-  { id: FLOOR_IDS.abyss,     key: 'abyss',     generate: () => generateWorld({ abyss: true }) },
   { id: FLOOR_IDS.farmEliteSeason, key: 'farmEliteSeason', generate: () => generateFarmZone2({ season: true }) },
   { id: FLOOR_IDS.tournament, key: 'tournament', generate: () => generateTournamentPit() },
   { id: FLOOR_IDS.trial,     key: 'trial',     generate: () => generateTrial() },
+  { id: FLOOR_IDS.throne,              key: 'throne',              generate: () => generateThrone() },
   { id: FLOOR_IDS.dungeon,             key: 'dungeon',             generate: () => generateDungeonHub() },
   { id: FLOOR_IDS.dungeonLev,          key: 'dungeonLev',          generate: () => generateDungeonZone('lev', 0) },
   { id: FLOOR_IDS.dungeonDeathknight,  key: 'dungeonDeathknight',  generate: () => generateDungeonZone('deathknight', 1) },
