@@ -178,6 +178,22 @@ function _locUpdateWater(e, ts) {
       _locWaterSp(x + 20 + (h2 - 0.5) * 10, y + 20 + (h3 - 0.5) * 10, 30, 0xff6a1a, a, _texGlow, 128, 1);
       const b = Math.pow(Math.max(0, Math.sin(t * (0.7 + h2 * 0.6) + h3 * 6.28)), 14);
       if (b > 0.05) _locWaterSp(x + 6 + h1 * 28, y + 6 + h2 * 28, 2 + b * 3, 0xffd070, 0.8 * b, _texDot, 64, 1);
+    } else if (kind === 'acid') {
+      // Кислота (Трон LIBERTY🗽) течёт: ядовитое свечение дышит, по течению
+      // бегут светлые струи, иногда лопается пузырь. Течение — вдоль русла:
+      // есть соседи сверху/снизу — вниз, иначе — вбок.
+      const vert = Z.at(tx, ty + 1) === W || Z.at(tx, ty - 1) === W;
+      const a = 0.11 + 0.07 * Math.sin(t * 1.7 + h1 * 6.28);
+      _locWaterSp(x + 20 + (h2 - 0.5) * 10, y + 20 + (h3 - 0.5) * 10, 30, 0x6cff1e, a, _texGlow, 128, 1);
+      for (let k = 0; k < 2; k++) {
+        const ph = ((t * (0.55 + h2 * 0.3) + h1 + k * 0.5) % 1);
+        const along = ph * 40, across = 8 + ((h3 + k * 0.37) % 1) * 24;
+        const sp = _locWaterSp(vert ? x + across : x + along, vert ? y + along : y + across, 4.5, 0xdcff80,
+          0.38 * Math.sin(ph * Math.PI), _texDot, 64, 1);
+        if (vert) sp.scale.x *= 0.3; else sp.scale.y *= 0.3;
+      }
+      const b = Math.pow(Math.max(0, Math.sin(t * (0.9 + h2 * 0.7) + h3 * 6.28)), 12);
+      if (b > 0.05) _locWaterSp(x + 6 + h1 * 28, y + 6 + h2 * 28, 1.5 + b * 3, 0xc8ff50, 0.85 * b, _texDot, 64, 1);
     } else if (kind === 'ice') {
       const b = Math.pow(Math.max(0, Math.sin(t * (0.5 + h1 * 0.5) + h2 * 6.28)), 24);
       if (b > 0.05) _locWaterSp(x + 4 + h3 * 32, y + 4 + h1 * 32, 1.6 + b * 1.6, 0xffffff, 0.9 * b, _texDot, 64, 1);
@@ -272,7 +288,8 @@ function _locUpdateAmb(e, ts, camX, camY) {
         _locAmbSp(true, p.x, p.y, 1.3, 0xf4ffb0, 0.9 * fade * f, _texDot, 64);
         break;
       }
-      case 'fog':    _locAmbSp(false, p.x, p.y, 150 * p.s, 0xc8d0dc, 0.07 * fade, _texGlow, 128); break;
+      // Над кислотой (Трон) туман ядовито-зелёный.
+      case 'fog':    _locAmbSp(false, p.x, p.y, 150 * p.s, (locBakeEntry() || {}).water === 'acid' ? 0x9cff6a : 0xc8d0dc, 0.07 * fade, _texGlow, 128); break;
     }
   }
   _hideRest(_locAmbSpr, _locAmbN); _hideRest(_locAmbSprN, _locAmbNN);

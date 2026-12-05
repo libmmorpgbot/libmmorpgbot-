@@ -1069,7 +1069,8 @@ function generateThrone() {
   // крестом стоят три босса (Демон — на аллее, Владыка Мира — слева,
   // Владыка Бездны — справа). Наверху, за кольцом лавового рва, — трон
   // Императора; над ним дугой пять спотов, как лучи короны Статуи
-  // Свободы, и к каждому от трона ведёт свой мост через ров. По бокам аллеи
+  // Свободы, и к каждому от трона ведёт свой мост через ров. Ров — кислотный;
+  // из него по обе стороны аллеи вниз стекают две кислотные реки. По бокам аллеи
   // — галереи остальных спотов: чем ближе к трону, тем старше монстры.
   const W = 120, H = 120;
   const armIdx = 4, dir = 'right';
@@ -1099,7 +1100,10 @@ function generateThrone() {
   ];
   const M = _aeOpenMap({ seed: 2026 * 1337 + 7070, w: W, h: H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
     boss: epic, roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
-    moats: [{ x: epic.x, y: epic.y, r0: 9.5, r1: 12 }] });
+    moats: [{ x: epic.x, y: epic.y, r0: 9.5, r1: 12 }],
+    // Две кислотные реки стекают из рва вниз по обе стороны аллеи.
+    rivers: [[[49, 31], [47, 50], [44, 70], [28, 84], [20, 106]], [[71, 31], [73, 50], [76, 70], [92, 84], [100, 106]]],
+    riverR: 1.4 });
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -1859,6 +1863,22 @@ function _aeOpenMap(o) {
       const d = Math.hypot(x - m.x, y - m.y) + wob(x * 3, y * 3) * 0.35;
       if (d < m.r0 || d > m.r1) continue;
       terrain[y][x] = terrain[y][x] === T.ROAD ? T.BRIDGE : T.WATER;
+    }
+  }
+
+  // Реки (o.rivers: ломаные + o.riverR) — та же жидкость, что во рвах; где
+  // река пересекает дорогу, остаётся мост.
+  for (const path of (o.rivers || [])) for (let i = 0; i + 1 < path.length; i++) {
+    const [x0, y0] = path[i], [x1, y1] = path[i + 1];
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 3), R = o.riverR || 1.5;
+    for (let j = 0; j <= n; j++) {
+      const t = j / n, cx = x0 + (x1 - x0) * t, cy = y0 + (y1 - y0) * t;
+      for (let y = Math.floor(cy - R - 1); y <= cy + R + 1; y++) for (let x = Math.floor(cx - R - 1); x <= cx + R + 1; x++) {
+        if (!inBounds(x, y) || x < 2 || y < 2 || x > w - 3 || y > h - 3) continue;
+        if (!near(x, y, cx, cy, R + wob(x * 3, y * 3) * 0.3)) continue;
+        if (terrain[y][x] === T.ROAD || terrain[y][x] === T.BRIDGE) terrain[y][x] = T.BRIDGE;
+        else terrain[y][x] = T.WATER;
+      }
     }
   }
 
