@@ -1205,7 +1205,7 @@ function netConnect(onReady) {
     serverEnemies = (initialEnemies || []).map(e => ({ ...e, targetX: e.x, targetY: e.y }));
     // Атласы «Пограничья» для всех видов этого этажа — сразу, а не когда
     // монстр окажется рядом: пока атлас не пришёл, монстра не видно.
-    if (typeof pmPreload === 'function') new Set(serverEnemies.map(e => e.eid)).forEach(eid => pmPreload(eid));
+    if (typeof pmPreload === 'function') new Set(serverEnemies.map(e => pmKey(e))).forEach(eid => pmPreload(eid));
     serverEnemiesMap = new Map(serverEnemies.map(e => [e.id, e]));
     otherPlayers = new Map();
     bossStatus = {};
@@ -2129,7 +2129,7 @@ function netConnect(onReady) {
       const _seen = typeof _isPosVisible !== 'function' || _isPosVisible(px, py);
       if (typeof Sound !== 'undefined' && _seen) Sound.death();
     }
-    const pmDie = e && typeof PM_MONSTER !== 'undefined' && PM_MONSTER[e.eid];
+    const pmDie = e && typeof PM_MONSTER !== 'undefined' && PM_MONSTER[pmKey(e)];
     if (e && pmDie && !(_predicted && e._deathTimer !== undefined && e._deathTimer <= 0)) {
       // Keep the corpse just long enough to play the death animation;
       // game.js removes it when _deathTimer expires. All targeting/collision

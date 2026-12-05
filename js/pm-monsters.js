@@ -41,7 +41,13 @@ const PM_MONSTER = {
   dungeon_lich_skeleton:  ['skeleton_knight_boss'],
   dungeon_lich_blue:      ['skeleton_mage_high_boss', 0x9ccfff],
   dungeon_lich_commander: ['skeleton_knight_boss', 0x9cb4ff, 1.08],
+  // Император LIBERTY (Трон, generateThrone) — Статуя Свободы с мечом,
+  // свой атлас (images/pm/liberty_emperor.webp). eid у него на сервере —
+  // beholder_boss (таблицы дропа), поэтому вид выбирается по id: pmKey.
+  throne_emperor:    ['liberty_emperor', 0, 2.1],
 };
+// Ключ PM_MONSTER для монстра: обычно eid, у Императора — свой вид.
+function pmKey(e) { return e && e.id === 'throne_epic' ? 'throne_emperor' : e && e.eid; }
 
 // Атласы и кадры: вид → { tex[] } после загрузки. Кто ждёт атлас (экран
 // загрузки, loadEnemySprites в js/sprites.js), передаёт onReady — он

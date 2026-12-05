@@ -1306,7 +1306,7 @@ function _enemyTextures(eid, sheetKey) {
 // Монстр «Пограничья» (js/pm-monsters.js): 8 направлений, анимации листа.
 // Возвращает высоту макушки или null, пока атлас не загружен.
 function _pmUpdateEnemy(e, obj, dt, ds) {
-  const def = typeof PM_MONSTER !== 'undefined' ? PM_MONSTER[e.eid] : null;
+  const def = typeof PM_MONSTER !== 'undefined' ? PM_MONSTER[pmKey(e)] : null;
   if (!def) return null;
   const sh = _pmSheet(def[0]);
   if (!sh) return null;
@@ -2703,7 +2703,7 @@ function _updateEnemyObj(e, obj, dt, pulse, bossGlow) {
   }
   // Монстр «Пограничья» (js/pm-monsters.js) прежний лист не рисует вовсе —
   // даже пока его атлас грузится, см. _aeUpdateEnemy.
-  const pmOwned = typeof pmOwns === 'function' && pmOwns(e.eid);
+  const pmOwned = typeof pmOwns === 'function' && pmOwns(pmKey(e));
   const texRows = def && !pmOwned ? _enemyTextures(e.eid, key) : null;
   const sh = def?.sheets[key];
   if (texRows && sh) {

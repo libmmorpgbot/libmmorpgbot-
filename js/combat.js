@@ -292,7 +292,7 @@ function combatPredictKill(enemyId) {
   e._predDead = true;
   e.hp = 0;
   e.atkAnimTimer = 0; e.hurtTimer = 0; e._moveTimer = 0;
-  const pmDie = typeof PM_MONSTER !== 'undefined' && PM_MONSTER[e.eid];
+  const pmDie = typeof PM_MONSTER !== 'undefined' && PM_MONSTER[pmKey(e)];
   e._deathTimer = pmDie ? 1.6 : 0.3;
   if (enemyId === targetId && !targetIsPlayer) { targetId = null; targetIsPlayer = false; }
   spawnBurst(e.x, e.y, e.color || '#f80', 8);
