@@ -2470,6 +2470,14 @@ class Room {
       // other zone's pvpMode flip (duel toggle, arena deploy, hub eviction),
       // all of which are one-shot events. Leaving turns it back off; nobody
       // can walk in already mid-duel, so this can never clobber a real one.
+      // Трон LIBERTY🗽 — ПК на всём этаже, всегда (правило места, как в
+      // зоне войны гильдий): включается сам и не выключается.
+      if (this._dungeon.throne && (!p._pvpZone || !p.pvpMode)) {
+        p._pvpZone = true;
+        p.pvpMode = true;
+        p._profileRev++;
+        this.io.to(p.socketId).emit('pvpModeSync', { pvpMode: true });
+      }
       if (gw) {
         const nowInGw = p.x >= gw.bounds.x0 * TILE && p.x < gw.bounds.x1 * TILE
                       && p.y >= gw.bounds.y0 * TILE && p.y < gw.bounds.y1 * TILE;
@@ -3774,7 +3782,7 @@ class Room {
     // В зоне гильдийской войны выключить ПК нельзя: это правило места. Раньше
     // клиент мог его снять — и снимал, — а тик возвращал обратно только при
     // следующем пересечении границы, которого внутри зоны не случается.
-    if (!mode && p._guildWarZone) return;
+    if (!mode && (p._guildWarZone || p._pvpZone)) return;
     // Карма (server/karma.js): пока она не смыта, ПК не выключается.
     if (!mode && p.karma > 0) return;
     // Включённый ПК держится PVP_OFF_COOLDOWN_MS: «включил, ударил, сразу
@@ -4159,6 +4167,10 @@ class Room {
     // within the window gets the exact hall and wave back, and only a
     // window that elapses with no reconnect turns into a real release.
     const p = this.players.get(socketId);
+    // С Трона ПК уходит вместе с игроком: на новом этаже запись комнаты
+    // свежая (pvpMode false), клиент должен узнать то же (карма, если
+    // есть, включит его обратно — karma.apply после входа).
+    if (p && p._pvpZone) this.io.to(socketId).emit('pvpModeSync', { pvpMode: false });
     if (p && p._fearLane != null && !p._guildBoss) this._fearGraceStart(p);
     if (p && p.telegramId && Number.isFinite(p.cp) && p.hp > 0 && p.cp < this._maxCpOf(p)) {
       const now = Date.now();

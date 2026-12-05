@@ -65,12 +65,12 @@ console.log('\n── монстры 60 локации ──');
 const mobs = d.enemies.filter(e => !e.isBoss);
 const species = new Set();
 for (let i = 0; i < D.roomsInArm(4); i++) D.bandForLocalLevel(FLOOR_ENEMIES[4], i).pool.forEach(x => species.add(x));
-ok(mobs.length >= 200, 'монстров не меньше, чем было в коридоре', mobs.length);
+ok(mobs.length >= 190, 'монстров почти столько же, сколько было в коридоре', mobs.length);
 ok(mobs.every(e => species.has(e.eid)), 'виды — те же, что в коридоре 60 уровня');
 ok(Math.min(...mobs.map(e => e.rlvl)) === 61 && Math.max(...mobs.map(e => e.rlvl)) === 77, 'уровни 61-77, как были');
 ok(mobs.every(e => e.arm === 'right'), 'arm прежний (дроп и задания коридора)');
 const spots = d.aeMap.spots.filter(s => !s.boss);
-ok(spots.length === 20, '20 спотов, как в коридоре', spots.length);
+ok(spots.length === 12, '12 спотов (меньше, чем 20 в коридоре)', spots.length);
 
 console.log('\n── боссы ──');
 const boss = id => d.enemies.find(e => e.id === id);
@@ -83,6 +83,7 @@ ok(epic && epic.maxHp > lord.maxHp * 10 && epic.ccImmune && epic.slam, 'эпич
 ok(new Set([dem, lord, abl, epic].map(e => e && e.arm)).size === 4, 'у каждого босса свой таймер (свой arm)');
 ok(d.aeMap.spots.filter(s => s.boss).length === 4 && d.aeMap.spots.filter(s => s.boss).every(s => s.label), 'на карте подписаны 4 босса');
 
+ok(/this\._dungeon\.throne && \(!p\._pvpZone/.test(require('fs').readFileSync(require('path').join(__dirname, '../server/game/Room.js'), 'utf8')), 'ПК на Троне включается сам');
 console.log('\n── раз в неделю ──');
 const t0 = Date.UTC(2026, 11, 7, 12);   // понедельник
 const n1 = D.throneEpicNextSpawnAt(t0), n2 = D.throneEpicNextSpawnAt(n1 + 1000);

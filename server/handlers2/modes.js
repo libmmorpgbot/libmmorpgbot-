@@ -232,7 +232,8 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       // apply everywhere with no zone awareness.
       const gwA = s.room?.players.get(attackerId);
       const gwT = s.room?.players.get(targetId);
-      if (gwA?._guildWarZone && gwT?._guildWarZone) {
+      // Трон LIBERTY🗽 — то же правило на всём этаже.
+      if ((gwA?._guildWarZone && gwT?._guildWarZone) || (gwA?._pvpZone && gwT?._pvpZone)) {
         return !!gwA.clanName && gwA.clanName === gwT.clanName;
       }
       // In a 3v3 the teams are what matter, not who is whose friend: allies are

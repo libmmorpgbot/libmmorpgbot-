@@ -1068,7 +1068,7 @@ function generateThrone() {
   // Тронный зал. От входа внизу на север идёт аллея; на ней и поперёк неё
   // крестом стоят три босса (Демон — на аллее, Владыка Мира — слева,
   // Владыка Бездны — справа). Наверху, за кольцом лавового рва, — трон
-  // Императора; над ним дугой семь спотов, как семь лучей короны Статуи
+  // Императора; над ним дугой пять спотов, как лучи короны Статуи
   // Свободы, и к каждому от трона ведёт свой мост через ров. По бокам аллеи
   // — галереи остальных спотов: чем ближе к трону, тем старше монстры.
   const W = 120, H = 120;
@@ -1079,24 +1079,22 @@ function generateThrone() {
   const deg = d => d * Math.PI / 180;
   const epic = { x: 60, y: 26, r: 7 };
   const crownC = { x: 60, y: 30 };
-  const crown = Array.from({ length: 7 }, (_, k) => {
-    const a = deg(-160 + k * (140 / 6));
+  const crown = Array.from({ length: 5 }, (_, k) => {
+    const a = deg(-150 + k * (120 / 4));
     return { x: Math.round(crownC.x + Math.cos(a) * 21), y: Math.round(crownC.y + Math.sin(a) * 21), r: 4 };
   });
   const sp = (x, y) => ({ x, y, r: 4.5 });
-  const [L1, R1, L2, R2, L3, R3, L4, R4, L5, R5, L6, R6, CC] = [
-    sp(36, 100), sp(84, 100), sp(18, 90), sp(102, 90), sp(40, 78), sp(80, 78),
-    sp(16, 66), sp(104, 66), sp(16, 44), sp(104, 44), sp(36, 38), sp(84, 38), sp(60, 45)];
-  const mobSpots = [L1, R1, L2, R2, L3, R3, L4, R4, L5, R5, L6, R6, CC, ...crown];
+  const [L1, R1, L4, R4, L6, R6, CC] = [
+    sp(36, 100), sp(84, 100), sp(16, 66), sp(104, 66), sp(36, 38), sp(84, 38), sp(60, 45)];
+  const mobSpots = [L1, R1, L4, R4, L6, R6, CC, ...crown];
   const bTop = { x: 60, y: 80, r: 5 }, bLeft = { x: 34, y: 57, r: 5 }, bRight = { x: 86, y: 57, r: 5 };
   const spawnT = { x: 60, y: 111 };
   const P = q => [q.x, q.y];
   const roads = [
     [[60, 116], [60, 100], P(bTop), [60, 57], P(CC), P(epic)],
     [P(bLeft), [60, 57], P(bRight)],
-    [P(L2), P(L1), [60, 100], P(R1), P(R2)],
-    [P(L3), P(bTop), P(R3)],
-    [P(L3), P(L4), P(bLeft), P(L5), P(L6), P(CC), P(R6), P(R5), P(bRight), P(R4), P(R3)],
+    [P(L1), [60, 100], P(R1)],
+    [P(L1), P(L4), P(bLeft), P(L6), P(CC), P(R6), P(bRight), P(R4), P(R1)],
     ...crown.map(c => [P(epic), P(c)]),
   ];
   const M = _aeOpenMap({ seed: 2026 * 1337 + 7070, w: W, h: H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
@@ -1114,7 +1112,7 @@ function generateThrone() {
     rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
     spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
     if (!d) return;
-    const n = 10 + Math.floor(rng() * 6);
+    const n = 16 + Math.floor(rng() * 7);
     const pack = [];
     M.spotTiles(sp, n).forEach(({ gx, gy }) => {
       const localLvl = lo + Math.floor(rng() * (hi - lo + 1));
