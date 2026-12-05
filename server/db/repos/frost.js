@@ -16,7 +16,7 @@
 
 const { query, tx, hasColumn } = require('../index');
 const items = require('./items');
-const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, FROST_SHOP, frostShopOffer, FROST_SHOP_WEEK_LIMIT, seasonWeekKey } = require('../../../shared/definitions');
+const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, FROST_SHOP, frostShopOffer, FROST_SHOP_WEEK_LIMIT, seasonWeekKey, seasonDayKey, FROST_DAILY_PRIZES, frostDailyPrize } = require('../../../shared/definitions');
 
 const ITEM = 'snowflake';
 
@@ -25,10 +25,13 @@ async function ready() { return hasColumn('frost_rating', 'pending'); }
 // покупать без счётчика — значит без лимита.
 async function shopReady() { return hasColumn('frost_shop_buys', 'bought'); }
 
+// Миграция 063 (ежедневная награда рейтинга) применена.
+async function dailyReady() { return hasColumn('frost_daily_prizes', 'delivered'); }
+
 // Положить `qty` снежинок в рюкзак. true — легли, false — места нет.
-async function _toBag(db, playerId, qty, sourceRef) {
+async function _toBag(db, playerId, qty, sourceRef, source = 'snowman') {
   if (qty <= 0) return true;
-  const rowId = await items.add(db, playerId, ITEM, { qty, source: 'snowman', sourceRef });
+  const rowId = await items.add(db, playerId, ITEM, { qty, source, sourceRef });
   return rowId != null;
 }
 
@@ -203,4 +206,51 @@ async function top(db, myPlayerId, limit = 50) {
   };
 }
 
-module.exports = { ready, award, deliverPending, top, buy, shopState, FrostError, ITEM };
+// ── Ежедневная награда рейтинга ─────────────────────────────────────────────
+// Раз в сутки (workers.js, тик раз в минуту): закончился день МСК — первые
+// места рейтинга получают снежинки по FROST_DAILY_PRIZES. Место — на момент
+// раздачи, в том же порядке, что top(). Вставка строки дня в frost_daily_runs
+// — замок «уже роздано»: второй процесс ждёт на ней первого и уходит ни с чем.
+// Самая первая раздача после выкатки ничего не платит, а только ставит
+// отметку — награда идёт с первой полной полуночи, а не задним числом за день,
+// когда о ней никто не знал.
+// Возвращает null (нечего делать) или { day, first?, paid, total }.
+async function payDaily(now = Date.now()) {
+  if (!await ready() || !await dailyReady()) return null;
+  const day = seasonDayKey(now - 86400000);
+  const lastRank = Math.max(...FROST_DAILY_PRIZES.map(p => p.to));
+  return tx(async (t) => {
+    const { rows: before } = await query(t, 'SELECT 1 FROM frost_daily_runs LIMIT 1');
+    const { rowCount } = await query(t,
+      'INSERT INTO frost_daily_runs (day) VALUES ($1) ON CONFLICT DO NOTHING', [day]);
+    if (!rowCount) return null;
+    if (!before.length) return { day, first: true, paid: 0, total: 0 };
+    const real = require('./players').realPlayerSql('p');
+    const { rows: top } = await query(t, `
+      SELECT r.player_id
+        FROM frost_rating r
+        JOIN players p ON p.id = r.player_id AND ${real}
+       WHERE r.ice_total > 0
+       ORDER BY r.ice_total DESC, r.kills DESC, r.updated_at ASC
+       LIMIT $1`, [lastRank]);
+    const winners = top.map((r, i) => ({ pid: Number(r.player_id), rank: i + 1, qty: frostDailyPrize(i + 1) }))
+      .filter(w => w.qty > 0);
+    // Блокировки рюкзаков — по возрастанию id, как в award.
+    for (const w of [...winners].sort((a, b) => a.pid - b.pid)) await items.lockPlayer(t, w.pid);
+    let total = 0;
+    for (const w of winners) {
+      const { rows } = await query(t,
+        'SELECT pending FROM frost_rating WHERE player_id = $1 FOR UPDATE', [w.pid]);
+      const owed = Number(rows[0].pending) + w.qty;
+      const ok = await _toBag(t, w.pid, owed, 'daily:' + day, 'frost_daily');
+      await query(t, 'UPDATE frost_rating SET pending = $2 WHERE player_id = $1', [w.pid, ok ? 0 : owed]);
+      await query(t, `INSERT INTO frost_daily_prizes (day, player_id, rank, qty, delivered)
+        VALUES ($1, $2, $3, $4, $5)`, [day, w.pid, w.rank, w.qty, ok]);
+      total += w.qty;
+    }
+    await query(t, 'UPDATE frost_daily_runs SET paid = $2, total = $3 WHERE day = $1', [day, winners.length, total]);
+    return { day, paid: winners.length, total };
+  });
+}
+
+module.exports = { ready, award, payDaily, deliverPending, top, buy, shopState, FrostError, ITEM };

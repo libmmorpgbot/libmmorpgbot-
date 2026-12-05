@@ -845,6 +845,21 @@ const FROST_SHOP = [
 const FROST_SHOP_WEEK_LIMIT = 2;
 function frostShopOffer(id) { return FROST_SHOP.find(o => o.id === id) || null; }
 
+// Ежедневная награда рейтинга мороза: каждый день в 00:00 МСК первые места
+// рейтинга (frost_rating, тот же порядок, что в окне «Мороз») получают
+// снежинки в рюкзак (полон — в frost_rating.pending, как за снеговика). В
+// сам рейтинг они не идут: ice_total — только снеговики. Выдача —
+// repos/frost.js payDaily, раз в сутки по таблице frost_daily_runs.
+const FROST_DAILY_PRIZES = [
+  { from: 1,  to: 1,  qty: 10 },
+  { from: 2,  to: 10, qty: 5 },
+  { from: 11, to: 20, qty: 1 },
+];
+function frostDailyPrize(rank) {
+  const p = FROST_DAILY_PRIZES.find(x => rank >= x.from && rank <= x.to);
+  return p ? p.qty : 0;
+}
+
 // ── Радиус АВТО в Мире ───────────────────────────────────────────────────
 // Круг вокруг точки, где игрок встал (или включил АВТО): цель берётся только
 // внутри него, а когда бить некого — персонаж возвращается в точку. Игрок
@@ -5834,7 +5849,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
-  SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer,
+  SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer, FROST_DAILY_PRIZES, frostDailyPrize,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,
   BOSS_HP_MULT, BOSS_ATK_MULT,

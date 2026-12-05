@@ -6270,6 +6270,13 @@ function _frostRenderTimer() {
   el.innerHTML = _frostTimerHtml();
 }
 
+// Подпись под снежинками в строке рейтинга: у мест с ежедневной наградой —
+// сколько снежинок место приносит в день (FROST_DAILY_PRIZES).
+function _frostPrizeLbl(rank) {
+  const n = typeof frostDailyPrize === 'function' ? frostDailyPrize(rank) : 0;
+  return n ? `<span style="color:#ffd76a">${tVars('frostDailyBadge', { n })}</span>` : t('frostIceLbl');
+}
+
 function _frostRatingHtml(data) {
   const rows = (data && data.rows) || [];
   if (!rows.length) return `<div class="rating-empty">${t('frostEmpty')}</div>`;
@@ -6290,7 +6297,7 @@ function _frostRatingHtml(data) {
       </div>
       <div class="rating-bm">
         <div class="rating-bm-val" style="color:#9fe4ff">${(r.total || 0).toLocaleString()} ❄</div>
-        <div class="rating-bm-lbl">${t('frostIceLbl')}</div>
+        <div class="rating-bm-lbl">${_frostPrizeLbl(rank)}</div>
       </div>
     </div>`;
   }).join('');
@@ -6447,7 +6454,7 @@ function openFrostPanel() {
 
       <div class="elp-sec-hdr frp-hdr">${t('eliteRulesHdr')}</div>
       <ul class="elp-rules frp-rules">
-        <li>${t('frostRule1')}</li><li>${t('frostRule2')}</li><li>${t('frostRule3')}</li><li>${t('frostRule4')}</li>
+        <li>${t('frostRule1')}</li><li>${t('frostRule2')}</li><li>${t('frostRule3')}</li><li>${t('frostRule4')}</li><li>${t('frostRuleDaily')}</li>
       </ul>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostRatingHdr')}</div>

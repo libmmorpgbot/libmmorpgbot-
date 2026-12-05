@@ -351,6 +351,26 @@ async function paySeasonPrizes() {
   }
 }
 
+// ── рейтинг мороза: ежедневная награда ──────────────────────────────────────
+// Тик раз в минуту; раздаёт, только когда кончился новый день МСК
+// (repos/frost.js payDaily — повторный тик за тот же день ничего не делает).
+let _frostPaying = false;
+async function payFrostDaily() {
+  if (_frostPaying) return;
+  _frostPaying = true;
+  try {
+    const res = await require('./db/repos/frost').payDaily();
+    if (res && res.paid) {
+      await ops.send('alerts', `❄ Рейтинг мороза за ${res.day}: снежинки ${res.paid} игрокам, всего ${res.total}.`);
+    }
+  } catch (err) {
+    console.error('[workers] frost daily:', err);
+    await ops.alertError('frost.daily', 'Ошибка ежедневной награды рейтинга мороза', err);
+  } finally {
+    _frostPaying = false;
+  }
+}
+
 // ── рейтинг: сверка БМ ──────────────────────────────────────────────────────
 // См. syncAllBm (db/repos/stats.js). Раз на старте — чтобы рейтинг сошёлся с
 // формулой после выкатки, — и дальше раз в сутки на случай пути, который
@@ -457,6 +477,8 @@ function start(opts = {}) {
   timers.push(setInterval(() => reconcileItems(), RECONCILE_EVERY_MS));
   timers.push(setInterval(() => maintain(), 6 * 3600 * 1000));
   timers.push(setInterval(() => paySeasonPrizes(), SEASON_PRIZE_EVERY_MS));
+  payFrostDaily();
+  timers.push(setInterval(() => payFrostDaily(), 60000));
   timers.push(setInterval(() => syncBm(), 24 * 3600 * 1000));
 
   const live = ops.isLive();
@@ -499,4 +521,4 @@ function status() {
   };
 }
 
-module.exports = { start, stop, status, scanDeposits, reconcile, reconcileItems, maintain, pollOps, paySeasonPrizes };
+module.exports = { start, stop, status, scanDeposits, reconcile, reconcileItems, maintain, pollOps, paySeasonPrizes, payFrostDaily };
