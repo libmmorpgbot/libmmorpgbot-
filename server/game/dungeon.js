@@ -1065,28 +1065,43 @@ function generateDungeonHub() {
 // 'right': добыча, задания на Древней и Демонов и поведение остаются ровно
 // такими, какими были в коридоре.
 function generateThrone() {
-  const W = 120, H = 120, C = { x: 60, y: 57 };
+  // Тронный зал. От входа внизу на север идёт аллея; на ней и поперёк неё
+  // крестом стоят три босса (Демон — на аллее, Владыка Мира — слева,
+  // Владыка Бездны — справа). Наверху, за кольцом лавового рва, — трон
+  // Императора; над ним дугой семь спотов, как семь лучей короны Статуи
+  // Свободы, и к каждому от трона ведёт свой мост через ров. По бокам аллеи
+  // — галереи остальных спотов: чем ближе к трону, тем старше монстры.
+  const W = 120, H = 120;
   const armIdx = 4, dir = 'right';
   const fe = FLOOR_ENEMIES[armIdx];
   const N = roomsInArm(armIdx);
   const off = ARM_OFFSETS[armIdx - 1];
-  const ring = (n, R, a0, r) => Array.from({ length: n }, (_, k) => {
-    const a = a0 + k * (Math.PI * 2 / n);
-    return { x: Math.round(C.x + Math.cos(a) * R), y: Math.round(C.y + Math.sin(a) * R * 0.95), r };
-  });
   const deg = d => d * Math.PI / 180;
-  const outer = ring(12, 46, deg(-90 + 15), 4.5);
-  const inner = ring(8, 31, deg(-90 + 22.5), 4.5);
-  const mobSpots = [...outer, ...inner];
-  // Площади боссов: сверху — Демон, справа внизу — Владыка Бездны, слева
-  // внизу — Владыка Мира. Дорога от входа идёт между двумя нижними.
-  const [bTop, bRight, bLeft] = ring(3, 18, deg(-90), 5);
-  const epic = { x: C.x, y: C.y, r: 6 };
-  const spawnT = { x: C.x, y: 111 };
-  const roads = [[[C.x, 116], [C.x, C.y]],
-    ...[bTop, bRight, bLeft, ...mobSpots].map(sp => [[C.x, C.y], [sp.x, sp.y]])];
-  const M = _aeOpenMap({ seed: 2026 * 1337 + 6060, w: W, h: H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
-    boss: epic, roads, groves: 70, ponds: 6, rockShare: 0.85, keep: [{ x: C.x, y: 115, r: 2 }] });
+  const epic = { x: 60, y: 26, r: 7 };
+  const crownC = { x: 60, y: 30 };
+  const crown = Array.from({ length: 7 }, (_, k) => {
+    const a = deg(-160 + k * (140 / 6));
+    return { x: Math.round(crownC.x + Math.cos(a) * 21), y: Math.round(crownC.y + Math.sin(a) * 21), r: 4 };
+  });
+  const sp = (x, y) => ({ x, y, r: 4.5 });
+  const [L1, R1, L2, R2, L3, R3, L4, R4, L5, R5, L6, R6, CC] = [
+    sp(36, 100), sp(84, 100), sp(18, 90), sp(102, 90), sp(40, 78), sp(80, 78),
+    sp(16, 66), sp(104, 66), sp(16, 44), sp(104, 44), sp(36, 38), sp(84, 38), sp(60, 45)];
+  const mobSpots = [L1, R1, L2, R2, L3, R3, L4, R4, L5, R5, L6, R6, CC, ...crown];
+  const bTop = { x: 60, y: 80, r: 5 }, bLeft = { x: 34, y: 57, r: 5 }, bRight = { x: 86, y: 57, r: 5 };
+  const spawnT = { x: 60, y: 111 };
+  const P = q => [q.x, q.y];
+  const roads = [
+    [[60, 116], [60, 100], P(bTop), [60, 57], P(CC), P(epic)],
+    [P(bLeft), [60, 57], P(bRight)],
+    [P(L2), P(L1), [60, 100], P(R1), P(R2)],
+    [P(L3), P(bTop), P(R3)],
+    [P(L3), P(L4), P(bLeft), P(L5), P(L6), P(CC), P(R6), P(R5), P(bRight), P(R4), P(R3)],
+    ...crown.map(c => [P(epic), P(c)]),
+  ];
+  const M = _aeOpenMap({ seed: 2026 * 1337 + 7070, w: W, h: H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
+    boss: epic, roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
+    moats: [{ x: epic.x, y: epic.y, r0: 9.5, r1: 12 }] });
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -1188,7 +1203,7 @@ function generateThrone() {
   return {
     grid: M.grid, rooms, w: M.w, h: M.h,
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
-    returnPad: { x: C.x * TILE + TILE / 2, y: 115 * TILE + TILE / 2 },
+    returnPad: { x: 60 * TILE + TILE / 2, y: 115 * TILE + TILE / 2 },
     throne: true,
     aeMap: { biome: 'lair', name: THRONE_NAME, terrain: M.rle, spots: spotInfo },
     enemies: enemyList,
@@ -1781,7 +1796,8 @@ const AE_ARM_NAME = { left: 'Лес разбойников', top: 'Пустын�
 function _aeOpenMap(o) {
   const rng = seededRng(o.seed);
   const w = o.w, h = o.h, T = WORLD_T;
-  const terrain = Array.from({ length: h }, () => new Array(w).fill(T.GRASS));
+  // o.carve: этаж — сплошная скала, в которой высечены дороги и залы спотов.
+  const terrain = Array.from({ length: h }, () => new Array(w).fill(o.carve ? T.ROCK : T.GRASS));
   const inBounds = (x, y) => x >= 0 && x < w && y >= 0 && y < h;
   const ph = Array.from({ length: 4 }, () => rng() * Math.PI * 2);
   const wob = (x, y) => Math.sin(x * 0.23 + ph[0]) * 0.5 + Math.sin(y * 0.19 + ph[1]) * 0.5 + Math.sin((x + y) * 0.13 + ph[2]) * 0.6;
@@ -1811,7 +1827,7 @@ function _aeOpenMap(o) {
         if (!inBounds(x, y) || x < 2 || y < 2 || x > w - 3 || y > h - 3) continue;
         const d2 = dx * dx + dy * dy;
         if (d2 <= 2) terrain[y][x] = T.ROAD;
-        else if (d2 <= 5 && terrain[y][x] !== T.ROAD) terrain[y][x] = T.GRASS;
+        else if (d2 <= (o.carve ? 8 : 5) && terrain[y][x] !== T.ROAD) terrain[y][x] = T.GRASS;
       }
     }
   }
@@ -1837,11 +1853,23 @@ function _aeOpenMap(o) {
     }
   }
 
+  // Рвы (o.moats: кольцо r0..r1 вокруг точки) — лава; где кольцо
+  // пересекает дорогу, остаётся мост.
+  for (const m of (o.moats || [])) {
+    for (let y = Math.floor(m.y - m.r1 - 2); y <= m.y + m.r1 + 2; y++) for (let x = Math.floor(m.x - m.r1 - 2); x <= m.x + m.r1 + 2; x++) {
+      if (!inBounds(x, y)) continue;
+      const d = Math.hypot(x - m.x, y - m.y) + wob(x * 3, y * 3) * 0.35;
+      if (d < m.r0 || d > m.r1) continue;
+      terrain[y][x] = terrain[y][x] === T.ROAD ? T.BRIDGE : T.WATER;
+    }
+  }
+
   // Поляны спотов и площадь босса — расчищены.
   for (const k of keep) {
-    for (let y = Math.floor(k.y - k.r - 1); y <= k.y + k.r + 1; y++) for (let x = Math.floor(k.x - k.r - 1); x <= k.x + k.r + 1; x++) {
+    for (let y = Math.floor(k.y - k.r - 3); y <= k.y + k.r + 3; y++) for (let x = Math.floor(k.x - k.r - 3); x <= k.x + k.r + 3; x++) {
       if (!inBounds(x, y) || x < 2 || y < 2 || x > w - 3 || y > h - 3) continue;
-      if (near(x, y, k.x, k.y, k.r + 0.5) && terrain[y][x] !== T.ROAD) terrain[y][x] = T.GRASS;
+      const kr = o.carve ? k.r + 1.6 + wob(x * 1.7, y * 1.7) * 0.7 : k.r + 0.5;
+      if (near(x, y, k.x, k.y, kr) && terrain[y][x] !== T.ROAD) terrain[y][x] = T.GRASS;
     }
   }
   if (o.boss) {
