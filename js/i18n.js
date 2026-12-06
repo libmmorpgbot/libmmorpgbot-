@@ -1520,6 +1520,9 @@ Object.assign(I18N_UI, {
   // SVG icon now (_gramIconDeposit), and '↓ ↓ Пополнить' is what you get when a
   // text arrow survives alongside it.
   depositBtn: { ru: 'Пополнить', en: 'Deposit', uk: 'Поповнити', es: 'Depositar', tr: 'Yatır', pt: 'Depositar' },
+  sbpDepositBtn: { ru: 'Пополнить по СБП', en: 'Top up via SBP', uk: 'Поповнити через СБП', es: 'Recargar por SBP', tr: 'SBP ile yükle', pt: 'Recarregar via SBP' },
+  sbpDepositSub: { ru: 'Перевод на карту · через поддержку', en: 'Card transfer · via support', uk: 'Переказ на картку · через підтримку', es: 'Transferencia a tarjeta · vía soporte', tr: 'Karta havale · destek üzerinden', pt: 'Transferência para cartão · via suporte' },
+  sbpDepositMsg: { ru: 'Здравствуйте, хочу пополнить по СБП на сумму:', en: 'Здравствуйте, хочу пополнить по СБП на сумму:', uk: 'Здравствуйте, хочу пополнить по СБП на сумму:', es: 'Здравствуйте, хочу пополнить по СБП на сумму:', tr: 'Здравствуйте, хочу пополнить по СБП на сумму:', pt: 'Здравствуйте, хочу пополнить по СБП на сумму:' },
   withdrawBtn: { ru: 'Вывести', en: 'Withdraw', uk: 'Вивести', es: 'Retirar', tr: 'Çek', pt: 'Sacar' },
   txHistoryHdr: { ru: 'История операций', en: 'Transaction History', uk: 'Історія операцій', es: 'Historial de Transacciones', tr: 'İşlem Geçmişi', pt: 'Histórico de Transações' },
   noTxYetHint: { ru: 'Операций пока нет', en: 'No transactions yet', uk: 'Операцій поки немає', es: 'Aún no hay transacciones', tr: 'Henüz işlem yok', pt: 'Ainda não há transações' },

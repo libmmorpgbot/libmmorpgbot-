@@ -14506,6 +14506,20 @@ function _gramCopyRow(label, id, value, tone) {
   </div>`;
 }
 
+// ── Пополнение по СБП ──────────────────────────────────────────────────────
+// Оплата переводом на карту — вручную, через поддержку. Кнопка открывает
+// личный диалог с поддержкой с уже набранным сообщением; сумму игрок дописывает.
+const SBP_SUPPORT_USER = 'Libertysuppp';
+function _openSbpSupport() {
+  const url = `https://t.me/${SBP_SUPPORT_USER}?text=${encodeURIComponent(t('sbpDepositMsg'))}`;
+  const twa = window.Telegram && window.Telegram.WebApp;
+  // Внутри Telegram — его же переход, без закрытия игры.
+  if (twa && twa.initData && typeof twa.openTelegramLink === 'function') { twa.openTelegramLink(url); return; }
+  // Android-приложение: переход по t.me оно само отдаёт приложению Telegram.
+  if (/LibertyAndroidApp/.test(navigator.userAgent)) { location.href = url; return; }
+  window.open(url, '_blank', 'noopener');
+}
+
 function updateGramUI() {
   const el = document.getElementById('gram-body');
   if (!el) return;
@@ -14537,6 +14551,19 @@ function updateGramUI() {
         <span>${t('withdrawBtn')}</span>
       </button>
     </div>
+
+    <!-- Пополнение по СБП — переводом на карту через поддержку: кнопка
+         открывает диалог с SBP_SUPPORT_USER с готовым текстом (_openSbpSupport). -->
+    <button class="gram-sbp-btn" onclick="_openSbpSupport()">
+      <span class="gram-sbp-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="#5b57a2" d="M2 5.2l2.9 5.2v3.2L2 18.8z"/><path fill="#d90751" d="M13.2 8.5l2.7-1.7h5.6l-8.3 5.1z"/><path fill="#fab617" d="M13.2 8.4v6.9l-2.8-1.7V3.3z"/><path fill="#ed6f26" d="M21.5 6.8l-8.3 5.1-2.8-1.7L2 5.2z"/><path fill="#63b22f" d="M13.2 15.3l-2.8-1.6v7l2.8-1.8z"/><path fill="#1487c9" d="M21.5 17.2l-8.3-5.1-2.8 1.6L2 18.8z"/><path fill="#017f36" d="M10.4 20.7l2.8-1.8 8.3-1.7z"/><path fill="#984995" d="M2 18.8l8.4-5.1-2.8-1.7-2.7 1.6z"/></svg>
+      </span>
+      <span class="gram-sbp-txt">
+        <span class="gram-sbp-title">${t('sbpDepositBtn')}</span>
+        <span class="gram-sbp-sub">${t('sbpDepositSub')}</span>
+      </span>
+      <span class="gram-sbp-arrow" aria-hidden="true">›</span>
+    </button>
 
     <!-- Where _gramMsg writes. It had nowhere to write at all: this element
          existed in neither index.html nor any render, so every message that

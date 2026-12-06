@@ -1648,6 +1648,23 @@ canvas { display:block; width:100%; height:100%; }
   background: linear-gradient(135deg, #342206, #5f3d0b);
   border-color: rgba(229,165,70,0.28); color: #e5a546;
 }
+/* Пополнение по СБП (_openSbpSupport, js/ui.js). */
+.gram-sbp-btn {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
+  margin: -4px 0 14px; padding: 11px 14px; border-radius: 13px; cursor: pointer;
+  background: linear-gradient(135deg, #1d1a33, #2c2650);
+  border: 1px solid rgba(139,128,255,0.35); color: #e6e2ff;
+  touch-action: manipulation; transition: filter .15s;
+}
+.gram-sbp-btn:active { filter: brightness(1.25); }
+.gram-sbp-logo {
+  width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; background: #fff;
+}
+.gram-sbp-txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.gram-sbp-title { font-size: 14px; font-weight: 700; }
+.gram-sbp-sub { font-size: 11px; color: #a9a3d9; margin-top: 2px; }
+.gram-sbp-arrow { font-size: 24px; line-height: 1; color: #a9a3d9; }
 
 .gram-wallet-card {
   background: rgba(209,204,197,0.035);
