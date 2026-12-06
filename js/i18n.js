@@ -1996,7 +1996,6 @@ Object.assign(I18N_UI, {
   tpDesc_dungeon: { ru: "Зал классов: своё подземелье для каждого", en: "Class hall: a dungeon for each class", uk: "Зал класів: своє підземелля для кожного", es: "Sala de clases: una mazmorra por clase", tr: "Sınıf salonu: her sınıfa bir zindan", pt: "Salão de classes: uma masmorra por classe" },
   psTitle: { ru: "Энергосбережение", en: "Power saving", uk: "Енергозбереження", es: "Ahorro de energía", tr: "Güç tasarrufu", pt: "Economia de energia" },
   psHoldExit: { ru: "Удерживайте, чтобы выйти", en: "Hold to exit", uk: "Утримуйте, щоб вийти", es: "Mantén para salir", tr: "Çıkmak için basılı tut", pt: "Segure para sair" },
-  psUltra: { ru: "◐ Ультра", en: "◐ Ultra", uk: "◐ Ультра", es: "◐ Ultra", tr: "◐ Ultra", pt: "◐ Ultra" },
   psH: { ru: "ч", en: "h", uk: "год", es: "h", tr: "sa", pt: "h" },
   psM: { ru: "м", en: "m", uk: "хв", es: "m", tr: "dk", pt: "m" },
   psExit: { ru: "Выйти", en: "Exit", uk: "Вийти", es: "Salir", tr: "Çık", pt: "Sair" },

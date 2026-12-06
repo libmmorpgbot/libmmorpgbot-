@@ -5759,10 +5759,8 @@ function enterPowerSave() {
         <div class="ps-orn ps-sub"><i></i><span>${t('psDrops')} <em id="ps-drop-n" class="ps-dn"></em></span><i></i></div>
         <div id="ps-drops" class="ps-drops"></div>
       </div>
-      <button class="ps-ultra" id="ps-ultra" onclick="_psToggleUltra()">${t('psUltra')}</button>
       <div class="ps-exit" id="ps-exit"><i id="ps-exit-fill"></i><span>${t('psHoldExit')}</span></div>
     </div>`;
-  if (_psUltra()) ov.classList.add('ultra');
   _psBindHoldExit();
   // ── под капотом ──────────────────────────────────────────────────────────
   // Всё, что под чёрным окном, — спрятано и не анимируется (body.ps-on, css):
@@ -5810,15 +5808,6 @@ function _psShift() {
   if (!w) return;
   const r = () => (15 + Math.random() * 15) * (Math.random() < 0.5 ? -1 : 1);
   w.style.transform = `translate(${Math.round(r())}px, ${Math.round(r())}px)`;
-}
-// Ультра: только время и статус, без статистики и иконок дропа. Запоминается.
-function _psUltra() { try { return localStorage.getItem('psUltra') === '1'; } catch (_) { return false; } }
-function _psToggleUltra() {
-  const on = !_psUltra();
-  try { localStorage.setItem('psUltra', on ? '1' : '0'); } catch (_) {}
-  const ov = document.getElementById('ps-ov');
-  if (ov) ov.classList.toggle('ultra', on);
-  if (!on) _psRender();
 }
 // Выход — удержанием 2 секунды: в кармане или в руке случайно не нажмётся.
 function _psBindHoldExit() {
@@ -5902,8 +5891,6 @@ function _psRender() {
         <span class="ps-dot"></span>${dead ? `<b class="ps-warn">${t('psDead')}</b>` : (autoAttackMode ? `<b class="ps-ok">${t('psAutoOn')}</b>` : `<b class="ps-warn">${t('psAutoOff')}</b>`)}</div>
       <div class="ps-hp" title="${_psFmtNum(Math.max(0, player.hp))} / ${_psFmtNum(player.maxHp)}"><i style="width:${Math.round(hp * 100)}%"></i></div>`;
   }
-  // Ультра — только время и статус: статистику и дроп не строим вовсе.
-  if (document.getElementById('ps-ov')?.classList.contains('ultra')) return;
   const hours = Math.max(1 / 60, (Date.now() - _ps.start) / 3600e3);
   const perH = v => _psFmtNum(v / hours);
   if (el('ps-stats')) {
