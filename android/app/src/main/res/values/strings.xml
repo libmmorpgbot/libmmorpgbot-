@@ -1,6 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LIBERTY</string>
-    <string name="offline_message">Нет соединения с сервером.\nПроверьте интернет и попробуйте снова.</string>
     <string name="retry">Повторить</string>
+    <string name="press_back_again">Нажмите «назад» ещё раз, чтобы выйти</string>
+    <string name="err_auto_retry">Переподключимся сами, как только появится интернет</string>
+
+    <string name="err_offline_title">Нет интернета</string>
+    <string name="err_offline_msg">Проверьте Wi-Fi или мобильный интернет и попробуйте снова.</string>
+    <string name="err_server_title">Сервер не отвечает</string>
+    <string name="err_server_msg">Интернет есть, но игра не открывается. Возможно, идут технические работы или сеть блокирует сайт.</string>
+    <string name="err_timeout_title">Долгая загрузка</string>
+    <string name="err_timeout_msg">Игра грузится слишком долго. Проверьте связь — диагностика покажет, в чём дело.</string>
+    <string name="err_crash_title">Игра перезапущена</string>
+    <string name="err_crash_msg">Не хватило памяти устройства. Закройте другие приложения и нажмите «Повторить».</string>
+
+    <string name="diag_open">🩺 Диагностика</string>
+    <string name="diag_title">Диагностика</string>
+    <string name="diag_collecting">Собираю данные игры…</string>
+    <string name="diag_running">Проверяю…</string>
+    <string name="diag_verdict_ok">✅ Всё в порядке — связь и игра работают</string>
+    <string name="diag_verdict_warn">⚠️ Игра работает, но есть замечания:</string>
+    <string name="diag_verdict_fail">❌ Найдены проблемы:</string>
+    <string name="diag_retry">Повторить</string>
+    <string name="diag_copy">Копировать</string>
+    <string name="diag_share">Отправить</string>
+    <string name="diag_back">← Назад в игру</string>
+    <string name="diag_copied">Отчёт скопирован</string>
+    <string name="diag_update_webview">Обновить WebView</string>
+    <string name="diag_device">Устройство</string>
+    <string name="diag_webview">Движок WebView</string>
+    <string name="diag_network">Сеть</string>
+    <string name="diag_dns">Адрес сервера (DNS)</string>
+    <string name="diag_server">Сервер игры</string>
+    <string name="diag_ws">Игровое соединение</string>
+    <string name="diag_ping">Пинг до сервера</string>
+    <string name="diag_tg">Telegram (для входа)</string>
+    <string name="diag_game">Игра</string>
+    <string name="shortcut_diag">Диагностика</string>
 </resources>

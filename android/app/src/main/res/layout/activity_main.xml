@@ -4,8 +4,10 @@
     android:layout_height="match_parent"
     android:background="@color/liberty_bg">
 
-    <WebView
-        android:id="@+id/webview"
+    <!-- WebView создаётся в коде (MainActivity.createWebView): после падения
+         процесса отрисовки его нужно пересоздать. -->
+    <FrameLayout
+        android:id="@+id/web_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
@@ -17,30 +19,85 @@
         android:src="@drawable/splash"
         android:contentDescription="@string/app_name" />
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/offline_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/liberty_bg"
-        android:orientation="vertical"
-        android:gravity="center"
         android:visibility="gone">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/offline_message"
-            android:textColor="@color/liberty_text"
-            android:textSize="16sp"
-            android:gravity="center"
-            android:paddingHorizontal="32dp"
-            android:paddingBottom="20dp" />
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/splash"
+            android:alpha="0.35"
+            android:importantForAccessibility="no" />
 
-        <Button
-            android:id="@+id/retry_button"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/retry" />
-    </LinearLayout>
+            android:layout_gravity="center"
+            android:layout_marginHorizontal="24dp"
+            android:background="@drawable/err_card"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:padding="22dp">
+
+            <TextView
+                android:id="@+id/offline_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/liberty_gold"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:fontFamily="serif"
+                android:gravity="center"
+                android:text="@string/err_offline_title" />
+
+            <TextView
+                android:id="@+id/offline_message"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="@color/liberty_text"
+                android:textSize="14sp"
+                android:gravity="center"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/err_offline_msg" />
+
+            <Button
+                android:id="@+id/retry_button"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/btn_gold"
+                android:textColor="#1C130B"
+                android:textAllCaps="false"
+                android:textStyle="bold"
+                android:textSize="15sp"
+                android:text="@string/retry" />
+
+            <Button
+                android:id="@+id/diag_button"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/btn_dark"
+                android:textColor="@color/liberty_gold"
+                android:textAllCaps="false"
+                android:textStyle="bold"
+                android:textSize="14sp"
+                android:text="@string/diag_open" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textColor="@color/liberty_muted"
+                android:textSize="11sp"
+                android:gravity="center"
+                android:text="@string/err_auto_retry" />
+        </LinearLayout>
+    </FrameLayout>
 
 </FrameLayout>

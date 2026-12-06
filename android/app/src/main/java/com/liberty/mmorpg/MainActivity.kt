@@ -2,25 +2,40 @@ package com.liberty.mmorpg
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 
 // The deployed game — same origin the TON Connect manifest and BotFather
 // Mini App URL point at (see tonconnect-manifest.json).
-private const val GAME_URL = "https://libertymmorpg.online/"
+const val GAME_URL = "https://libertymmorpg.online/"
+val GAME_HOST: String = Uri.parse(GAME_URL).host ?: "libertymmorpg.online"
 
 // js/network.js._initTelegramWidget() looks for this token in the WebView's
 // user agent to decide the client has no Telegram Mini App context and
@@ -28,40 +43,100 @@ private const val GAME_URL = "https://libertymmorpg.online/"
 // splash. Keep the two in sync.
 private const val UA_SUFFIX = " LibertyAndroidApp/1.0"
 
+// Страница грузится дольше — показываем экран ошибки с диагностикой, а не
+// вечную заставку.
+private const val LOAD_TIMEOUT_MS = 30_000L
+
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
+    private lateinit var webContainer: FrameLayout
+    private var webView: WebView? = null
+    private lateinit var splash: View
     private lateinit var offlineView: View
+    private lateinit var offlineTitle: TextView
+    private lateinit var offlineMessage: TextView
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private val ui = Handler(Looper.getMainLooper())
+    private var pageLoaded = false
+    private var lastBackAt = 0L
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val loadTimeout = Runnable {
+        if (!pageLoaded) showError(getString(R.string.err_timeout_title), getString(R.string.err_timeout_msg))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // Игра — во весь экран и не гаснет, пока открыта.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        enterImmersive()
 
-        webView = findViewById(R.id.webview)
+        webContainer = findViewById(R.id.web_container)
+        splash = findViewById(R.id.splash_overlay)
         offlineView = findViewById(R.id.offline_view)
-        val splash = findViewById<View>(R.id.splash_overlay)
+        offlineTitle = findViewById(R.id.offline_title)
+        offlineMessage = findViewById(R.id.offline_message)
 
-        findViewById<Button>(R.id.retry_button).setOnClickListener {
-            offlineView.isVisible = false
-            webView.loadUrl(GAME_URL)
-        }
+        findViewById<Button>(R.id.retry_button).setOnClickListener { reload() }
+        findViewById<Button>(R.id.diag_button).setOnClickListener { openDiagnostics() }
 
-        val settings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.databaseEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = false
-        settings.setSupportZoom(false)
-        settings.builtInZoomControls = false
-        settings.userAgentString = settings.userAgentString + UA_SUFFIX
-        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val wv = webView
+                if (wv != null && wv.canGoBack() && !offlineView.isVisible) { wv.goBack(); return }
+                // Случайное «назад» не должно выкидывать из боя.
+                val now = System.currentTimeMillis()
+                if (now - lastBackAt < 2000) { finish(); return }
+                lastBackAt = now
+                Toast.makeText(this@MainActivity, R.string.press_back_again, Toast.LENGTH_SHORT).show()
+            }
+        })
 
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
+        createWebView()
+        load()
+        watchNetwork()
+    }
 
-        webView.webViewClient = object : WebViewClient() {
+    private fun enterImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        c.hide(WindowInsetsCompat.Type.systemBars())
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterImmersive()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView() {
+        val wv = WebView(this)
+        wv.setBackgroundColor(0xFF000000.toInt())
+        webContainer.removeAllViews()
+        webContainer.addView(wv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        webView = wv
+
+        val s = wv.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        @Suppress("DEPRECATION")
+        s.databaseEnabled = true
+        s.mediaPlaybackRequiresUserGesture = false
+        s.setSupportZoom(false)
+        s.builtInZoomControls = false
+        s.displayZoomControls = false
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.userAgentString = s.userAgentString + UA_SUFFIX
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        s.textZoom = 100 // крупный шрифт в системе не должен ломать интерфейс игры
+
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        cm.setAcceptThirdPartyCookies(wv, true)
+
+        wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme
@@ -70,37 +145,44 @@ class MainActivity : AppCompatActivity() {
                 // the Telegram app, mailto:, etc.) to the system so it opens for real.
                 if (scheme == "http" || scheme == "https") {
                     val host = uri.host ?: ""
-                    if (host == Uri.parse(GAME_URL).host || host == "oauth.telegram.org" || host.endsWith(".telegram.org") || host == "telegram.org") {
-                        return false
-                    }
+                    if (host == GAME_HOST || host == "telegram.org" || host.endsWith(".telegram.org")) return false
                 }
                 return openExternally(uri)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (offlineView.isVisible) return
+                pageLoaded = true
+                ui.removeCallbacks(loadTimeout)
                 splash.isVisible = false
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) {
-                    splash.isVisible = false
-                    offlineView.isVisible = true
-                }
+                if (!request.isForMainFrame) return
+                val online = isOnline()
+                showError(
+                    getString(if (online) R.string.err_server_title else R.string.err_offline_title),
+                    getString(if (online) R.string.err_server_msg else R.string.err_offline_msg) +
+                        "\n\n(" + error.description + ")"
+                )
+            }
+
+            // Процесс отрисовки WebView упал (чаще всего — нехватка памяти).
+            // Без этого обработчика падало бы всё приложение.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                webContainer.removeView(view)
+                view.destroy()
+                if (webView === view) webView = null
+                createWebView()
+                showError(getString(R.string.err_crash_title), getString(R.string.err_crash_msg))
+                return true
             }
         }
 
-        webView.webChromeClient = object : WebChromeClient() {
-            // The Telegram Login Widget confirms via an iframe, not a popup, but some
-            // Telegram flows (e.g. the desktop "web login" fallback) call window.open.
-            // Route those through the system browser/Telegram app rather than dropping
-            // them, since WebView has no second window to show them in.
-            override fun onCreateWindow(
-                view: WebView,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: android.os.Message
-            ): Boolean {
-                val href = view.handler?.obtainMessage()
+        wv.webChromeClient = object : WebChromeClient() {
+            // Some Telegram flows call window.open: route them to the system
+            // browser/Telegram app, since WebView has no second window.
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
                 val transport = resultMsg.obj as? WebView.WebViewTransport
                 val popup = WebView(this@MainActivity)
                 popup.webViewClient = object : WebViewClient() {
@@ -111,46 +193,138 @@ class MainActivity : AppCompatActivity() {
                 }
                 transport?.webView = popup
                 resultMsg.sendToTarget()
-                href?.recycle()
                 return true
             }
         }
 
-        // Exposes AndroidLiberty.switchAccount() to js/network.js
-        // (_switchTelegramAccount). The Telegram Login Widget's session lives
-        // in a cookie on oauth.telegram.org — cross-origin from the game, so
-        // page JS can't clear it with document.cookie. This can, natively.
-        webView.addJavascriptInterface(JsBridge(), "AndroidLiberty")
+        // AndroidLiberty.* — for js/network.js and js/ui.js.
+        wv.addJavascriptInterface(JsBridge(), "AndroidLiberty")
+    }
 
-        webView.loadUrl(GAME_URL)
+    private fun load() {
+        pageLoaded = false
+        ui.removeCallbacks(loadTimeout)
+        ui.postDelayed(loadTimeout, LOAD_TIMEOUT_MS)
+        webView?.loadUrl(GAME_URL)
+    }
+
+    private fun reload() {
+        offlineView.isVisible = false
+        splash.isVisible = true
+        if (webView == null) createWebView()
+        load()
+    }
+
+    private fun showError(title: String, message: String) {
+        ui.removeCallbacks(loadTimeout)
+        pageLoaded = false
+        splash.isVisible = false
+        offlineTitle.text = title
+        offlineMessage.text = message
+        offlineView.isVisible = true
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    // Интернет вернулся, пока висит экран ошибки, — пробуем снова сами.
+    private fun watchNetwork() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                ui.postDelayed({ if (offlineView.isVisible && !isFinishing) reload() }, 1500)
+            }
+        }
+        try { cm.registerDefaultNetworkCallback(cb); networkCallback = cb } catch (_: Exception) { }
+    }
+
+    // ── диагностика ───────────────────────────────────────────────────────
+    // Сначала спрашиваем у самой игры (соединение, пинг, FPS — две секунды
+    // счёта кадров), потом открываем экран проверок с этими данными.
+    private fun openDiagnostics() {
+        val wv = webView
+        if (wv == null || !pageLoaded) { startDiagnostics(null); return }
+        Toast.makeText(this, R.string.diag_collecting, Toast.LENGTH_SHORT).show()
+        wv.evaluateJavascript(JS_FPS_START, null)
+        ui.postDelayed({
+            val w = webView
+            if (w == null) { startDiagnostics(null); return@postDelayed }
+            w.evaluateJavascript(JS_GAME_STATE) { json -> startDiagnostics(json) }
+        }, 2100)
+    }
+
+    private fun startDiagnostics(gameJson: String?) {
+        val i = Intent(this, DiagnosticsActivity::class.java)
+        if (gameJson != null && gameJson != "null") i.putExtra(DiagnosticsActivity.EXTRA_GAME, gameJson)
+        startActivity(i)
     }
 
     private inner class JsBridge {
+        // The Telegram Login Widget's session lives in a cookie on
+        // oauth.telegram.org — cross-origin from the game, so page JS can't
+        // clear it with document.cookie. This can, natively.
         @JavascriptInterface
         fun switchAccount() {
             runOnUiThread {
-                val cookieManager = CookieManager.getInstance()
-                cookieManager.removeAllCookies(null)
-                cookieManager.flush()
-                webView.loadUrl(GAME_URL)
+                val cm = CookieManager.getInstance()
+                cm.removeAllCookies(null)
+                cm.flush()
+                reload()
             }
         }
+
+        // Кнопка «Диагностика» в профиле игры (js/ui.js _renderAccountCard).
+        @JavascriptInterface
+        fun openDiagnostics() { runOnUiThread { this@MainActivity.openDiagnostics() } }
+
+        @JavascriptInterface
+        fun appVersion(): String = BuildConfig.VERSION_NAME
     }
 
     private fun openExternally(uri: Uri): Boolean {
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
-            true
-        } catch (e: ActivityNotFoundException) {
-            true
-        }
+        try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: ActivityNotFoundException) { }
+        return true
     }
 
-    override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+    override fun onResume() { super.onResume(); webView?.onResume() }
+    override fun onPause() { webView?.onPause(); super.onPause() }
+
+    override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
+        networkCallback?.let {
+            try { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } catch (_: Exception) { }
         }
+        webView?.destroy()
+        webView = null
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val JS_FPS_START = """(function(){
+  window.__diagFps = null; var n = 0, t0 = performance.now();
+  function f(t){ n++; if (t - t0 < 2000) requestAnimationFrame(f); else window.__diagFps = Math.round(n * 1000 / (t - t0)); }
+  requestAnimationFrame(f);
+})();"""
+
+        // Top-level `let` of the game's scripts are reachable from an
+        // evaluated script, so typeof-guard every one of them.
+        private const val JS_GAME_STATE = """(function(){
+  var s = (typeof socket !== 'undefined' && socket) ? socket : null, tr = null;
+  try { tr = s && s.io && s.io.engine && s.io.engine.transport ? s.io.engine.transport.name : null; } catch (e) {}
+  var mem = null;
+  try { if (performance.memory) mem = Math.round(performance.memory.usedJSHeapSize / 1048576); } catch (e) {}
+  return JSON.stringify({
+    connected: !!(s && s.connected), transport: tr,
+    ping: (typeof _pingMs !== 'undefined') ? _pingMs : null,
+    fps: (typeof window.__diagFps === 'number') ? window.__diagFps : null,
+    state: (typeof state !== 'undefined') ? String(state) : null,
+    loggedIn: (typeof player !== 'undefined' && !!player),
+    online: navigator.onLine, heapMb: mem,
+    screen: window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1)
+  });
+})();"""
     }
 }

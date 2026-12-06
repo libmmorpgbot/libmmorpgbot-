@@ -23,7 +23,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Диагностика подключения: из экрана ошибки, из профиля в игре и
+             ярлыком на иконке (exported — его запускает лаунчер). -->
+        <activity
+            android:name=".DiagnosticsActivity"
+            android:exported="true"
+            android:label="@string/diag_title"
+            android:theme="@style/Theme.Liberty" />
     </application>
 
 </manifest>

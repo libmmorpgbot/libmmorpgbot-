@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="liberty_bg">#000000</color>
-    <color name="liberty_text">#FFFFFF</color>
+    <color name="liberty_text">#F3DCAE</color>
+    <color name="liberty_gold">#EEC379</color>
+    <color name="liberty_muted">#B7A683</color>
     <color name="liberty_accent">#7C3AED</color>
 </resources>

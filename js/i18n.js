@@ -72,6 +72,7 @@ const I18N_UI = {
   profileTabSound:   { ru: 'Звук',    en: 'Sound', uk: 'Звук',    es: 'Sonido',    tr: 'Ses',    pt: 'Som' },
   pfAccViaTg:        { ru: 'Вход через Telegram', en: 'Signed in with Telegram', uk: 'Вхід через Telegram', es: 'Sesión con Telegram', tr: 'Telegram ile giriş', pt: 'Login com Telegram' },
   pfAccSwitch:       { ru: 'Сменить', en: 'Switch', uk: 'Змінити', es: 'Cambiar', tr: 'Değiştir', pt: 'Trocar' },
+  pfAccDiag:         { ru: 'Диагностика', en: 'Diagnostics', uk: 'Діагностика', es: 'Diagnóstico', tr: 'Tanılama', pt: 'Diagnóstico' },
   profileTabHistory: { ru: 'История', en: 'History', uk: 'Історія', es: 'Historial', tr: 'Geçmiş', pt: 'Histórico' },
   pvpHistoryHdr:     { ru: 'История боёв', en: 'Battle history', uk: 'Історія боїв', es: 'Historial de combates', tr: 'Savaş geçmişi', pt: 'Histórico de batalhas' },
   noPvpHistoryHint:  { ru: 'Пока нет истории боёв', en: 'No battle history yet', uk: 'Поки немає історії боїв', es: 'Aún no hay historial de combates', tr: 'Henüz savaş geçmişi yok', pt: 'Ainda não há histórico de batalhas' },

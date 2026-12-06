@@ -14031,6 +14031,9 @@ function _renderAccountCard() {
   const isApp = /LibertyAndroidApp/.test(navigator.userAgent);
   card.style.display = isApp ? 'flex' : 'none';
   if (!isApp) return;
+  // Кнопка диагностики — только в версиях приложения, где она есть (1.1.0+).
+  const diag = document.getElementById('pf-acc-diag');
+  if (diag) diag.style.display = (window.AndroidLiberty && typeof window.AndroidLiberty.openDiagnostics === 'function') ? 'flex' : 'none';
   const name = (typeof player !== 'undefined' && player && player.username) || '';
   const nameEl = document.getElementById('pf-acc-name');
   if (nameEl) nameEl.textContent = name || '—';
