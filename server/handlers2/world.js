@@ -774,6 +774,11 @@ module.exports = function registerWorld(s, safeOn, deps) {
 
     // «Снеговики» (ежедневное событие): в зачёт — добивание, награда — по
     // итогам события (server/game/snowrush.js).
+    // Снеговики обоих видов в достижениях идут как элитные монстры — тому,
+    // кто добил (элитный рейтинг HUD не трогают).
+    if (result.snowRush || result.snowman) {
+      ach.bumpIn(null, s, 'elite', 1).catch(err => console.error('[snowman] ach:', err.message));
+    }
     if (result.snowRush) {
       const kills = require('../game/snowrush').registerKill({ tg: result.killerTg, name: s.username || '' });
       if (kills) s.socket.emit('snowRushKill', { kills });
