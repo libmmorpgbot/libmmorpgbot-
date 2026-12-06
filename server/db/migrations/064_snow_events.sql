@@ -8,6 +8,7 @@
 --                     (еженедельные), 'YYYY-MM-DD'. Ежедневные: done → claimed
 --                     (награда при claimed). Еженедельные: pending → approved
 --                     (награда сразу) / rejected (можно прислать заново).
+--                     Со счётчиком (target): open → done (progress = target) → claimed.
 CREATE TABLE IF NOT EXISTS snow_rush_runs (
   day        text        PRIMARY KEY,
   players    integer     NOT NULL DEFAULT 0,
@@ -30,9 +31,10 @@ CREATE TABLE IF NOT EXISTS frost_tasks (
   player_id  bigint      NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   task_id    text        NOT NULL,
   period     text        NOT NULL,
-  status     text        NOT NULL CHECK (status IN ('done', 'claimed', 'pending', 'approved', 'rejected')),
+  status     text        NOT NULL CHECK (status IN ('open', 'done', 'claimed', 'pending', 'approved', 'rejected')),
   url        text,
   qty        integer     NOT NULL DEFAULT 0,
+  progress   integer     NOT NULL DEFAULT 0,
   tries      integer     NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
   decided_at timestamptz,

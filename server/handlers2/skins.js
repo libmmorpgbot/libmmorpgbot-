@@ -18,6 +18,12 @@ module.exports = function registerSkins(s, safeOn, deps) {
   safeOn('gachaRoll', ({ banner, count } = {}) => s.act('gachaRoll', 'skinError', async (t, pid) => {
     if (typeof banner !== 'string') fail('Не выбран призыв', 'bad_banner');
     const res = await skins.roll(t, pid, banner, Number(count) === 10 ? 10 : 1);
+    // «Мороз»: ежедневные «купить скин за Liberty / GRAM» и недельные 10 за GRAM.
+    const ft = require('../db/repos/frosttasks');
+    const ready = [];
+    if (await ft.mark(t, pid, res.banner === 'gram' ? 'buy_gram' : 'buy_lib')) ready.push(res.banner === 'gram' ? 'buy_gram' : 'buy_lib');
+    if (res.banner === 'gram' && await ft.mark(t, pid, 'gram10', Date.now(), res.count)) ready.push('gram10');
+    for (const taskId of ready) s.socket.emit('frostTaskReady', { taskId });
     await s.pushBalances(t);
     await s.pushItems(t);
     s.socket.emit('gachaResult', { ...res, state: await skins.stateOf(t, pid) });

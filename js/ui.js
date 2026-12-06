@@ -6620,18 +6620,23 @@ function _srRenderBox() {
 // кнопка «Забрать». Еженедельные — ссылка на комментарий, проверяет админ.
 let _frostTasks = null;      // [{ id, kind, reward, status, url }]
 let _ftBusy = {};            // id → true, пока ждём ответа
-const _FT_ICO = { tg_msg: '💬', tg_react: '👍', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️' };
+const _FT_ICO = { tg_msg: '💬', tg_react: '👍', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️', buy_lib: '🎭', buy_gram: '💎', gram10: '🎁' };
 function _ftList() {
   if (_frostTasks) return _frostTasks;
-  return FROST_TASKS.map(d => ({ id: d.id, kind: d.kind, reward: d.reward, status: null, url: null }));
+  return FROST_TASKS.map(d => ({ id: d.id, kind: d.kind, reward: d.reward, status: null, url: null, target: d.target, progress: 0, skin: !!d.skin }));
 }
 function _ftRowHtml(x) {
   const ico = `<span class="frp-ft-ico">${_FT_ICO[x.id] || '❄'}</span>`;
   const name = `<div class="frp-ft-name">${t('ft_' + x.id)}</div>`;
-  const rew = `<span class="frp-ft-rew">+${x.reward} ❄</span>`;
+  const rew = `<span class="frp-ft-rew">+${x.reward} ❄${x.skin ? ' +🎭' : ''}</span>`;
   const busy = !!_ftBusy[x.id];
   let right = '', extra = '';
-  if (x.kind === 'daily') {
+  if (x.target && x.status !== 'claimed' && x.status !== 'done') {
+    const pr = Math.min(x.target, x.progress || 0);
+    right = `<span class="frp-ft-st">${pr}/${x.target}</span>`;
+    extra = `<div class="frp-ft-bar"><i style="width:${Math.round(pr / x.target * 100)}%"></i></div>`
+      + (x.skin ? `<div class="frp-ft-note">${t('ftSkinNote')}</div>` : '');
+  } else if (x.kind === 'daily' || x.target) {
     if (x.status === 'claimed') right = `<span class="frp-ft-st ok">✅</span>`;
     else if (x.status === 'done') right = `<button class="frp-codex-btn frp-ft-btn" ${busy ? 'disabled' : ''} onclick="_ftClaim('${x.id}')">${busy ? '…' : t('ftClaim')}</button>`;
     else right = `<span class="frp-ft-st">${t('ftTodo')}</span>`;
@@ -6685,9 +6690,11 @@ function onFrostTasks(st) {
   if (st && Array.isArray(st.tasks) && st.tasks.length) _frostTasks = st.tasks;
   _ftRender();
 }
-function onFrostTaskDone({ taskId, qty, pending, tasks }) {
+function onFrostTaskDone({ taskId, qty, pending, skin, tasks }) {
   delete _ftBusy[taskId]; onFrostTasks(tasks);
-  showEventBossBanner(tVars(pending > 0 ? 'snowProofOkFullMsg' : 'snowProofOkMsg', { n: qty }), '#7fd4ff');
+  let msg = tVars(pending > 0 ? 'snowProofOkFullMsg' : 'snowProofOkMsg', { n: qty });
+  if (skin) { const sk = typeof skinById === 'function' ? skinById(skin.skinId) : null; msg += ' · 🎭 ' + (sk ? sk.name : skin.skinId); }
+  showEventBossBanner(msg, '#7fd4ff');
   if (typeof _frostRenderMe === 'function') _frostRenderMe();
 }
 function onFrostTaskSent({ taskId, tasks }) {
@@ -6699,7 +6706,7 @@ function onFrostTaskError(msg) {
   showEventBossBanner('⚠ ' + (msg || t('snowProofFailed')), '#ff8a80');
 }
 function onFrostTaskReady({ taskId }) {
-  if (_frostTasks) { const x = _frostTasks.find(y => y.id === taskId); if (x && !x.status) x.status = 'done'; _ftRender(); }
+  if (_frostTasks) { const x = _frostTasks.find(y => y.id === taskId); if (x && (!x.status || x.status === 'open')) { x.status = 'done'; if (x.target) x.progress = x.target; } _ftRender(); }
   showEventBossBanner('❄ ' + tVars('ftReadyMsg', { name: t('ft_' + taskId) }), '#7fd4ff');
 }
 function onSnowProofDecided({ taskId, approved, qty, pending }) {

@@ -91,7 +91,7 @@ const ok = (c, name, got) => {
     const pid = ids[5]; let before = await bag(pid);
     const now = Date.UTC(2026, 11, 8, 12);
     const st0 = await tx(t => ft.state(t, pid, now));
-    ok(st0.tasks.length === 8 && st0.tasks.every(x => x.status === null), '8 заданий, все не начаты', st0.tasks.length);
+    ok(st0.tasks.length === D.FROST_TASKS.length && st0.tasks.every(x => x.status === null), D.FROST_TASKS.length + ' заданий, все не начаты', st0.tasks.length);
     let err = null; try { await tx(t => ft.claim(t, pid, 'sticker', now)); } catch (e) { err = e.userMessage; }
     ok(err === 'Задание ещё не выполнено', 'невыполненное не забрать', err);
     ok(await ft.mark(null, pid, 'sticker', now) === true && await ft.mark(null, pid, 'sticker', now) === false, 'стикер отмечен один раз за день');
@@ -123,7 +123,35 @@ const ok = (c, name, got) => {
     const cards = require('../server/snow-proof-cards');
     const b = cards.buttons({ playerId: pid, taskId: 'cm_yt', period: sub.period })[0][0].callback_data;
     ok(/^sp:ok:\d+:5:[\w-]+$/.test(b) && b.length <= 64, 'кнопка админа: игрок, задание, неделя (≤64 байт)', b);
-    await query(null, 'DELETE FROM frost_tasks WHERE player_id = $1', [pid]);
+
+    console.log('\n── задания «Мороза»: покупки скинов ──');
+    const skins = require('../server/db/repos/skins');
+    const pid2 = ids[6];
+    ok(await ft.mark(null, pid2, 'buy_gram', now) === true, 'покупка за GRAM — ежедневное выполнено');
+    ok(await ft.mark(null, pid2, 'buy_lib', now) === true, 'покупка за Liberty — ежедневное выполнено');
+    const cb = await tx(t => ft.claim(t, pid2, 'buy_gram', now));
+    ok(cb.qty === 10, 'за покупку — 10 снежинок', cb.qty);
+    ok(await ft.mark(null, pid2, 'gram10', now, 1) === false, '1 из 10 — ещё не выполнено');
+    let g = (await tx(t => ft.state(t, pid2, now))).tasks.find(x => x.id === 'gram10');
+    ok(g.progress === 1 && g.target === 10 && g.status === 'open', 'счётчик 1/10', g);
+    err = null; try { await tx(t => ft.claim(t, pid2, 'gram10', now)); } catch (e) { err = e.code; }
+    ok(err === 'not_done', 'до 10 награду не забрать', err);
+    ok(await ft.mark(null, pid2, 'gram10', now, 10) === true, 'крутка ×10 — 10/10, выполнено');
+    g = (await tx(t => ft.state(t, pid2, now))).tasks.find(x => x.id === 'gram10');
+    ok(g.progress === 10 && g.status === 'done', 'счётчик не больше 10', g);
+    const ready = await skins.ready().catch(() => false);
+    if (ready) {
+      const b0 = await bag(pid2);
+      const cg = await tx(t => ft.claim(t, pid2, 'gram10', now));
+      ok(cg.qty === 100 && cg.skin && cg.skin.skinId && await bag(pid2) === b0 + 100, 'награда: 100 снежинок и скин', cg);
+      const sk = await query(null, `SELECT count(*)::int AS n FROM player_items WHERE player_id = $1 AND item_id = $2`, [pid2, cg.skin.skinId]);
+      ok(sk.rows[0].n >= 1, 'скин лёг в сумку');
+    } else console.log('  (гача не включена в тестовой базе — выдача скина не проверена)');
+    ok(await ft.mark(null, pid2, 'gram10', now, 5) === false, 'после награды на этой неделе не копится');
+    ok((await tx(t => ft.state(t, pid2, now + 7 * 864e5))).tasks.find(x => x.id === 'gram10').progress === 0, 'новая неделя — с нуля');
+    err = null; try { await tx(t => ft.submit(t, pid2, 'gram10', 'https://t.me/a/1', now)); } catch (e) { err = e.code; }
+    ok(err === 'bad_task', 'ссылкой счётчик не закрыть', err);
+    await query(null, 'DELETE FROM frost_tasks WHERE player_id = ANY($1::bigint[])', [[pid, pid2]]);
 
     await query(null, 'DELETE FROM snow_rush_runs WHERE day = $1', [day]);
     await query(null, 'DELETE FROM players WHERE id = ANY($1::bigint[])', [ids]).catch(() => {});
@@ -136,6 +164,8 @@ const ok = (c, name, got) => {
   const hook = require('fs').readFileSync(require('path').join(__dirname, '../server/routes/tg-webhook.js'), 'utf8');
   ok(/'tg_msg'/.test(hook) && /'tg_react'/.test(hook), 'чат LIBERTY 🗽: сообщение и реакция отмечают задания');
   ok(/mark\(null, s\.playerId, 'sticker'\)/.test(src), 'стикер в игре отмечает задание');
+  const sk = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/skins.js'), 'utf8');
+  ok(/'buy_gram' : 'buy_lib'/.test(sk) && /'gram10', Date\.now\(\), res\.count/.test(sk), 'покупка скина (не за снежинки) отмечает задания');
   ok(/if \(result\.snowRush\) \{[\s\S]{0,200}registerKill/.test(src), 'добивание идёт в зачёт события, без снежинок большого снеговика');
   console.log(`\n  ${pass} прошло, ${fail} упало\n`);
   process.exit(fail ? 1 : 0);

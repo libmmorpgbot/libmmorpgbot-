@@ -6174,6 +6174,9 @@ canvas { display:block; width:100%; height:100%; }
 .frp-ft-st.ok { font-size: 15px; }
 .frp-ft-st.wait { color: #ffd27a; font-weight: 700; }
 .frp-ft-btn { width: auto !important; flex: 0 0 auto; display: inline-block !important; padding: 5px 10px !important; font-size: 12px !important; margin: 0 !important; }
+.frp-ft-bar { height: 6px; margin: 7px 0 0 34px; border-radius: 4px; background: rgba(120,200,255,.12); overflow: hidden; }
+.frp-ft-bar i { display: block; height: 100%; background: linear-gradient(90deg, #5ec8ff, #b8ecff); border-radius: 4px; }
+.frp-ft-note { margin: 4px 0 0 34px; font-size: 11px; color: #8fb4c8; }
 .frp-ft-form .frp-sp-input { margin-top: 6px; }
 .frp-sp-input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border-radius: 9px;
   border: 1px solid rgba(150,220,255,.3); background: rgba(5,18,28,.8); color: #e4f6ff; font-size: 13px; }

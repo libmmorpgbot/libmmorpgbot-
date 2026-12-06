@@ -875,6 +875,11 @@ const FROST_TASKS = [
   { id: 'cm_yt',     kind: 'weekly', reward: 10, name: 'Комментарий на YouTube',    hosts: ['youtube.com', 'youtu.be'] },
   { id: 'cm_fb',     kind: 'weekly', reward: 10, name: 'Комментарий в Facebook',    hosts: ['facebook.com', 'fb.com', 'fb.watch'] },
   { id: 'cm_tg',     kind: 'weekly', reward: 10, name: 'Комментарий в Telegram',    hosts: ['t.me', 'telegram.me'] },
+  // Покупки скинов (gachaRoll, handlers2/skins.js) — отмечаются сами. Новые —
+  // в конец списка: номер задания стоит в кнопках админских карточек.
+  { id: 'buy_lib',   kind: 'daily',  reward: 10,  name: 'Купить скин за Liberty' },
+  { id: 'buy_gram',  kind: 'daily',  reward: 10,  name: 'Купить скин за GRAM' },
+  { id: 'gram10',    kind: 'weekly', reward: 100, target: 10, skin: 'gram', name: 'Купить 10 скинов за GRAM' },
 ];
 function frostTask(id) { return FROST_TASKS.find(x => x.id === id) || null; }
 // Подходит ли ссылка заданию: http(s), сайт из hosts (и его поддомены).

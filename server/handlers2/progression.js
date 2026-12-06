@@ -771,8 +771,8 @@ module.exports = function registerProgression(s, safeOn) {
   safeOn('frostTaskClaim', ({ id } = {}) => s.act('frostTaskClaim', 'frostTaskError', async (t, pid) => {
     const ft = require('../db/repos/frosttasks');
     const res = await ft.claim(t, pid, String(id || ''));
-    if (res.delivered > 0) await s.pushItems(t);
-    s.socket.emit('frostTaskDone', { taskId: res.taskId, qty: res.qty, pending: res.pending || 0, tasks: await ft.state(t, pid) });
+    if (res.delivered > 0 || res.skin) await s.pushItems(t);
+    s.socket.emit('frostTaskDone', { taskId: res.taskId, qty: res.qty, pending: res.pending || 0, skin: res.skin, tasks: await ft.state(t, pid) });
     return res;
   }, r => r && { задание: r.taskId, снежинки: r.qty }));
   safeOn('frostTaskLink', ({ id, url } = {}) => s.act('frostTaskLink', 'frostTaskError', async (t, pid) => {

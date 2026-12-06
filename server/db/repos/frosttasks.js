@@ -8,6 +8,9 @@
 // меняет), claim() переводит в 'claimed' и выдаёт награду — один раз.
 // Еженедельные: submit() — ссылка на проверку ('pending'), decide() — решение
 // админа: 'approved' с наградой сразу или 'rejected' (можно прислать заново).
+// Со счётчиком (target, «10 скинов за GRAM за неделю»): mark(…, n) копит
+// progress, на target — 'done', дальше claim() как у ежедневных; skin — к
+// снежинкам ещё бесплатная крутка этого баннера (repos/skins.js roll).
 
 const { query, hasColumn } = require('../index');
 const items = require('./items');
@@ -26,31 +29,47 @@ function periodOf(task, now = Date.now()) { return task.kind === 'weekly' ? seas
 async function state(db, playerId, now = Date.now()) {
   if (!await ready()) return { ready: false, tasks: [] };
   const day = seasonDayKey(now), week = seasonWeekKey(now);
-  const { rows } = await query(db, `SELECT task_id, period, status, url FROM frost_tasks
+  const { rows } = await query(db, `SELECT task_id, period, status, url, progress FROM frost_tasks
     WHERE player_id = $1 AND period IN ($2, $3)`, [playerId, day, week]);
   const by = new Map(rows.map(r => [r.task_id + '|' + r.period, r]));
   return {
     ready: true, day, week,
     tasks: FROST_TASKS.map(t => {
       const r = by.get(t.id + '|' + (t.kind === 'weekly' ? week : day));
-      return { id: t.id, kind: t.kind, reward: t.reward, status: r ? r.status : null, url: r ? r.url || null : null };
+      const x = { id: t.id, kind: t.kind, reward: t.reward, status: r ? r.status : null, url: r ? r.url || null : null };
+      if (t.target) { x.target = t.target; x.progress = r ? Math.min(t.target, r.progress) : 0; x.skin = !!t.skin; }
+      return x;
     }),
   };
 }
 
-// Ежедневное выполнено. true — только что (первый раз за день).
-async function mark(db, playerId, taskId, now = Date.now()) {
+// Ежедневное выполнено (или +n к счётчику). true — задание только что стало
+// выполненным (первый раз за день / счётчик дошёл до цели).
+const autoTask = t => t && (t.kind === 'daily' || t.target);
+async function mark(db, playerId, taskId, now = Date.now(), n = 1) {
   const task = frostTask(taskId);
-  if (!task || task.kind !== 'daily' || !playerId || !await ready()) return false;
-  const { rowCount } = await query(db, `INSERT INTO frost_tasks (player_id, task_id, period, status)
-    VALUES ($1, $2, $3, 'done') ON CONFLICT DO NOTHING`, [playerId, task.id, periodOf(task, now)]);
-  return rowCount > 0;
+  if (!autoTask(task) || !playerId || !await ready()) return false;
+  const period = periodOf(task, now);
+  if (!task.target) {
+    const { rowCount } = await query(db, `INSERT INTO frost_tasks (player_id, task_id, period, status)
+      VALUES ($1, $2, $3, 'done') ON CONFLICT DO NOTHING`, [playerId, task.id, period]);
+    return rowCount > 0;
+  }
+  const add = Math.max(1, Math.floor(Number(n) || 1));
+  const { rows } = await query(db, `INSERT INTO frost_tasks (player_id, task_id, period, status, progress)
+    VALUES ($1, $2, $3, CASE WHEN $4::int >= $5::int THEN 'done' ELSE 'open' END, LEAST($4::int, $5::int))
+    ON CONFLICT (player_id, task_id, period) DO UPDATE
+      SET progress = LEAST(frost_tasks.progress + $4::int, $5::int),
+          status = CASE WHEN frost_tasks.status = 'open' AND frost_tasks.progress + $4::int >= $5::int THEN 'done' ELSE frost_tasks.status END
+      WHERE frost_tasks.status = 'open'
+    RETURNING status`, [playerId, task.id, period, add, task.target]);
+  return rows.length > 0 && rows[0].status === 'done';
 }
 
-// Забрать награду ежедневного. Возвращает { taskId, qty, delivered, pending }.
+// Забрать награду. Возвращает { taskId, qty, delivered, pending, skin? }.
 async function claim(db, playerId, taskId, now = Date.now()) {
   const task = frostTask(taskId);
-  if (!task || task.kind !== 'daily') terr('bad_task', 'Такого задания нет');
+  if (!autoTask(task)) terr('bad_task', 'Такого задания нет');
   if (!await ready()) terr('closed', 'Задания временно недоступны');
   await items.lockPlayer(db, playerId);
   const period = periodOf(task, now);
@@ -61,14 +80,20 @@ async function claim(db, playerId, taskId, now = Date.now()) {
       [playerId, task.id, period]);
     terr('not_done', rows.length ? 'Награда уже получена' : 'Задание ещё не выполнено');
   }
+  // Скин — первым: нет места в сумке — откатывается всё, награду можно забрать позже.
+  let skin = null;
+  if (task.skin) {
+    const r = await require('./skins').roll(db, playerId, task.skin, 1, { paidWith: { currency: 'frost_task', cost: 0 } });
+    skin = r.results[0] || null;
+  }
   const g = await grantSnowflakes(db, playerId, task.reward, 'frost_task', `${task.id}:${period}`);
-  return { taskId: task.id, qty: task.reward, ...g };
+  return { taskId: task.id, qty: task.reward, ...g, skin };
 }
 
 // Ссылка на комментарий для еженедельного. Возвращает { taskId, period, url }.
 async function submit(db, playerId, taskId, url, now = Date.now()) {
   const task = frostTask(taskId);
-  if (!task || task.kind !== 'weekly') terr('bad_task', 'Такого задания нет');
+  if (!task || task.kind !== 'weekly' || !task.hosts) terr('bad_task', 'Такого задания нет');
   if (!await ready()) terr('closed', 'Задания временно недоступны');
   const link = typeof url === 'string' ? url.trim() : '';
   if (!frostTaskUrlOk(task.id, link)) terr('bad_url', `Нужна ссылка на комментарий: ${task.hosts.join(', ')}`);
@@ -88,7 +113,7 @@ async function submit(db, playerId, taskId, url, now = Date.now()) {
 // Решение админа. null — заявки в ожидании нет (уже решена).
 async function decide(db, playerId, taskId, period, approve, admin) {
   const task = frostTask(taskId);
-  if (!task || task.kind !== 'weekly') return null;
+  if (!task || task.kind !== 'weekly' || !task.hosts) return null;
   await items.lockPlayer(db, playerId);
   const { rowCount } = await query(db, `UPDATE frost_tasks SET status = $4, decided_at = now(), admin = $5, qty = $6
     WHERE player_id = $1 AND task_id = $2 AND period = $3 AND status = 'pending'`,
