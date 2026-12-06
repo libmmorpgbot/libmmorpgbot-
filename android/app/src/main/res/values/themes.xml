@@ -7,10 +7,10 @@
         <item name="android:navigationBarColor">@color/liberty_bg</item>
     </style>
 
-    <!-- Launch theme: shows the splash art as the window background itself,
-         before the first frame of activity_main.xml is even inflated, so
-         there's no black flash between the launcher icon and the WebView. -->
+    <!-- Launch theme: до первого кадра activity_main.xml окно залито тем же
+         тёмно-синим фоном, что и поля заставки, — без чёрной вспышки. Саму
+         картинку как фон окна не ставим: Android растянул бы её на весь экран. -->
     <style name="Theme.Liberty.Splash" parent="Theme.Liberty">
-        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowBackground">@drawable/splash_bg</item>
     </style>
 </resources>

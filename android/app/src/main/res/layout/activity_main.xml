@@ -15,7 +15,8 @@
         android:id="@+id/splash_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
+        android:background="@drawable/splash_bg"
+        android:scaleType="fitCenter"
         android:src="@drawable/splash"
         android:contentDescription="@string/app_name" />
 
