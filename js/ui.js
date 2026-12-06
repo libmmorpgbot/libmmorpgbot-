@@ -5792,12 +5792,9 @@ function _psRender() {
   const perH = v => _psFmtNum(v / hours);
   if (el('ps-stats')) {
     const c = (ico, v, l, h) => `<div class="ps-cell"><div class="ps-v">${v}</div><div class="ps-l">${ico} ${l}</div><div class="ps-h">${h != null ? `${h} ${t('psPerHour')}` : '&nbsp;'}</div></div>`;
-    el('ps-stats').innerHTML = c('⚔', _psFmtNum(_ps.kills), t('psKills'), perH(_ps.kills))
-      + c('✨', _psFmtNum(_ps.xp), t('psXp'), perH(_ps.xp))
+    el('ps-stats').innerHTML = c('✨', _psFmtNum(_ps.xp), t('psXp'), perH(_ps.xp))
       + c('🪙', _psFmtNum(_ps.gold), t('psGold'), perH(_ps.gold))
-      + c('🗽', _psFmtNum(_ps.nexum), 'Liberty', perH(_ps.nexum))
-      + c('💎', _ps.gram ? _ps.gram.toFixed(4) : '0', 'GRAM', _ps.gram ? (_ps.gram / hours).toFixed(4) : '0')
-      + c('💀', _psFmtNum(_ps.deaths), t('psDeaths'));
+      + c('🗽', _psFmtNum(_ps.nexum), 'Liberty', perH(_ps.nexum));
   }
   if (el('ps-drops')) {
     const RO = ['legendary', 'epic', 'rare', 'uncommon', 'common'];
