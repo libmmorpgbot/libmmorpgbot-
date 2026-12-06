@@ -2170,6 +2170,7 @@ function netConnect(onReady) {
   // Награда за убийство — только надписи и состояние; тело убрал
   // _applyEnemyKilled. Координаты — где монстр умер (ex/ey с сервера).
   function _applyKillReward({ xp, gold, goldTotal, level, ex, ey, items, eid, rlvl, boxUncommon, boxRare, normStone, blessStone, nexum, gram, bagFull }) {
+    if (typeof psOnReward === 'function') psOnReward({ xp, gold, items, boxUncommon, boxRare, normStone, blessStone, nexum, gram });
     const px = ex ?? player?.x ?? 0;
     const py = ey ?? player?.y ?? 0;
     const _seen = typeof _isPosVisible !== 'function' || _isPosVisible(px, py);

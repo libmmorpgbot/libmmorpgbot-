@@ -1873,6 +1873,7 @@ function _renderUI() {
   drawComboButton();
   if (typeof drawThroneBossButton === 'function') drawThroneBossButton();
   drawOfflineFarmButton();
+  if (typeof drawPowerSaveButton === 'function') drawPowerSaveButton();
   drawMailBonusButton();
   if (typeof drawSeasonBonusButton === 'function') drawSeasonBonusButton();
   drawStarterBonusButton();
@@ -1916,6 +1917,9 @@ function render(dt, ts) {
   // has finished (the grace window keeps drawing during the CSS transition); the
   // last frame stays on the hidden canvas and is revealed intact on close.
   if (state === 'playing' && activeTab !== 0 && ts >= _menuGraceUntil) return;
+  // Энергосбережение (js/ui.js enterPowerSave): экран закрыт чёрным окном,
+  // рисовать мир и HUD незачем.
+  if (typeof _psOn !== 'undefined' && _psOn) return;
 
   const _sh = _shakeOffset(dt);
   const _camX = _lastCamX = camera.x + _sh.x;
@@ -3740,6 +3744,9 @@ function loop(ts) {
   } else {
     _tickCounter++;
     if (_tickCounter % _renderEveryN !== 0) { requestAnimationFrame(loop); return; }
+    // Энергосбережение: игра считается ~15 раз в секунду вместо 60 (автобой
+    // идёт, шаги физики догоняют время), а не рисуется вовсе (render ниже).
+    if (typeof _psOn !== 'undefined' && _psOn && _tickCounter % (_renderEveryN * 4) !== 0) { requestAnimationFrame(loop); return; }
   }
 
   // dt = actual wall-clock time since the last render, not a derived budget —

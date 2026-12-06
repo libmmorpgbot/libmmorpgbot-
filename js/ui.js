@@ -5670,6 +5670,114 @@ function drawOfflineFarmButton() {
 }
 
 // ─────────────────────────────────────────────────────────
+//  ЭНЕРГОСБЕРЕЖЕНИЕ — кнопка 🌙 справа от «Оффлайн» (getPowerSaveBtnPos,
+//  js/input.js). Экран чёрный, мир не рисуется (render() в js/game.js
+//  выходит сразу), игра считается реже — автобой идёт дальше. На экране:
+//  сколько прошло, сколько убито, опыт, золото, Liberty, GRAM и весь дроп.
+// ─────────────────────────────────────────────────────────
+let _psOn = false, _ps = null, _psTimer = null;
+function drawPowerSaveButton() {
+  if (!player || !player.type) return;
+  const b = getPowerSaveBtnPos();
+  ctx.save();
+  const grad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+  grad.addColorStop(0, '#2b2f55'); grad.addColorStop(1, '#14162c');
+  ctx.fillStyle = grad;
+  roundRect(ctx, b.x, b.y, b.w, b.h, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(170,180,255,0.7)'; ctx.lineWidth = 1.5;
+  roundRect(ctx, b.x, b.y, b.w, b.h, 7); ctx.stroke();
+  ctx.font = `${hudF(12)}px system-ui, -apple-system, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🌙', b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+  ctx.restore();
+}
+function _psFmtTime(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ':' : '') + String(m).padStart(h ? 2 : 1, '0') + ':' + String(x).padStart(2, '0');
+}
+function _psFmtNum(n) { return Math.round(n).toLocaleString('ru-RU'); }
+function enterPowerSave() {
+  if (_psOn || !player) return;
+  _psOn = true;
+  _ps = { start: Date.now(), kills: 0, xp: 0, gold: 0, nexum: 0, gram: 0, deaths: 0, wasDead: state === 'dead',
+    lvl0: player.level || 1, drops: new Map() };
+  let ov = document.getElementById('ps-ov');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'ps-ov'; document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="ps-wrap">
+      <div class="ps-moon">🌙</div>
+      <div class="ps-title">${t('psTitle')}</div>
+      <div id="ps-time" class="ps-time">0:00</div>
+      <div id="ps-status" class="ps-status"></div>
+      <div id="ps-stats" class="ps-stats"></div>
+      <div class="ps-sub">${t('psDrops')}</div>
+      <div id="ps-drops" class="ps-drops"></div>
+      <button class="ps-exit" onclick="exitPowerSave()">${t('psExit')}</button>
+    </div>`;
+  _psRender();
+  _psTimer = setInterval(_psRender, 1000);
+}
+function exitPowerSave() {
+  if (!_psOn) return;
+  _psOn = false;
+  if (_psTimer) { clearInterval(_psTimer); _psTimer = null; }
+  const ov = document.getElementById('ps-ov');
+  if (ov) ov.remove();
+  if (_ps && typeof showEventBossBanner === 'function') {
+    showEventBossBanner(tVars('psSummary', { t: _psFmtTime(Date.now() - _ps.start), k: _psFmtNum(_ps.kills), xp: _psFmtNum(_ps.xp) }), '#aab4ff');
+  }
+}
+function _psAddDrop(name, qty, color) {
+  const d = _ps.drops.get(name) || { qty: 0, color };
+  d.qty += Math.max(1, Math.floor(Number(qty) || 1));
+  _ps.drops.set(name, d);
+}
+// Каждая награда за убийство (_applyKillReward, js/network.js).
+function psOnReward(d) {
+  if (!_psOn || !_ps || !d) return;
+  if (d.xp) _ps.kills++;
+  _ps.xp += Number(d.xp) || 0;
+  _ps.gold += Number(d.gold) || 0;
+  _ps.nexum += Number(d.nexum) || 0;
+  _ps.gram += Number(d.gram) || 0;
+  (d.items || []).forEach(it => _psAddDrop(it.name, it.qty, (typeof RARITY_COLOR !== 'undefined' && RARITY_COLOR[it.rarity]) || '#c4a276'));
+  const box = id => { const b = typeof BOX_DEF !== 'undefined' && BOX_DEF.find(x => x.id === id); return b ? b.name : id; };
+  if (d.boxUncommon) _psAddDrop(box('box_uncommon'), d.boxUncommon, '#98e456');
+  if (d.boxRare) _psAddDrop(box('box_rare'), d.boxRare, '#ffe0a8');
+  if (d.normStone) _psAddDrop(t('enchantStoneLbl'), d.normStone, '#ffaa88');
+  if (d.blessStone) _psAddDrop(t('safeStoneLbl'), d.blessStone, '#ded0ff');
+}
+function _psRender() {
+  if (!_psOn || !_ps) return;
+  const dead = state === 'dead';
+  if (dead && !_ps.wasDead) _ps.deaths++;
+  _ps.wasDead = dead;
+  const el = id => document.getElementById(id);
+  if (el('ps-time')) el('ps-time').textContent = _psFmtTime(Date.now() - _ps.start);
+  if (el('ps-status') && player) {
+    const hp = player.maxHp > 0 ? Math.max(0, Math.min(1, player.hp / player.maxHp)) : 0;
+    const lvlUp = (player.level || 1) - _ps.lvl0;
+    el('ps-status').innerHTML = `<div class="ps-hp"><i style="width:${Math.round(hp * 100)}%"></i><span>❤ ${_psFmtNum(Math.max(0, player.hp))} / ${_psFmtNum(player.maxHp)}</span></div>
+      <div class="ps-line">${t('lvlAbbrevPs')} ${player.level || 1}${lvlUp > 0 ? ` <b class="ps-up">+${lvlUp}</b>` : ''}
+        · ${dead ? `<b class="ps-warn">💀 ${t('psDead')}</b>` : (autoAttackMode ? `<b class="ps-ok">⚔ ${t('psAutoOn')}</b>` : `<b class="ps-warn">⚠ ${t('psAutoOff')}</b>`)}</div>`;
+  }
+  if (el('ps-stats')) {
+    const c = (ico, v, l) => `<div class="ps-cell"><div class="ps-v">${ico} ${v}</div><div class="ps-l">${l}</div></div>`;
+    el('ps-stats').innerHTML = c('⚔', _psFmtNum(_ps.kills), t('psKills'))
+      + c('✨', _psFmtNum(_ps.xp), t('psXp'))
+      + c('🪙', _psFmtNum(_ps.gold), t('psGold'))
+      + c('🗽', _psFmtNum(_ps.nexum), 'Liberty')
+      + c('💎', _ps.gram ? _ps.gram.toFixed(4) : '0', 'GRAM')
+      + c('💀', _psFmtNum(_ps.deaths), t('psDeaths'));
+  }
+  if (el('ps-drops')) {
+    const list = [..._ps.drops.entries()].sort((a, b) => b[1].qty - a[1].qty);
+    el('ps-drops').innerHTML = list.length
+      ? list.map(([n, d]) => `<div class="ps-drop"><span style="color:${d.color}">${_escHtml(n)}</span><b>×${_psFmtNum(d.qty)}</b></div>`).join('')
+      : `<div class="ps-none">${t('psNoDrops')}</div>`;
+  }
+}
+
+// ─────────────────────────────────────────────────────────
 //  ПИСЬМО BUTTON — под «Класс», одна из двух наград MAIL_BONUS.
 //  Состав обеих лежит в shared/definitions.js, выдаёт claimMailBonus
 //  (server/db/repos/shop.js). См. getMailBonusBtnPos/_checkMailBonusBtnTouch,
