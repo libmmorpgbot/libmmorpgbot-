@@ -6286,3 +6286,37 @@ canvas { display:block; width:100%; height:100%; }
 .wn-btn { flex: 1; padding: 12px; border-radius: 12px; border: 0; font-size: 14px; font-weight: 900; cursor: pointer; color: #0b1018;
   background: linear-gradient(135deg, #ffd76a, #ffb547); }
 .wn-btn.ghost { flex: 0 0 48px; background: rgba(255,255,255,.08); color: #fff; font-size: 22px; padding: 8px 0; border: 1px solid rgba(255,255,255,.12); }
+
+/* ── Ролик Трона (playThroneIntro, js/ui.js) ── */
+#ti-ov { position: fixed; inset: 0; z-index: 99995; background: #000; overflow: hidden; cursor: pointer; animation: tiIn .5s ease-out; }
+#ti-ov.out { animation: tiOut .45s ease-in forwards; }
+@keyframes tiIn { from { opacity: 0; } } @keyframes tiOut { to { opacity: 0; } }
+#ti-ov.hit { animation: tiShake .45s ease-out; }
+@keyframes tiShake { 15% { transform: translate(-9px, 5px); } 30% { transform: translate(8px, -6px); } 50% { transform: translate(-5px, 3px); } 70% { transform: translate(3px, -2px); } }
+.ti-bg { position: absolute; inset: -6%; background: url('/images/loc-cards/throne.webp') center / cover; filter: brightness(.35) saturate(1.2); opacity: 0;
+  animation: tiBg 6.2s ease-out forwards; }
+@keyframes tiBg { 12% { opacity: 0; } 35% { opacity: 1; } to { opacity: 1; transform: scale(1.12); } }
+.ti-glow { position: absolute; left: 50%; top: 58%; width: 120vw; height: 70vh; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(255,190,80,.38), rgba(200,40,40,.18) 55%, transparent); opacity: 0; animation: tiGlow 6.2s ease-out forwards; }
+@keyframes tiGlow { 18% { opacity: 0; } 45% { opacity: 1; } 50% { opacity: 1.6; } to { opacity: .9; } }
+.ti-embers i { position: absolute; bottom: -10px; width: 4px; height: 4px; border-radius: 50%; background: #ffb347; box-shadow: 0 0 8px #ff7a1a;
+  animation: tiEmber linear infinite; opacity: 0; }
+@keyframes tiEmber { 10% { opacity: .9; } to { transform: translateY(-105vh) translateX(30px); opacity: 0; } }
+#ti-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ti-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 60%, #fff3c4, rgba(255,120,40,.6) 40%, transparent 70%); opacity: 0;
+  animation: tiFlash 6.2s linear forwards; pointer-events: none; }
+@keyframes tiFlash { 46% { opacity: 0; } 48% { opacity: .85; } 56% { opacity: 0; } }
+.ti-bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 2; animation: tiBar .7s ease-out both; }
+.ti-bar.top { top: 0; } .ti-bar.bot { bottom: 0; transform-origin: bottom; }
+@keyframes tiBar { from { height: 50vh; } }
+.ti-txt { position: absolute; left: 0; right: 0; bottom: 11vh; z-index: 3; text-align: center; padding: 40px 18px 18px; background: linear-gradient(transparent, rgba(0,0,0,.75) 45%); }
+.ti-eyebrow { font-size: 12px; font-weight: 800; letter-spacing: .3em; color: #ffcf6a; opacity: 0; animation: tiUp .6s 1.6s ease-out forwards; }
+.ti-title { margin-top: 6px; font-size: 30px; font-weight: 900; color: #fff4d6; letter-spacing: .02em; text-shadow: 0 0 24px rgba(255,170,60,.8), 0 3px 8px #000;
+  opacity: 0; animation: tiTitle .9s 3s ease-out forwards; }
+@keyframes tiTitle { from { opacity: 0; letter-spacing: .4em; filter: blur(6px); } to { opacity: 1; letter-spacing: .02em; filter: none; } }
+.ti-quote { margin-top: 8px; font-size: 14px; font-style: italic; color: #e7d3b0; text-shadow: 0 2px 6px #000; opacity: 0; animation: tiUp .7s 3.8s ease-out forwards; }
+.ti-chips { display: flex; justify-content: center; gap: 8px; margin-top: 12px; opacity: 0; animation: tiUp .6s 4.4s ease-out forwards; }
+.ti-chips span { font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 10px; color: #ffe6b0; background: rgba(60,20,10,.75); border: 1px solid rgba(255,190,90,.5); }
+@keyframes tiUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.ti-skip { position: absolute; right: 14px; top: calc(11vh + 10px); z-index: 4; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.6);
+  padding: 5px 10px; border: 1px solid rgba(255,255,255,.25); border-radius: 12px; background: rgba(0,0,0,.4); }

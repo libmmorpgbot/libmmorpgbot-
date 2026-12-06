@@ -1200,6 +1200,9 @@ function netConnect(onReady) {
       // Every location is its own floor now — NPCs (hub only) need rebuilding
       // on every floor load, not just the very first one.
       if (typeof initNpcs === 'function') initNpcs();
+      // Трон LIBERTY 🗽 — короткий ролик с Императором (js/ui.js playThroneIntro),
+      // когда заставка загрузки уже сошла.
+      if (dungeon.throne && typeof playThroneIntro === 'function') setTimeout(() => playThroneIntro(), 900);
     }
     if (typeof combatReset === 'function') combatReset();
     serverEnemies = (initialEnemies || []).map(e => ({ ...e, targetX: e.x, targetY: e.y }));

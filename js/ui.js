@@ -15747,6 +15747,91 @@ function _gramMsg(text, type) { _gramSay(text, type); }
 // text — consistent with the rest of the UI, which never uses emoji as an
 // icon, and the badge/eyebrow/display-font title read as a considered
 // moment rather than a plain text popup.
+// ── Ролик при входе на Трон LIBERTY 🗽 ────────────────────────────────────
+// ~6 секунд: тьма, полосы кино, зал Трона, из темноты выходит Император
+// (кадры его атласа images/pm/liberty_emperor.webp), замах — вспышка и
+// толчок, имя и реплика. Тап — пропустить. Не чаще раза в 30 минут, чтобы
+// смерть и возврат не показывали его снова и снова (js/network.js, загрузка этажа).
+const THRONE_INTRO_COOLDOWN_MS = 30 * 60 * 1000;
+let _tiRaf = 0;
+function playThroneIntro(force) {
+  if (document.getElementById('ti-ov')) return;
+  let last = 0;
+  try { last = Number(localStorage.getItem('throneIntroAt')) || 0; } catch (_) {}
+  if (!force && Date.now() - last < THRONE_INTRO_COOLDOWN_MS) return;
+  try { localStorage.setItem('throneIntroAt', String(Date.now())); } catch (_) {}
+  const d = typeof PM_SPR !== 'undefined' ? PM_SPR.liberty_emperor : null;
+  const ov = document.createElement('div');
+  ov.id = 'ti-ov';
+  ov.onclick = () => _tiEnd();
+  const embers = Array.from({ length: 26 }, () =>
+    `<i style="left:${(Math.random() * 100).toFixed(1)}%;animation-delay:${(Math.random() * 4).toFixed(2)}s;animation-duration:${(3 + Math.random() * 3).toFixed(2)}s"></i>`).join('');
+  ov.innerHTML = `<div class="ti-bg"></div><div class="ti-glow"></div><div class="ti-embers">${embers}</div>
+    <canvas id="ti-cv"></canvas><div class="ti-flash"></div>
+    <div class="ti-bar top"></div><div class="ti-bar bot"></div>
+    <div class="ti-txt">
+      <div class="ti-eyebrow">${t('tiEyebrow')}</div>
+      <div class="ti-title">${t('tiTitle')}</div>
+      <div class="ti-quote">${t('tiQuote')}</div>
+      <div class="ti-chips"><span>💀 ${t('tiChip1')}</span><span>👑 ${t('tiChip2')}</span></div>
+    </div>
+    <div class="ti-skip">${t('tiSkip')} ›</div>`;
+  document.body.appendChild(ov);
+  const cv = document.getElementById('ti-cv');
+  const ctx2 = cv.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const fit = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  fit();
+  const img = new Image();
+  img.src = '/images/pm/liberty_emperor.webp?v=' + (typeof PM_VER !== 'undefined' ? PM_VER : 1);
+  const t0 = performance.now();
+  // Раскадровка по времени (мс): 0–1200 тьма, 1200–2600 стойка (выход),
+  // 2600–3300 замах, дальше стойка; 6200 — конец.
+  const an = d ? d.an : null;
+  const frameAt = ms => {
+    if (!an) return 0;
+    const seq = (name, from) => { const [a, n, dur] = an[name]; return a + Math.min(n - 1, Math.floor((ms - from) / (dur / n))); };
+    const loop = (name, from) => { const [a, n, dur] = an[name]; return a + Math.floor(((ms - from) % dur) / (dur / n)); };
+    if (ms >= 2600 && ms < 3300) return seq('atk', 2600);
+    return loop('stance', 0);
+  };
+  let shook = false;
+  const draw = now => {
+    const ms = now - t0;
+    if (!document.getElementById('ti-ov')) return;
+    ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2.clearRect(0, 0, cv.width, cv.height);
+    if (d && img.complete && img.naturalWidth) {
+      const f = d.f, i = frameAt(ms) * 6;
+      const H = Math.min(cv.height * 0.36, cv.width * 0.75), sc = H / (d.bh || 200);
+      const appear = Math.max(0, Math.min(1, (ms - 1000) / 1400));
+      const zoom = 0.9 + 0.12 * Math.min(1, ms / 6000);
+      const cx = cv.width / 2, by = cv.height * 0.62;
+      ctx2.save();
+      ctx2.globalAlpha = appear;
+      ctx2.translate(cx, by); ctx2.scale(sc * zoom, sc * zoom);
+      // тень под ногами
+      ctx2.fillStyle = 'rgba(0,0,0,.55)';
+      ctx2.beginPath(); ctx2.ellipse(0, 0, f[i + 2] * 0.45, 14, 0, 0, Math.PI * 2); ctx2.fill();
+      ctx2.filter = `brightness(${(0.25 + 0.75 * appear).toFixed(2)})`;
+      ctx2.drawImage(img, f[i], f[i + 1], f[i + 2], f[i + 3], -f[i + 4], -f[i + 5], f[i + 2], f[i + 3]);
+      ctx2.restore();
+    }
+    if (ms > 2950 && !shook) { shook = true; ov.classList.add('hit'); }
+    if (ms > 6200) { _tiEnd(); return; }
+    _tiRaf = requestAnimationFrame(draw);
+  };
+  _tiRaf = requestAnimationFrame(draw);
+  if (typeof Sound !== 'undefined' && Sound.bossSpawn) { try { setTimeout(() => Sound.bossSpawn(), 2900); } catch (_) {} }
+}
+function _tiEnd() {
+  const ov = document.getElementById('ti-ov');
+  if (!ov || ov.classList.contains('out')) return;
+  cancelAnimationFrame(_tiRaf);
+  ov.classList.add('out');
+  setTimeout(() => ov.remove(), 450);
+}
+
 const WHATS_NEW_VERSION = 'winter2';
 // Презентация обновления: слайды листаются кнопками, точками и свайпом.
 // Картинка слайда — арт события, кадр локации или крупный значок. Кнопка
