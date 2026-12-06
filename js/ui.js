@@ -5709,7 +5709,7 @@ function enterPowerSave() {
       <div id="ps-time" class="ps-time">0:00</div>
       <div id="ps-status" class="ps-status"></div>
       <div id="ps-stats" class="ps-stats"></div>
-      <div class="ps-sub">${t('psDrops')}</div>
+      <div class="ps-sub">${t('psDrops')} <span id="ps-drop-n" class="ps-dn"></span></div>
       <div id="ps-drops" class="ps-drops"></div>
       <button class="ps-exit" onclick="exitPowerSave()">${t('psExit')}</button>
     </div>`;
@@ -5726,10 +5726,22 @@ function exitPowerSave() {
     showEventBossBanner(tVars('psSummary', { t: _psFmtTime(Date.now() - _ps.start), k: _psFmtNum(_ps.kills), xp: _psFmtNum(_ps.xp) }), '#aab4ff');
   }
 }
-function _psAddDrop(name, qty, color) {
-  const d = _ps.drops.get(name) || { qty: 0, color };
+// Дроп копится по id предмета: { def, qty, rarity, first }. def — строка
+// каталога (картинка, имя), чтобы плитка рисовалась той же иконкой, что в сумке.
+function _psAddDrop(id, qty, extra) {
+  const key = String(id || (extra && extra.name) || '?');
+  let d = _ps.drops.get(key);
+  if (!d) {
+    const cat = (typeof ITEM_DEF !== 'undefined' && ITEM_DEF.find(x => x.id === id))
+      || (typeof BOX_DEF !== 'undefined' && BOX_DEF.find(x => x.id === id))
+      || (typeof CRAFT_MATS !== 'undefined' && CRAFT_MATS.find(x => x.id === id)) || null;
+    const def = Object.assign({}, cat || {}, extra || {}, { id });
+    d = { def, qty: 0, rarity: def.rarity || 'common', first: Date.now() };
+    _ps.drops.set(key, d);
+  }
   d.qty += Math.max(1, Math.floor(Number(qty) || 1));
-  _ps.drops.set(name, d);
+  d.last = Date.now();
+  _ps.lastDrop = key;
 }
 // Каждая награда за убийство (_applyKillReward, js/network.js).
 function psOnReward(d) {
@@ -5739,12 +5751,11 @@ function psOnReward(d) {
   _ps.gold += Number(d.gold) || 0;
   _ps.nexum += Number(d.nexum) || 0;
   _ps.gram += Number(d.gram) || 0;
-  (d.items || []).forEach(it => _psAddDrop(it.name, it.qty, (typeof RARITY_COLOR !== 'undefined' && RARITY_COLOR[it.rarity]) || '#c4a276'));
-  const box = id => { const b = typeof BOX_DEF !== 'undefined' && BOX_DEF.find(x => x.id === id); return b ? b.name : id; };
-  if (d.boxUncommon) _psAddDrop(box('box_uncommon'), d.boxUncommon, '#98e456');
-  if (d.boxRare) _psAddDrop(box('box_rare'), d.boxRare, '#ffe0a8');
-  if (d.normStone) _psAddDrop(t('enchantStoneLbl'), d.normStone, '#ffaa88');
-  if (d.blessStone) _psAddDrop(t('safeStoneLbl'), d.blessStone, '#ded0ff');
+  (d.items || []).forEach(it => _psAddDrop(it.id, it.qty, it));
+  if (d.boxUncommon) _psAddDrop('box_uncommon', d.boxUncommon);
+  if (d.boxRare) _psAddDrop('box_rare', d.boxRare);
+  if (d.normStone) _psAddDrop('norm_stone', d.normStone);
+  if (d.blessStone) _psAddDrop('bless_stone', d.blessStone);
 }
 function _psRender() {
   if (!_psOn || !_ps) return;
@@ -5756,23 +5767,43 @@ function _psRender() {
   if (el('ps-status') && player) {
     const hp = player.maxHp > 0 ? Math.max(0, Math.min(1, player.hp / player.maxHp)) : 0;
     const lvlUp = (player.level || 1) - _ps.lvl0;
+    const xpP = player.xpNext ? Math.max(0, Math.min(1, player.xp / player.xpNext)) : 0;
+    const xpLeft = player.xpNext ? Math.max(0, player.xpNext - player.xp) : 0;
+    const xpH = _ps.xp / Math.max(1 / 60, (Date.now() - _ps.start) / 3600e3);
+    const eta = xpLeft && xpH > 0 ? _psFmtTime(xpLeft / xpH * 3600e3) : '';
     el('ps-status').innerHTML = `<div class="ps-hp"><i style="width:${Math.round(hp * 100)}%"></i><span>❤ ${_psFmtNum(Math.max(0, player.hp))} / ${_psFmtNum(player.maxHp)}</span></div>
+      <div class="ps-hp ps-xpb"><i style="width:${(xpP * 100).toFixed(1)}%"></i><span>✨ ${(xpP * 100).toFixed(1)}%${eta ? ` · ${tVars('psLvlEta', { t: eta })}` : ''}</span></div>
       <div class="ps-line">${t('lvlAbbrevPs')} ${player.level || 1}${lvlUp > 0 ? ` <b class="ps-up">+${lvlUp}</b>` : ''}
         · ${dead ? `<b class="ps-warn">💀 ${t('psDead')}</b>` : (autoAttackMode ? `<b class="ps-ok">⚔ ${t('psAutoOn')}</b>` : `<b class="ps-warn">⚠ ${t('psAutoOff')}</b>`)}</div>`;
   }
+  const hours = Math.max(1 / 60, (Date.now() - _ps.start) / 3600e3);
+  const perH = v => _psFmtNum(v / hours);
   if (el('ps-stats')) {
-    const c = (ico, v, l) => `<div class="ps-cell"><div class="ps-v">${ico} ${v}</div><div class="ps-l">${l}</div></div>`;
-    el('ps-stats').innerHTML = c('⚔', _psFmtNum(_ps.kills), t('psKills'))
-      + c('✨', _psFmtNum(_ps.xp), t('psXp'))
-      + c('🪙', _psFmtNum(_ps.gold), t('psGold'))
-      + c('🗽', _psFmtNum(_ps.nexum), 'Liberty')
-      + c('💎', _ps.gram ? _ps.gram.toFixed(4) : '0', 'GRAM')
+    const c = (ico, v, l, h) => `<div class="ps-cell"><div class="ps-v">${ico} ${v}</div><div class="ps-l">${l}</div>${h != null ? `<div class="ps-h">${h} ${t('psPerHour')}</div>` : ''}</div>`;
+    el('ps-stats').innerHTML = c('⚔', _psFmtNum(_ps.kills), t('psKills'), perH(_ps.kills))
+      + c('✨', _psFmtNum(_ps.xp), t('psXp'), perH(_ps.xp))
+      + c('🪙', _psFmtNum(_ps.gold), t('psGold'), perH(_ps.gold))
+      + c('🗽', _psFmtNum(_ps.nexum), 'Liberty', perH(_ps.nexum))
+      + c('💎', _ps.gram ? _ps.gram.toFixed(4) : '0', 'GRAM', _ps.gram ? (_ps.gram / hours).toFixed(4) : '0')
       + c('💀', _psFmtNum(_ps.deaths), t('psDeaths'));
   }
   if (el('ps-drops')) {
-    const list = [..._ps.drops.entries()].sort((a, b) => b[1].qty - a[1].qty);
+    const RO = ['legendary', 'epic', 'rare', 'uncommon', 'common'];
+    const list = [..._ps.drops.entries()].sort((a, b) =>
+      (RO.indexOf(a[1].rarity) - RO.indexOf(b[1].rarity)) || (b[1].qty - a[1].qty));
+    const total = list.reduce((n, [, d]) => n + d.qty, 0);
+    if (el('ps-drop-n')) el('ps-drop-n').textContent = total ? `${_psFmtNum(total)} · ${list.length} ${t('psKinds')}` : '';
+    const col = r => (typeof RARITY_COLOR !== 'undefined' && RARITY_COLOR[r]) || '#9a8f7c';
     el('ps-drops').innerHTML = list.length
-      ? list.map(([n, d]) => `<div class="ps-drop"><span style="color:${d.color}">${_escHtml(n)}</span><b>×${_psFmtNum(d.qty)}</b></div>`).join('')
+      ? list.map(([k, d]) => {
+        const c = col(d.rarity);
+        const icon = d.def.img || d.def.skillKey || d.def.advSkillKey || d.def.slot === 'rune'
+          ? (typeof _itemIcon === 'function' ? _itemIcon(d.def, 34) : `<img src="${d.def.img}" width="34" height="34">`)
+          : '<span class="ps-q">❔</span>';
+        return `<div class="ps-tile${k === _ps.lastDrop ? ' ps-new' : ''}" style="--rc:${c}" title="${_escHtml(d.def.name || k)}">
+            <div class="ps-ic">${icon}<b class="ps-qty">×${_psFmtNum(d.qty)}</b></div>
+            <div class="ps-nm" style="color:${c}">${_escHtml(d.def.name || k)}</div></div>`;
+      }).join('')
       : `<div class="ps-none">${t('psNoDrops')}</div>`;
   }
 }
@@ -10459,7 +10490,7 @@ function _arena3Model() {
 // covers the gap between rounds (see server/game/tournament.js's file header)
 // where this player is neither actively fighting nor free to register again.
 function _tournamentModel() {
-  const st = (typeof _trState !== 'undefined' && _trState) || { phase: 'idle', nextAt: 0, queued: 0, needed: TOURNAMENT_SIZE, live: false, minLevel: TOURNAMENT_MIN_LEVEL, round: 0, totalRounds: 10, gapEndAt: 0 };
+  const st = (typeof _trState !== 'undefined' && _trState) || { phase: 'idle', nextAt: 0, queued: 0, needed: TOURNAMENT_SIZE, live: false, minLevel: TOURNAMENT_MIN_LEVEL, round: 0, totalRounds: 8, gapEndAt: 0 };
   const inMatch = typeof _trInMatch !== 'undefined' && _trInMatch;
   const alive = typeof _trAlive !== 'undefined' && _trAlive;
   const open = st.phase === 'reg';
@@ -10593,9 +10624,8 @@ function _tourTagClass(tag) {
 // этапы и бои по раундам, свои бои подсвечены; «Рейтинг» — пьедестал, своё
 // место и общий список (+1 за любую победу, +5 за победу в турнире).
 const _TRX_ROUND_NAME = {
-  1: '1/16 финала', 2: '1/8 финала', 3: 'Четвертьфинал', 4: 'Полуфинал верха',
-  5: 'Финал верха', 6: 'Нижняя сетка', 7: 'Нижняя сетка', 8: 'Полуфинал низа',
-  9: 'Финал низа', 10: 'Гранд-финал',
+  1: '1/8 финала', 2: 'Четвертьфинал', 3: 'Полуфинал верха', 4: 'Финал верха',
+  5: 'Нижняя сетка', 6: 'Полуфинал низа', 7: 'Финал низа', 8: 'Гранд-финал',
 };
 const _TRX_TROPHY = `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
   <defs><linearGradient id="trxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#f0b84a"/><stop offset="1" stop-color="#b47a1c"/></linearGradient></defs>
@@ -10605,7 +10635,7 @@ const _TRX_TROPHY = `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden
   <path d="M32 13l2 4.2 4.6.6-3.3 3.2.8 4.6L32 23.4l-4.1 2.2.8-4.6-3.3-3.2 4.6-.6z" fill="#fff6d6" opacity=".9"/></svg>`;
 
 function _trxState() {
-  return (typeof _trState !== 'undefined' && _trState) || { phase: 'idle', nextAt: 0, queued: 0, needed: TOURNAMENT_SIZE, live: false, minLevel: TOURNAMENT_MIN_LEVEL, round: 0, totalRounds: 10, bracket: [] };
+  return (typeof _trState !== 'undefined' && _trState) || { phase: 'idle', nextAt: 0, queued: 0, needed: TOURNAMENT_SIZE, live: false, minLevel: TOURNAMENT_MIN_LEVEL, round: 0, totalRounds: 8, bracket: [] };
 }
 function _trxMe() { return (typeof netUsername !== 'undefined' && netUsername) || (player && player.username) || ''; }
 
@@ -10658,7 +10688,7 @@ function _trxRegHTML() {
         <div><span>Уровень</span><b>${st.minLevel || TOURNAMENT_MIN_LEVEL}+</b></div>
         <div><span>Бой</span><b>1 минута</b></div>
         <div><span>Ничья</span><b>по урону</b></div>
-        <div><span>Раундов</span><b>${st.totalRounds || 10}</b></div>
+        <div><span>Раундов</span><b>${st.totalRounds || 8}</b></div>
       </div>
     </div>`;
 }
@@ -10666,7 +10696,7 @@ function _trxRegHTML() {
 function _trxBracketHTML() {
   const st = _trxState();
   const bracket = Array.isArray(st.bracket) ? st.bracket : [];
-  const total = st.totalRounds || 10;
+  const total = st.totalRounds || 8;
   const cur = st.phase === 'live' ? st.round : (bracket.length ? total + 1 : 0);
   const steps = Array.from({ length: total }, (_, i) => {
     const r = i + 1;
