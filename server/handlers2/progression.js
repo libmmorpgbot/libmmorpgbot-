@@ -30,7 +30,7 @@ const {
   SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS,
   SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS, DISASSEMBLE_BATCH_MAX,
-  SNOW_PROOF_URL_MAX,
+  FROST_TASK_URL_MAX,
 } = require('../../shared/definitions');
 const shop = require('../shop');
 const ach = require('../achievements');
@@ -759,28 +759,34 @@ module.exports = function registerProgression(s, safeOn) {
     s.socket.emit('frostRatingData', { ...res, delivered: got.delivered,
       status: require('../game/snowman').publicStatus(), shop: await frost.shopState(t, pid),
       rush: require('../game/snowrush').publicStatus(),
-      proof: await require('../db/repos/snowevents').proofState(t, pid) });
+      tasks: await require('../db/repos/frosttasks').state(t, pid) });
   }));
   safeOn('snowRushStatus', () => {
     s.socket.emit('snowRush', require('../game/snowrush').publicStatus());
   });
-  // Задание «Мороза»: ссылка на свой комментарий с упоминанием игры. В базе
-  // только заявка; ссылка уходит админам в Telegram (server/snow-proof-cards.js),
-  // где её и проверяют.
-  safeOn('snowProofSubmit', ({ url } = {}) => s.act('snowProofSubmit', 'snowProofError', async (t, pid) => {
+  // Задания «Мороза» (repos/frosttasks.js). Ежедневные выполняются сами
+  // (чат LIBERTY 🗽 — server/routes/tg-webhook.js, стикер и вещь в чате — свои
+  // обработчики), здесь только «забрать». Еженедельные — ссылка на комментарий,
+  // её проверяет админ в Telegram (server/snow-proof-cards.js).
+  safeOn('frostTaskClaim', ({ id } = {}) => s.act('frostTaskClaim', 'frostTaskError', async (t, pid) => {
+    const ft = require('../db/repos/frosttasks');
+    const res = await ft.claim(t, pid, String(id || ''));
+    if (res.delivered > 0) await s.pushItems(t);
+    s.socket.emit('frostTaskDone', { taskId: res.taskId, qty: res.qty, pending: res.pending || 0, tasks: await ft.state(t, pid) });
+    return res;
+  }, r => r && { задание: r.taskId, снежинки: r.qty }));
+  safeOn('frostTaskLink', ({ id, url } = {}) => s.act('frostTaskLink', 'frostTaskError', async (t, pid) => {
     const link = typeof url === 'string' ? url.trim() : '';
-    let ok = false;
-    try { const u = new URL(link); ok = (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && u.hostname.includes('.'); } catch { ok = false; }
-    if (!ok || link.length > SNOW_PROOF_URL_MAX) {
-      throw Object.assign(new Error('bad_url'), { userMessage: 'Нужна ссылка на комментарий (https://…)', code: 'bad_url' });
+    if (link.length > FROST_TASK_URL_MAX) {
+      throw Object.assign(new Error('bad_url'), { userMessage: 'Слишком длинная ссылка', code: 'bad_url' });
     }
-    const snow = require('../db/repos/snowevents');
-    await snow.submitProof(t, pid);
-    s.socket.emit('snowProofSent', { proof: await snow.proofState(t, pid) });
-    const r = { playerId: pid, username: s.username, telegramId: s.telegramId, url: link };
+    const ft = require('../db/repos/frosttasks');
+    const res = await ft.submit(t, pid, String(id || ''), link);
+    s.socket.emit('frostTaskSent', { taskId: res.taskId, tasks: await ft.state(t, pid) });
+    const r = { playerId: pid, username: s.username, telegramId: s.telegramId, url: res.url, taskId: res.taskId, period: res.period };
     setImmediate(() => { require('../snow-proof-cards').postProof(r).catch(() => {}); });
-    return { url: link };
-  }, r => r && { ссылка: r.url }));
+    return res;
+  }, r => r && { задание: r.taskId, ссылка: r.url }));
   // Магазин снежинок (repos/frost.js buy). Снежинки и товар — свежим рюкзаком,
   // очки навыков — свежими статами; крутка — тем же gachaResult, что баннер.
   safeOn('frostShopBuy', ({ id, qty } = {}) => s.act('frostShopBuy', 'frostShopError', async (t, pid) => {

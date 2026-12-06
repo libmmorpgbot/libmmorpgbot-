@@ -1800,7 +1800,7 @@ async function boot() {
         sk.emit('friendEventDecided', d);
       }
     },
-    // Админ решил фото задания «Мороза» (server/snow-proof-cards.js).
+    // Админ решил ссылку задания «Мороза» (server/snow-proof-cards.js).
     notifySnowProof: async (playerId, d) => {
       for (const sk of io.sockets.sockets.values()) {
         if (!sk.data || Number(sk.data.playerId) !== Number(playerId)) continue;

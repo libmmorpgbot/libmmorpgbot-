@@ -852,10 +852,40 @@ function snowRushPrize(rank) {
   const p = SNOW_RUSH_PRIZES.find(x => rank >= x.from && rank <= x.to);
   return p ? p.qty : SNOW_RUSH_PARTICIPANT;
 }
-// Задание «Мороза»: ссылка на свой комментарий в любом паблике с упоминанием
-// игры LIBERTY — после проверки админом SNOW_PROOF_REWARD снежинок, один раз.
-const SNOW_PROOF_REWARD = 30;
-const SNOW_PROOF_URL_MAX = 300;
+// ── Задания «Мороза» (окно «Мороз», repos/frosttasks.js) ───────────────────
+// Ежедневные засчитываются сами (день — по МСК, seasonDayKey), награду игрок
+// забирает кнопкой:
+//   tg_msg    — написать в чат LIBERTY 🗽 (Telegram-группа, FROST_TG_CHAT;
+//               видит игровой бот, server/routes/tg-webhook.js)
+//   tg_react  — поставить реакцию в том же чате
+//   sticker   — показать стикер в игре (handlers2/world.js 'sticker')
+//   show_item — показать вещь в игровом чате (handlers2/social.js 'chat')
+// Еженедельные (неделя — с понедельника МСК, seasonWeekKey): ссылка на свой
+// комментарий с упоминанием LIBERTY в соцсети; проверяет админ кнопкой в
+// Telegram (server/snow-proof-cards.js), принято — награда сразу, отклонено —
+// можно прислать другую ссылку. hosts — допустимые сайты ссылки.
+const FROST_TG_CHAT = 'libbchat';
+const FROST_TASK_URL_MAX = 300;
+const FROST_TASKS = [
+  { id: 'tg_msg',    kind: 'daily',  reward: 3,  name: 'Написать в чат LIBERTY 🗽' },
+  { id: 'tg_react',  kind: 'daily',  reward: 3,  name: 'Реакция в чате LIBERTY 🗽' },
+  { id: 'sticker',   kind: 'daily',  reward: 3,  name: 'Стикер в игре' },
+  { id: 'show_item', kind: 'daily',  reward: 3,  name: 'Показать вещь в игровом чате' },
+  { id: 'cm_x',      kind: 'weekly', reward: 10, name: 'Комментарий в X (Twitter)', hosts: ['x.com', 'twitter.com'] },
+  { id: 'cm_yt',     kind: 'weekly', reward: 10, name: 'Комментарий на YouTube',    hosts: ['youtube.com', 'youtu.be'] },
+  { id: 'cm_fb',     kind: 'weekly', reward: 10, name: 'Комментарий в Facebook',    hosts: ['facebook.com', 'fb.com', 'fb.watch'] },
+  { id: 'cm_tg',     kind: 'weekly', reward: 10, name: 'Комментарий в Telegram',    hosts: ['t.me', 'telegram.me'] },
+];
+function frostTask(id) { return FROST_TASKS.find(x => x.id === id) || null; }
+// Подходит ли ссылка заданию: http(s), сайт из hosts (и его поддомены).
+function frostTaskUrlOk(id, url) {
+  const task = frostTask(id);
+  if (!task || !task.hosts || typeof url !== 'string' || url.length > FROST_TASK_URL_MAX) return false;
+  let u; try { u = new URL(url.trim()); } catch (e) { return false; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  const h = u.hostname.toLowerCase();
+  return task.hosts.some(x => h === x || h.endsWith('.' + x)) && (u.pathname.length > 1 || u.search.length > 1);
+}
 
 // Магазин снежинок (окно «Мороз», repos/frost.js buy): снежинки из рюкзака
 // меняются на товар. Цена — за одну штуку товара. Каждого товара — не больше
@@ -5903,7 +5933,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
-  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, SNOW_PROOF_REWARD, SNOW_PROOF_URL_MAX,
+  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, FROST_TG_CHAT, FROST_TASK_URL_MAX, FROST_TASKS, frostTask, frostTaskUrlOk,
   SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer, FROST_DAILY_PRIZES, frostDailyPrize,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,

@@ -1269,6 +1269,12 @@ module.exports = function registerWorld(s, safeOn, deps) {
     if (now - (s._stickerAt || 0) < STICKER_COOLDOWN_MS) return;
     s._stickerAt = now;
     s.emitNearby(me.x, me.y, 'sticker', { sid: s.socket.id, id });
+    // «Мороз», ежедневное: стикер в игре. Вне транзакции — повтор за день ничего не меняет.
+    if (s.playerId) {
+      require('../db/repos/frosttasks').mark(null, s.playerId, 'sticker')
+        .then(fresh => { if (fresh) s.socket.emit('frostTaskReady', { taskId: 'sticker' }); })
+        .catch(() => {});
+    }
   });
 
   // Только вид: какую анимацию навыка показать тем, кто видит игрока. Урон и

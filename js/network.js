@@ -5093,10 +5093,15 @@ function netEliteRating() {
 function netFrostRating() {
   if (socket?.connected) socket.emit('frostRating');
 }
-// Задание «Мороза»: ссылка на свой комментарий с упоминанием игры.
-function netSnowProofSubmit(url) {
+// Задания «Мороза»: забрать награду ежедневного, прислать ссылку еженедельного.
+function netFrostTaskClaim(id) {
   if (!socket?.connected) return false;
-  socket.emit('snowProofSubmit', { url });
+  socket.emit('frostTaskClaim', { id });
+  return true;
+}
+function netFrostTaskLink(id, url) {
+  if (!socket?.connected) return false;
+  socket.emit('frostTaskLink', { id, url });
   return true;
 }
 // Магазин снежинок: купить qty штук товара (у крутки — 1 или 10).
@@ -6256,8 +6261,10 @@ function _initGramHandlers(s) {
   // server/snow-proof-cards.js).
   s.on('snowRush', (st) => { if (typeof onSnowRush === 'function') onSnowRush(st || {}); });
   s.on('snowRushKill', (d) => { if (typeof onSnowRushKill === 'function') onSnowRushKill(d || {}); });
-  s.on('snowProofSent', (d) => { if (typeof onSnowProofSent === 'function') onSnowProofSent(d || {}); });
-  s.on('snowProofError', ({ msg } = {}) => { if (typeof onSnowProofError === 'function') onSnowProofError(msg); });
+  s.on('frostTaskDone', (d) => { if (typeof onFrostTaskDone === 'function') onFrostTaskDone(d || {}); });
+  s.on('frostTaskSent', (d) => { if (typeof onFrostTaskSent === 'function') onFrostTaskSent(d || {}); });
+  s.on('frostTaskReady', (d) => { if (typeof onFrostTaskReady === 'function') onFrostTaskReady(d || {}); });
+  s.on('frostTaskError', ({ msg } = {}) => { if (typeof onFrostTaskError === 'function') onFrostTaskError(msg); });
   s.on('snowProofDecided', (d) => { if (typeof onSnowProofDecided === 'function') onSnowProofDecided(d || {}); });
   s.on('frostShopResult', (d) => {
     if (typeof onFrostShopResult === 'function') onFrostShopResult(d || {});

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// ── «Снеговики» (ежедневное событие) и задание «ссылка на комментарий» ──────────
+// ── «Снеговики» (ежедневное событие) и задания «Мороза» ─────────────────────────
 //
 //   DATABASE_URL=... node dev/snow-events-check.js
 //
@@ -86,30 +86,56 @@ const ok = (c, name, got) => {
       'снежинки легли в рюкзак по местам', [await bag(ids[0]), await bag(ids[1]), await bag(ids[4]), await bag(ids[11])]);
     ok(await snow.payRush(day, scores) === null, 'тот же день второй раз не платится');
 
-    console.log('\n── задание: ссылка на комментарий ──');
-    const pid = ids[5]; const before = await bag(pid);
-    ok((await tx(t => snow.proofState(t, pid))).status === null, 'сначала задание не начато');
-    await tx(t => snow.submitProof(t, pid));
-    ok((await tx(t => snow.proofState(t, pid))).status === 'pending', 'ссылка отправлена — на проверке');
-    let dup = null; try { await tx(t => snow.submitProof(t, pid)); } catch (e) { dup = e.userMessage; }
-    ok(dup === 'Заявка уже на проверке', 'вторая ссылка во время проверки не принимается', dup);
-    await tx(t => snow.decideProof(t, pid, false, 'adm'));
-    ok((await tx(t => snow.proofState(t, pid))).status === 'rejected' && await bag(pid) === before, 'отклонено — без награды');
-    await tx(t => snow.submitProof(t, pid));
-    const dec = await tx(t => snow.decideProof(t, pid, true, 'adm'));
-    ok(dec && dec.approved && await bag(pid) === before + D.SNOW_PROOF_REWARD, `принято — ${D.SNOW_PROOF_REWARD} снежинок`, await bag(pid) - before);
-    ok(await tx(t => snow.decideProof(t, pid, true, 'adm')) === null && await bag(pid) === before + D.SNOW_PROOF_REWARD, 'повторное нажатие ничего не выдаёт');
-    let again = null; try { await tx(t => snow.submitProof(t, pid)); } catch (e) { again = e.userMessage; }
-    ok(again === 'Награда за задание уже получена', 'после награды задание закрыто', again);
+    console.log('\n── задания «Мороза»: ежедневные ──');
+    const ft = require('../server/db/repos/frosttasks');
+    const pid = ids[5]; let before = await bag(pid);
+    const now = Date.UTC(2026, 11, 8, 12);
+    const st0 = await tx(t => ft.state(t, pid, now));
+    ok(st0.tasks.length === 8 && st0.tasks.every(x => x.status === null), '8 заданий, все не начаты', st0.tasks.length);
+    let err = null; try { await tx(t => ft.claim(t, pid, 'sticker', now)); } catch (e) { err = e.userMessage; }
+    ok(err === 'Задание ещё не выполнено', 'невыполненное не забрать', err);
+    ok(await ft.mark(null, pid, 'sticker', now) === true && await ft.mark(null, pid, 'sticker', now) === false, 'стикер отмечен один раз за день');
+    const c = await tx(t => ft.claim(t, pid, 'sticker', now));
+    ok(c.qty === 3 && await bag(pid) === before + 3, 'забрал — +3 снежинки', await bag(pid) - before);
+    err = null; try { await tx(t => ft.claim(t, pid, 'sticker', now)); } catch (e) { err = e.userMessage; }
+    ok(err === 'Награда уже получена', 'второй раз за день — нет', err);
+    ok(await ft.mark(null, pid, 'sticker', now + 864e5) === true, 'на следующий день — снова');
+    ok(await ft.mark(null, pid, 'cm_x', now) === false, 'еженедельное само не отмечается');
+
+    console.log('\n── задания «Мороза»: еженедельные ──');
+    before = await bag(pid);
+    err = null; try { await tx(t => ft.submit(t, pid, 'cm_yt', 'https://t.me/x/1', now)); } catch (e) { err = e.code; }
+    ok(err === 'bad_url', 'ссылка не той сети не принимается', err);
+    const sub = await tx(t => ft.submit(t, pid, 'cm_yt', 'https://www.youtube.com/watch?v=abc&lc=Ugx', now));
+    ok((await tx(t => ft.state(t, pid, now))).tasks.find(x => x.id === 'cm_yt').status === 'pending', 'YouTube — на проверке');
+    err = null; try { await tx(t => ft.submit(t, pid, 'cm_yt', 'https://youtu.be/abc', now)); } catch (e) { err = e.code; }
+    ok(err === 'pending', 'вторая ссылка во время проверки — нет', err);
+    await tx(t => ft.decide(t, pid, 'cm_yt', sub.period, false, 'adm'));
+    ok(await bag(pid) === before, 'отклонено — без награды');
+    await tx(t => ft.submit(t, pid, 'cm_yt', 'https://youtu.be/abc', now));
+    const dec = await tx(t => ft.decide(t, pid, 'cm_yt', sub.period, true, 'adm'));
+    ok(dec && dec.approved && await bag(pid) === before + 10, 'принято — 10 снежинок', await bag(pid) - before);
+    ok(await tx(t => ft.decide(t, pid, 'cm_yt', sub.period, true, 'adm')) === null && await bag(pid) === before + 10, 'повторное нажатие ничего не выдаёт');
+    err = null; try { await tx(t => ft.submit(t, pid, 'cm_yt', 'https://youtu.be/q', now)); } catch (e) { err = e.code; }
+    ok(err === 'done', 'на этой неделе закрыто', err);
+    const next = await tx(t => ft.submit(t, pid, 'cm_yt', 'https://youtu.be/q', now + 7 * 864e5));
+    ok(next.period !== sub.period, 'через неделю — снова можно', [sub.period, next.period]);
+    const cards = require('../server/snow-proof-cards');
+    const b = cards.buttons({ playerId: pid, taskId: 'cm_yt', period: sub.period })[0][0].callback_data;
+    ok(/^sp:ok:\d+:5:[\w-]+$/.test(b) && b.length <= 64, 'кнопка админа: игрок, задание, неделя (≤64 байт)', b);
+    await query(null, 'DELETE FROM frost_tasks WHERE player_id = $1', [pid]);
 
     await query(null, 'DELETE FROM snow_rush_runs WHERE day = $1', [day]);
     await query(null, 'DELETE FROM players WHERE id = ANY($1::bigint[])', [ids]).catch(() => {});
     await close();
   }
 
-  const prog = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/progression.js'), 'utf8');
-  ok(/safeOn\('snowProofSubmit', \(\{ url \} = \{\}\)/.test(prog) && !/data:image/.test(prog), 'задание принимает ссылку, а не фото');
   const src = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/world.js'), 'utf8');
+  const prog = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/progression.js'), 'utf8');
+  ok(/safeOn\('frostTaskClaim'/.test(prog) && /safeOn\('frostTaskLink'/.test(prog), 'есть «забрать» и «ссылка» для заданий');
+  const hook = require('fs').readFileSync(require('path').join(__dirname, '../server/routes/tg-webhook.js'), 'utf8');
+  ok(/'tg_msg'/.test(hook) && /'tg_react'/.test(hook), 'чат LIBERTY 🗽: сообщение и реакция отмечают задания');
+  ok(/mark\(null, s\.playerId, 'sticker'\)/.test(src), 'стикер в игре отмечает задание');
   ok(/if \(result\.snowRush\) \{[\s\S]{0,200}registerKill/.test(src), 'добивание идёт в зачёт события, без снежинок большого снеговика');
   console.log(`\n  ${pass} прошло, ${fail} упало\n`);
   process.exit(fail ? 1 : 0);

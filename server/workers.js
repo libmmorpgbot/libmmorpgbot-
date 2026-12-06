@@ -231,7 +231,7 @@ async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward,
   // Заявки на награды «Дружбы» — `fr:` (server/friend-cards.js).
   if (await friendCards.handleCallback(cq, { notify: notifyFriendReward }) !== null) return;
 
-  // Задание «Мороза»: фото комментария — `sp:` (server/snow-proof-cards.js).
+  // Еженедельные задания «Мороза»: ссылки на комментарии — `sp:` (server/snow-proof-cards.js).
   if (await snowProofCards.handleCallback(cq, { notify: notifySnowProof }) !== null) return;
 
   const handled = await cards.handleWithdrawCallback(cq, {

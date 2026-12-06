@@ -1,16 +1,16 @@
 'use strict';
-// ── Снеговики (ежедневное событие) и задание «ссылка на комментарий» ─────────────
+// ── Снеговики (ежедневное событие) ───────────────────────────────────────────
 // Таблицы — миграция 064. Снежинки выдаются тем же путём, что за снеговика
 // (repos/frost.js): в рюкзак, а при полном — в frost_rating.pending, откуда их
 // доставит следующая выдача или открытие окна «Мороз».
 
 const { query, tx, hasColumn } = require('../index');
 const items = require('./items');
-const { snowRushPrize, SNOW_PROOF_REWARD } = require('../../../shared/definitions');
+const { snowRushPrize } = require('../../../shared/definitions');
 
 const ITEM = 'snowflake';
 
-async function ready() { return hasColumn('snow_proofs', 'status'); }
+async function ready() { return hasColumn('snow_rush_results', 'kills'); }
 
 // Снежинки игроку внутри транзакции вызывающего. Возвращает { delivered, pending }.
 async function grantSnowflakes(db, playerId, qty, source, sourceRef) {
@@ -54,35 +54,4 @@ async function payRush(day, scores) {
   });
 }
 
-// ── задание: ссылка на комментарий ───────────────────────────────────────────────
-async function proofState(db, playerId) {
-  if (!await ready()) return { ready: false, status: null };
-  const { rows } = await query(db, 'SELECT status FROM snow_proofs WHERE player_id = $1', [playerId]);
-  return { ready: true, status: rows.length ? rows[0].status : null, reward: SNOW_PROOF_REWARD };
-}
-
-// Новая заявка. Ошибка с userMessage — отказ игроку.
-async function submitProof(db, playerId) {
-  if (!await ready()) { const e = new Error('closed'); e.userMessage = 'Задание временно недоступно'; throw e; }
-  const { rows } = await query(db, 'SELECT status FROM snow_proofs WHERE player_id = $1 FOR UPDATE', [playerId]);
-  const st = rows.length ? rows[0].status : null;
-  if (st === 'approved') { const e = new Error('done'); e.userMessage = 'Награда за задание уже получена'; throw e; }
-  if (st === 'pending') { const e = new Error('pending'); e.userMessage = 'Заявка уже на проверке'; throw e; }
-  await query(db, `INSERT INTO snow_proofs (player_id, status) VALUES ($1, 'pending')
-    ON CONFLICT (player_id) DO UPDATE SET status = 'pending', tries = snow_proofs.tries + 1,
-      created_at = now(), decided_at = NULL, admin = NULL`, [playerId]);
-  return { status: 'pending' };
-}
-
-// Решение админа. null — заявки в ожидании нет (уже решена).
-async function decideProof(db, playerId, approve, admin) {
-  await items.lockPlayer(db, playerId);
-  const { rowCount } = await query(db, `UPDATE snow_proofs SET status = $2, decided_at = now(), admin = $3
-    WHERE player_id = $1 AND status = 'pending'`, [playerId, approve ? 'approved' : 'rejected', String(admin || '')]);
-  if (!rowCount) return null;
-  if (!approve) return { approved: false };
-  const g = await grantSnowflakes(db, playerId, SNOW_PROOF_REWARD, 'snow_proof', `proof:${playerId}`);
-  return { approved: true, qty: SNOW_PROOF_REWARD, ...g };
-}
-
-module.exports = { ready, grantSnowflakes, payRush, proofState, submitProof, decideProof };
+module.exports = { ready, grantSnowflakes, payRush };

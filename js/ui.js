@@ -6424,7 +6424,7 @@ function onFrostRatingData(data) {
   if (data && data.shop !== undefined) _frostShopState = data.shop;
   if (data && data.status) onSnowmanStatus(data.status);
   if (data && data.rush) onSnowRush(data.rush);
-  if (data && data.proof) { _snowProof = data.proof; _spRender(); }
+  if (data && data.tasks) onFrostTasks(data.tasks);
   const list = document.getElementById('frost-list');
   if (list) list.innerHTML = data && data.ready === false ? `<div class="rating-empty">${t('frostNotReady')}</div>` : _frostRatingHtml(data);
   if (data && data.delivered > 0) showEventBossBanner(tVars('frostDeliveredMsg', { n: data.delivered }), '#7fd4ff');
@@ -6615,56 +6615,96 @@ function _srRenderBox() {
   if (el) el.innerHTML = _srBoxHtml();
 }
 
-// ── Задание: ссылка на комментарий (server/snow-proof-cards.js) ────────────
-let _snowProof = null;       // { status: null | pending | approved | rejected, reward }
-let _snowProofBusy = false;
-function _spHtml() {
-  const st = _snowProof || {};
-  const reward = st.reward || SNOW_PROOF_REWARD;
-  let state = '', form = '';
-  if (st.status === 'approved') state = `<div class="frp-sp-ok">✅ ${t('snowProofDone')}</div>`;
-  else if (st.status === 'pending') state = `<div class="frp-sp-wait">⏳ ${t('snowProofPending')}</div>`;
-  else {
-    if (st.status === 'rejected') state = `<div class="frp-sp-no">🚫 ${t('snowProofRejected')}</div>`;
-    form = `<input id="snow-proof-url" class="frp-sp-input" type="url" inputmode="url" maxlength="${SNOW_PROOF_URL_MAX}"
-        placeholder="https://t.me/…" autocomplete="off" onkeydown="if(event.key==='Enter')_snowProofSend()">
-      <button class="frp-codex-btn" ${_snowProofBusy ? 'disabled' : ''} onclick="_snowProofSend()">🔗 ${_snowProofBusy ? '…' : t('snowProofSend')}</button>`;
+// ── Задания «Мороза»: ежедневные и еженедельные (repos/frosttasks.js) ──────
+// Ежедневные отмечаются сами (чат LIBERTY 🗽, стикер, вещь в чате) — здесь
+// кнопка «Забрать». Еженедельные — ссылка на комментарий, проверяет админ.
+let _frostTasks = null;      // [{ id, kind, reward, status, url }]
+let _ftBusy = {};            // id → true, пока ждём ответа
+const _FT_ICO = { tg_msg: '💬', tg_react: '👍', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️' };
+function _ftList() {
+  if (_frostTasks) return _frostTasks;
+  return FROST_TASKS.map(d => ({ id: d.id, kind: d.kind, reward: d.reward, status: null, url: null }));
+}
+function _ftRowHtml(x) {
+  const ico = `<span class="frp-ft-ico">${_FT_ICO[x.id] || '❄'}</span>`;
+  const name = `<div class="frp-ft-name">${t('ft_' + x.id)}</div>`;
+  const rew = `<span class="frp-ft-rew">+${x.reward} ❄</span>`;
+  const busy = !!_ftBusy[x.id];
+  let right = '', extra = '';
+  if (x.kind === 'daily') {
+    if (x.status === 'claimed') right = `<span class="frp-ft-st ok">✅</span>`;
+    else if (x.status === 'done') right = `<button class="frp-codex-btn frp-ft-btn" ${busy ? 'disabled' : ''} onclick="_ftClaim('${x.id}')">${busy ? '…' : t('ftClaim')}</button>`;
+    else right = `<span class="frp-ft-st">${t('ftTodo')}</span>`;
+  } else {
+    if (x.status === 'approved') right = `<span class="frp-ft-st ok">✅</span>`;
+    else if (x.status === 'pending') right = `<span class="frp-ft-st wait">⏳ ${t('ftPending')}</span>`;
+    else {
+      if (x.status === 'rejected') extra += `<div class="frp-sp-no">🚫 ${t('snowProofRejected')}</div>`;
+      const def = FROST_TASKS.find(d => d.id === x.id) || { hosts: [] };
+      extra += `<div class="frp-ft-form"><input id="ft-url-${x.id}" class="frp-sp-input" type="url" inputmode="url" maxlength="${FROST_TASK_URL_MAX}"
+          placeholder="https://${def.hosts[0] || ''}/…" autocomplete="off" onkeydown="if(event.key==='Enter')_ftSend('${x.id}')">
+        <button class="frp-codex-btn" ${busy ? 'disabled' : ''} onclick="_ftSend('${x.id}')">🔗 ${busy ? '…' : t('snowProofSend')}</button></div>`;
+    }
   }
-  return `<div class="frp-sp-desc">${tVars('snowProofDesc', { n: reward })}</div>${state}${form}`;
+  return `<div class="frp-ft-row"><div class="frp-ft-top">${ico}${name}${rew}${right}</div>${extra}</div>`;
 }
-function _spRender() {
-  const el = document.getElementById('frost-proof');
-  if (!el) return;
-  const inp = document.getElementById('snow-proof-url');
-  const kept = inp ? inp.value : '';
-  el.innerHTML = _spHtml();
-  const inp2 = document.getElementById('snow-proof-url');
-  if (inp2 && kept) inp2.value = kept;
+function _ftHtml(kind) {
+  const list = _ftList().filter(x => x.kind === kind);
+  const desc = kind === 'daily' ? t('ftDailyDesc') : t('ftWeeklyDesc');
+  return `<div class="frp-sp-desc">${desc}</div>` + list.map(_ftRowHtml).join('');
 }
-function _snowProofSend() {
-  if (_snowProofBusy) return;
-  const inp = document.getElementById('snow-proof-url');
+function _ftRender() {
+  const kept = {};
+  document.querySelectorAll('[id^="ft-url-"]').forEach(el => { if (el.value) kept[el.id] = el.value; });
+  const d = document.getElementById('frost-daily'), w = document.getElementById('frost-weekly');
+  if (d) d.innerHTML = _ftHtml('daily');
+  if (w) w.innerHTML = _ftHtml('weekly');
+  for (const id in kept) { const el = document.getElementById(id); if (el) el.value = kept[id]; }
+}
+function _ftSetBusy(id, on) {
+  if (on) { _ftBusy[id] = true; setTimeout(() => { if (_ftBusy[id]) { delete _ftBusy[id]; _ftRender(); } }, 10000); }
+  else delete _ftBusy[id];
+  _ftRender();
+}
+function _ftClaim(id) {
+  if (_ftBusy[id] || !netFrostTaskClaim(id)) return;
+  _ftSetBusy(id, true);
+}
+function _ftSend(id) {
+  if (_ftBusy[id]) return;
+  const inp = document.getElementById('ft-url-' + id);
   const url = inp ? inp.value.trim() : '';
-  if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(url) || url.length > SNOW_PROOF_URL_MAX) {
-    showEventBossBanner('⚠ ' + t('snowProofBadUrl'), '#ff8a80'); return;
+  const def = FROST_TASKS.find(d => d.id === id);
+  if (!def || !frostTaskUrlOk(id, url) || url.length > FROST_TASK_URL_MAX) {
+    showEventBossBanner('⚠ ' + tVars('ftBadUrl', { hosts: def ? def.hosts.join(', ') : '' }), '#ff8a80'); return;
   }
-  if (!netSnowProofSubmit(url)) return;
-  _snowProofBusy = true; _spRender();
-  setTimeout(() => { if (_snowProofBusy) { _snowProofBusy = false; _spRender(); } }, 10000);
+  if (!netFrostTaskLink(id, url)) return;
+  _ftSetBusy(id, true);
 }
-function onSnowProofSent({ proof }) {
-  _snowProofBusy = false;
-  if (proof) _snowProof = proof;
-  _spRender();
+function onFrostTasks(st) {
+  if (st && Array.isArray(st.tasks) && st.tasks.length) _frostTasks = st.tasks;
+  _ftRender();
+}
+function onFrostTaskDone({ taskId, qty, pending, tasks }) {
+  delete _ftBusy[taskId]; onFrostTasks(tasks);
+  showEventBossBanner(tVars(pending > 0 ? 'snowProofOkFullMsg' : 'snowProofOkMsg', { n: qty }), '#7fd4ff');
+  if (typeof _frostRenderMe === 'function') _frostRenderMe();
+}
+function onFrostTaskSent({ taskId, tasks }) {
+  delete _ftBusy[taskId]; onFrostTasks(tasks);
   showEventBossBanner('🔗 ' + t('snowProofSentMsg'), '#7fd4ff');
 }
-function onSnowProofError(msg) {
-  _snowProofBusy = false; _spRender();
+function onFrostTaskError(msg) {
+  _ftBusy = {}; _ftRender();
   showEventBossBanner('⚠ ' + (msg || t('snowProofFailed')), '#ff8a80');
 }
-function onSnowProofDecided({ approved, qty, pending }) {
-  _snowProof = Object.assign({}, _snowProof || {}, { status: approved ? 'approved' : 'rejected' });
-  _spRender();
+function onFrostTaskReady({ taskId }) {
+  if (_frostTasks) { const x = _frostTasks.find(y => y.id === taskId); if (x && !x.status) x.status = 'done'; _ftRender(); }
+  showEventBossBanner('❄ ' + tVars('ftReadyMsg', { name: t('ft_' + taskId) }), '#7fd4ff');
+}
+function onSnowProofDecided({ taskId, approved, qty, pending }) {
+  if (_frostTasks) { const x = _frostTasks.find(y => y.id === taskId); if (x) x.status = approved ? 'approved' : 'rejected'; }
+  _ftRender();
   showEventBossBanner(approved ? tVars(pending > 0 ? 'snowProofOkFullMsg' : 'snowProofOkMsg', { n: qty }) : t('snowProofNoMsg'), approved ? '#7fd4ff' : '#ff8a80');
   if (approved && typeof _frostRenderMe === 'function') _frostRenderMe();
 }
@@ -6703,8 +6743,11 @@ function openFrostPanel() {
       <div class="elp-sec-hdr frp-hdr">☃ ${t('snowRushHdr')}</div>
       <div id="frost-rush" class="frp-sr">${_srBoxHtml()}</div>
 
-      <div class="elp-sec-hdr frp-hdr">💬 ${t('snowProofHdr')}</div>
-      <div id="frost-proof" class="frp-sp">${_spHtml()}</div>
+      <div class="elp-sec-hdr frp-hdr">📅 ${t('ftDailyHdr')}</div>
+      <div id="frost-daily" class="frp-sp">${_ftHtml('daily')}</div>
+
+      <div class="elp-sec-hdr frp-hdr">🗓 ${t('ftWeeklyHdr')}</div>
+      <div id="frost-weekly" class="frp-sp">${_ftHtml('weekly')}</div>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostShopHdr')}</div>
       <div id="frost-shop">${_frostShopHtml()}</div>

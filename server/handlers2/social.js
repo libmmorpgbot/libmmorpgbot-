@@ -463,6 +463,8 @@ module.exports = function registerSocial(s, safeOn, deps) {
     // Сезон 4, ежедневное: 10 сообщений в общий чат.
     await seasonTasks.bumpIn(t, s, 'chat', 1);
     await ach.bumpIn(t, s, 'chat', 1);
+    // «Мороз», ежедневное: показать вещь в игровом чате.
+    if (item && await require('../db/repos/frosttasks').mark(t, pid, 'show_item')) s.socket.emit('frostTaskReady', { taskId: 'show_item' });
     io.emit('chatMsg', {
       username: s.username, text: msg, time: new Date().toISOString(),
       role: chatMod.roleOf(s.telegramId), ...(item ? { item } : {}),

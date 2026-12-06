@@ -41,6 +41,8 @@ const ops = require('../tg-ops');
 const tgGame = require('../tg-game');
 const players = require('../db/repos/players');
 const plog = require('../db/repos/playerlog');
+const frostTasks = require('../db/repos/frosttasks');
+const { FROST_TG_CHAT } = require('../../shared/definitions');
 const { _safeEqual, _tgEsc, refLink, miniAppLink } = require('../security');
 
 // Fixed, not configurable. A secret path and a secret token are two things to
@@ -69,6 +71,7 @@ const _stats = {
   badSecret: 0,
   unconfigured: 0,  // TG_WEBHOOK_SECRET not set — every delivery refused
   failed: 0,
+  frostMarked: 0,   // ежедневное задание «Мороза» из чата LIBERTY 🗽
 };
 
 // ── retries must not double anything ────────────────────────────────────────
@@ -305,14 +308,55 @@ function mount(app, deps = {}) {
     + (process.env.TG_WEBHOOK_SECRET ? '' : ' (СЕКРЕТ НЕ ЗАДАН — всё будет отклонено)'));
 }
 
+// ── чат LIBERTY 🗽: ежедневные задания «Мороза» ──────────────────────────────
+// Сообщение или реакция игрока в общем чате (@libbchat, или группа с id из
+// TG_COMMUNITY_CHAT_ID) отмечает ежедневное задание (repos/frosttasks.js mark);
+// награду игрок забирает сам в окне «Мороз». Чтобы бот это видел, он должен
+// быть админом группы, а в setWebhook — allowed_updates
+// ["message","message_reaction"] (реакции Telegram шлёт только админам).
+function isCommunityChat(chat) {
+  if (!chat) return false;
+  const id = String(process.env.TG_COMMUNITY_CHAT_ID || '');
+  if (id && String(chat.id) === id) return true;
+  return String(chat.username || '').toLowerCase() === FROST_TG_CHAT.toLowerCase();
+}
+
+async function markCommunity(telegramId, taskId, io) {
+  if (!telegramId) return false;
+  const me = await players.byTelegramId(null, String(telegramId));
+  if (!me) return false;
+  const fresh = await frostTasks.mark(null, me.id, taskId);
+  if (fresh) {
+    _stats.frostMarked++;
+    if (io && io.sockets && io.sockets.sockets) {
+      for (const sk of io.sockets.sockets.values()) {
+        if (sk.data && Number(sk.data.playerId) === Number(me.id)) sk.emit('frostTaskReady', { taskId });
+      }
+    }
+  }
+  return fresh;
+}
+
 async function handleUpdate(upd, io) {
   const msg = upd && upd.message;
+  const react = upd && upd.message_reaction;
   // allowed_updates is set to ["message"] at setWebhook time, so anything else
   // arriving here is either a leftover from an earlier configuration or not
   // Telegram's doing. Dropped, but only after the dedupe below has claimed the
   // id — otherwise a retry of it would be counted as new forever.
   if (!firstTime(Number(upd && upd.update_id))) { _stats.deduped++; return; }
+  if (react) {
+    if (!isCommunityChat(react.chat) || !react.user || react.user.is_bot
+        || !Array.isArray(react.new_reaction) || !react.new_reaction.length) { _stats.ignored++; return; }
+    await markCommunity(react.user.id, 'tg_react', io);
+    return;
+  }
   if (!msg) { _stats.ignored++; return; }
+  if (isCommunityChat(msg.chat)) {
+    if (!msg.from || msg.from.is_bot || msg.new_chat_members || msg.left_chat_member) { _stats.ignored++; return; }
+    await markCommunity(msg.from.id, 'tg_msg', io);
+    return;
+  }
 
   // Only a private chat, and only a human. A bot added to a group where
   // somebody types /start is not somebody accepting an invitation.
@@ -424,4 +468,5 @@ module.exports = {
   // map to prove that a referral left for the login path is really sitting
   // there — and to age it on demand rather than waiting a week.
   _pending, _sweepPending,
+  _handleUpdate: handleUpdate,
 };
