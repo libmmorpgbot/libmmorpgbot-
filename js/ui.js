@@ -15747,37 +15747,87 @@ function _gramMsg(text, type) { _gramSay(text, type); }
 // text — consistent with the rest of the UI, which never uses emoji as an
 // icon, and the badge/eyebrow/display-font title read as a considered
 // moment rather than a plain text popup.
-const WHATS_NEW_VERSION = 'frost1';
+const WHATS_NEW_VERSION = 'winter2';
+// Презентация обновления: слайды листаются кнопками, точками и свайпом.
+// Картинка слайда — арт события, кадр локации или крупный значок. Кнопка
+// слайда (go) открывает то, о чём он: событие, окно «Мороза», турнир.
+let _wnIdx = 0;
+function _wnSlides() {
+  return [
+    { img: 'images/loc-cards/left.webp', ico: '✨', c: '#ffd76a', k: 'Gfx', chips: ['wnGfxC1', 'wnGfxC2', 'wnGfxC3'] },
+    { img: 'images/loc-cards/throne.webp', ico: '👑', c: '#ff8a6a', k: 'Emp', chips: ['wnEmpC1', 'wnEmpC2'] },
+    { img: 'images/loc-cards/farmZone.webp', ico: '🌀', c: '#8fd8ff', k: 'Tp', chips: ['wnTpC1', 'wnTpC2'] },
+    { img: 'images/events/snowRush.jpg', ico: '☃️', c: '#7fd4ff', k: 'Sr', chips: ['wnSrC1', 'wnSrC2', 'wnSrC3'],
+      go: () => { if (typeof openEventsPanel === 'function') { openEventsPanel(); openEventDetail('snowRush'); } } },
+    { img: 'images/loc-cards/farmHigh.webp', ico: '📋', c: '#9fe2ff', k: 'Ft', chips: ['wnFtC1', 'wnFtC2', 'wnFtC3'],
+      go: () => { if (typeof openFrostPanel === 'function') { openFrostPanel(); _frostSetTab('tasks'); } } },
+    { img: null, ico: '🌙', c: '#aab4ff', k: 'Ps', chips: ['wnPsC1', 'wnPsC2', 'wnPsC3'] },
+    { img: 'images/events/battle.jpg', ico: '🏆', c: '#ffb020', k: 'Tr', chips: ['wnTrC1', 'wnTrC2'],
+      go: () => { if (typeof openEventsPanel === 'function') { openEventsPanel(); openEventDetail('tournament'); } } },
+  ];
+}
 function openWhatsNewModal() {
   const existing = document.getElementById('whatsnew-ov');
   if (existing) existing.remove();
+  _wnIdx = 0;
   const ov = document.createElement('div');
   ov.className = 'market-modal-overlay whatsnew-modal-overlay';
   ov.id = 'whatsnew-ov';
   ov.onclick = () => closeWhatsNewModal();
-  const hp = typeof SNOWMAN_HP !== 'undefined' ? SNOWMAN_HP : 1000;
-  const hit = typeof SNOWMAN_ICE_HIT !== 'undefined' ? SNOWMAN_ICE_HIT : 1;
-  const kill = typeof SNOWMAN_ICE_KILL !== 'undefined' ? SNOWMAN_ICE_KILL : 5;
-  ov.innerHTML = `
-    <div class="market-modal-sheet whatsnew-modal-sheet frost" onclick="event.stopPropagation()">
-      <div class="whatsnew-hero">
-        <button class="whatsnew-close" onclick="closeWhatsNewModal()">✕</button>
-        <img class="whatsnew-snowman" src="/images/monsters/Snowman/snowman.png" alt="">
-        <div class="whatsnew-eyebrow">${t('whatsNewTitle')}</div>
-        <div class="whatsnew-title">${t('whatsNewFrTitle')}</div>
-        <div class="whatsnew-chips">
-          <span><b>${hp}</b>${t('whatsNewFrChipHp')}</span>
-          <span><b>+${hit} ❄</b>${t('whatsNewFrChipHit')}</span>
-          <span><b>+${kill} ❄</b>${t('whatsNewFrChipKill')}</span>
-        </div>
-      </div>
-      <div class="whatsnew-body">
-        <div class="whatsnew-desc">${t('whatsNewFrDesc')}</div>
-        <button class="whatsnew-cta" onclick="closeWhatsNewModal(); if (typeof openFrostPanel === 'function') openFrostPanel()">${t('whatsNewFrOpen')}</button>
-        <button class="whatsnew-cta ghost" onclick="closeWhatsNewModal(); if (typeof openUpdatesPanel === 'function') openUpdatesPanel()">${t('whatsNewAllUpdates')}</button>
+  ov.innerHTML = `<div class="wn-box" onclick="event.stopPropagation()">
+      <button class="wn-x" onclick="closeWhatsNewModal()">✕</button>
+      <div id="wn-slide" class="wn-slide"></div>
+      <div id="wn-dots" class="wn-dots"></div>
+      <div class="wn-nav">
+        <button id="wn-prev" class="wn-btn ghost" onclick="_wnGo(-1)">‹</button>
+        <button id="wn-act" class="wn-btn"></button>
+        <button id="wn-next" class="wn-btn ghost" onclick="_wnGo(1)">›</button>
       </div>
     </div>`;
   document.body.appendChild(ov);
+  // Свайп влево/вправо по слайду.
+  const box = ov.querySelector('.wn-box');
+  let sx = null;
+  box.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+  box.addEventListener('touchend', e => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 40) _wnGo(dx < 0 ? 1 : -1);
+  });
+  _wnRender(0);
+}
+function _wnGo(d) {
+  const n = _wnSlides().length;
+  const next = Math.max(0, Math.min(n - 1, _wnIdx + d));
+  if (next !== _wnIdx) _wnRender(d);
+}
+function _wnRender(dir) {
+  const list = _wnSlides();
+  if (dir) _wnIdx = Math.max(0, Math.min(list.length - 1, _wnIdx + dir));
+  const sl = list[_wnIdx];
+  const el = document.getElementById('wn-slide');
+  if (!el) return;
+  const art = sl.img
+    ? `<div class="wn-art" style="background-image:url('${sl.img}')"></div>`
+    : `<div class="wn-art wn-art-ico"><span>${sl.ico}</span></div>`;
+  el.style.setProperty('--wc', sl.c);
+  el.className = 'wn-slide' + (dir > 0 ? ' in-r' : dir < 0 ? ' in-l' : ' in');
+  el.innerHTML = `${art}<div class="wn-fade"></div>
+    <div class="wn-txt">
+      <div class="wn-eyebrow">${t('whatsNewTitle')} · ${_wnIdx + 1}/${list.length}</div>
+      <div class="wn-title"><span class="wn-ico">${sl.ico}</span>${t('wn' + sl.k + 'T')}</div>
+      <div class="wn-desc">${t('wn' + sl.k + 'D')}</div>
+      <div class="wn-chips">${sl.chips.map(c => `<span>${t(c)}</span>`).join('')}</div>
+    </div>`;
+  document.getElementById('wn-dots').innerHTML = list.map((_, i) =>
+    `<i class="${i === _wnIdx ? 'on' : ''}" onclick="_wnRender(${i - _wnIdx})"></i>`).join('');
+  const last = _wnIdx === list.length - 1;
+  document.getElementById('wn-prev').style.visibility = _wnIdx ? 'visible' : 'hidden';
+  document.getElementById('wn-next').style.visibility = last ? 'hidden' : 'visible';
+  const act = document.getElementById('wn-act');
+  if (sl.go) { act.textContent = t('wn' + sl.k + 'Go'); act.onclick = () => { closeWhatsNewModal(); sl.go(); }; }
+  else if (last) { act.textContent = t('wnPlay'); act.onclick = () => closeWhatsNewModal(); }
+  else { act.textContent = t('wnNext'); act.onclick = () => _wnGo(1); }
 }
 
 function closeWhatsNewModal() {
