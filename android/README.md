@@ -70,3 +70,26 @@ Both come from `images/splash-liberty.jpg` (the game's own loading screen art):
 the launcher icon is a square crop of its top portion (the statue), regenerated
 via `res/mipmap-*/ic_launcher*.png`; the in-app splash (`res/drawable/splash.jpg`)
 is the full image, shown until the WebView's `onPageFinished` fires.
+
+## Push notifications (Firebase Cloud Messaging)
+
+The app receives pushes for game events (the same announcements the bot sends to
+Telegram: world boss, tournament, Bloody Tower, Arena 3x3, Guild War) and personal
+ones (a market lot sold, a GRAM deposit credited — only while the player is not in
+the game). Two Android channels: «События» and «Личные». Server side: `server/push.js`,
+tokens in `push_tokens` (migration `065_push_tokens.sql`).
+
+Setup, once:
+
+1. https://console.firebase.google.com → create a project → add an **Android app**
+   with package `com.liberty.mmorpg` → download **`google-services.json`** and put it
+   at `android/app/google-services.json` (it is client config, not a secret — it can be
+   committed). The build reads it itself (no google-services plugin); without it the
+   app builds and runs with pushes switched off.
+2. Firebase Console → Project settings → Service accounts → **Generate new private key**.
+   Put the whole JSON (or its base64) into the server env as **`FCM_SERVICE_ACCOUNT`**.
+   This one IS a secret — server env only, never git.
+3. Apply the migration (`server/db/migrate.sh`) and redeploy the server.
+4. Rebuild the APK (`./gradlew assembleRelease` with the release keystore env vars).
+
+The in-app diagnostics screen has a «Уведомления» check (permission, channels, token).

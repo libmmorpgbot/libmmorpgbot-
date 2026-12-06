@@ -2419,6 +2419,9 @@ function netConnect(onReady) {
   //
   // Просится один раз за подключение, на gameStart: раньше него нет ни
   // playerId, ни сессии, которой сервер мог бы ответить.
+  // Пуш-уведомления Android-приложения: токен устройства — серверу
+  // (server/push.js). На каждый gameStart: вход, переподключение, смена аккаунта.
+  socket.on('gameStart', () => _pushRegister());
   socket.on('gameStart', () => {
     if (_chatHistoryAsked) return;
     _chatHistoryAsked = true;
@@ -4147,6 +4150,27 @@ function netSkillDefDown(enemyId, duration) {
 // Админ — сервер присылает только админам (TG_ADMIN_IDS). Кнопка «Невидимка»
 // на панели (drawAdminInvisButton, js/ui.js); решает всё равно сервер.
 var _adminState = { admin: false, invis: false };
+// ── пуш-уведомления (Android-приложение 1.2.0+) ─────────────────────────────
+// Токен FCM живёт в приложении (AndroidLiberty.pushToken). Сразу после
+// установки его может ещё не быть — спрашиваем ещё дважды; новый токен
+// приложение отдаёт само через window.__libertyPushToken.
+let _pushSentToken = '', _pushSentAt = 0;
+function _pushSend(token) {
+  if (!token || !socket?.connected) return;
+  if (token === _pushSentToken && _pushSentAt && Date.now() - _pushSentAt < 60000) return;
+  _pushSentToken = token; _pushSentAt = Date.now();
+  let appVer = '';
+  try { appVer = window.AndroidLiberty.appVersion(); } catch (_) {}
+  socket.emit('pushToken', { token, platform: 'android', appVer });
+}
+function _pushRegister() {
+  const A = window.AndroidLiberty;
+  if (!A || typeof A.pushToken !== 'function') return;
+  const tryOnce = () => { try { _pushSend(A.pushToken()); } catch (_) {} };
+  tryOnce(); setTimeout(tryOnce, 5000); setTimeout(tryOnce, 30000);
+}
+window.__libertyPushToken = (token) => _pushSend(token);
+
 function netAdminInvis(on) {
   if (socket?.connected && _adminState.admin) socket.emit('adminInvis', { on: !!on });
 }

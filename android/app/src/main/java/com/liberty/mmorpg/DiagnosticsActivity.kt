@@ -168,7 +168,7 @@ class DiagnosticsActivity : AppCompatActivity() {
         setVerdict(getString(R.string.diag_running), Level.INFO)
         val steps: List<() -> Result> = listOf(
             ::checkDevice, ::checkWebView, ::checkNetwork, ::checkDns, ::checkServer,
-            ::checkWebSocket, ::checkPing, ::checkTelegram, ::checkGame
+            ::checkWebSocket, ::checkPing, ::checkTelegram, ::checkPush, ::checkGame
         )
         pool.execute {
             for (step in steps) {
@@ -345,6 +345,29 @@ class DiagnosticsActivity : AppCompatActivity() {
         return if (bad > 0) Result(getString(R.string.diag_tg), Level.WARN, "Telegram недоступен из этой сети", d,
             "Кнопка «Войти через Telegram» может не появиться. Если вы уже вошли — играть можно. Иначе попробуйте другую сеть или VPN.")
         else Result(getString(R.string.diag_tg), Level.OK, "Доступен", d)
+    }
+
+    private fun checkPush(): Result {
+        val t = getString(R.string.diag_push)
+        if (!Push.configured) return Result(t, Level.INFO, "Не настроены в этой сборке", "Нет google-services.json при сборке приложения.")
+        val nm = androidx.core.app.NotificationManagerCompat.from(this)
+        val token = Push.token(this)
+        val off = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 26) for ((id, name) in listOf(LibertyApp.CH_EVENTS to getString(R.string.ch_events), LibertyApp.CH_PERSONAL to getString(R.string.ch_personal))) {
+            val ch = nm.getNotificationChannel(id)
+            if (ch != null && ch.importance == android.app.NotificationManager.IMPORTANCE_NONE) off.add(name)
+        }
+        val d = "Разрешены: " + (if (nm.areNotificationsEnabled()) "да" else "нет") +
+            "\nТокен устройства: " + (if (token.isNotEmpty()) token.take(12) + "…" else "нет") +
+            (if (off.isNotEmpty()) "\nВыключены каналы: " + off.joinToString() else "")
+        return when {
+            !nm.areNotificationsEnabled() -> Result(t, Level.WARN, "Выключены", d,
+                "Включите уведомления для LIBERTY в настройках Android, чтобы узнавать о боссах и событиях.")
+            token.isEmpty() -> Result(t, Level.WARN, "Устройство ещё не зарегистрировано", d,
+                "Нужны сервисы Google Play и интернет. Откройте игру ещё раз через минуту.")
+            off.isNotEmpty() -> Result(t, Level.WARN, "Часть уведомлений выключена", d)
+            else -> Result(t, Level.OK, "Включены", d)
+        }
     }
 
     private fun checkGame(): Result {

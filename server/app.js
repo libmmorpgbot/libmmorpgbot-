@@ -1780,6 +1780,14 @@ async function boot() {
       amount: c.amount, balance: c.balance, memo: c.memo || null,
       txHash: c.txId, at: Date.now(),
     });
+    // Не в игре — пуш в приложение (server/push.js).
+    const r = io.sockets.adapter.rooms.get(room);
+    if (!r || !r.size) {
+      require('./push').sendToTelegramId(c.telegramId, {
+        title: '💎 Пополнение зачислено', channel: 'personal', tag: 'deposit',
+        body: `+${c.amount} GRAM. Баланс: ${c.balance} GRAM.`,
+      }).catch(err => console.error('[push] deposit:', err.message));
+    }
   };
 
   const w = workers.start({

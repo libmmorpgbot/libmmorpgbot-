@@ -1,12 +1,15 @@
 package com.liberty.mmorpg
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +29,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -60,6 +65,19 @@ class MainActivity : AppCompatActivity() {
     private var pageLoaded = false
     private var lastBackAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    // Android 13+: уведомления — только с разрешения. Спрашиваем один раз,
+    // после первой загрузки игры, а не на экране заставки.
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun askNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33 || !Push.configured) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("push", MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        ui.postDelayed({ if (!isFinishing) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, 4000)
+    }
 
     private val loadTimeout = Runnable {
         if (!pageLoaded) showError(getString(R.string.err_timeout_title), getString(R.string.err_timeout_msg))
@@ -96,6 +114,8 @@ class MainActivity : AppCompatActivity() {
         createWebView()
         load()
         watchNetwork()
+        // Новый токен FCM, пока игра открыта, — сразу в игру (js/network.js).
+        Push.onToken = { tk -> ui.post { webView?.evaluateJavascript("window.__libertyPushToken&&window.__libertyPushToken(" + org.json.JSONObject.quote(tk) + ")", null) } }
     }
 
     private fun enterImmersive() {
@@ -155,6 +175,7 @@ class MainActivity : AppCompatActivity() {
                 pageLoaded = true
                 ui.removeCallbacks(loadTimeout)
                 splash.isVisible = false
+                askNotificationsOnce()
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -282,6 +303,11 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun appVersion(): String = BuildConfig.VERSION_NAME
+
+        // FCM-токен устройства для server/push.js; пусто — пуши не настроены
+        // или токен ещё не выдан.
+        @JavascriptInterface
+        fun pushToken(): String = Push.token(applicationContext)
     }
 
     private fun openExternally(uri: Uri): Boolean {
@@ -293,6 +319,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { webView?.onPause(); super.onPause() }
 
     override fun onDestroy() {
+        Push.onToken = null
         ui.removeCallbacksAndMessages(null)
         networkCallback?.let {
             try { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } catch (_: Exception) { }

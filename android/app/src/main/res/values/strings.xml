@@ -37,4 +37,10 @@
     <string name="diag_tg">Telegram (для входа)</string>
     <string name="diag_game">Игра</string>
     <string name="shortcut_diag">Диагностика</string>
+
+    <string name="ch_events">События</string>
+    <string name="ch_events_desc">Мировой босс, турнир, Кровавая Башня, Арена, Война гильдий</string>
+    <string name="ch_personal">Личные</string>
+    <string name="ch_personal_desc">Лот на рынке продан, пополнение зачислено</string>
+    <string name="diag_push">Уведомления</string>
 </resources>

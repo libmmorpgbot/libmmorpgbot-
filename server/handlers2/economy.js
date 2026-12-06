@@ -572,6 +572,14 @@ module.exports = function registerEconomy(s, safeOn, deps) {
     if (sellerSock && sellerTask && sellerTask.completed) {
       sellerSock.emit('seasonTaskDone', { task: 'msell', points: sellerTask.points, total: sellerTask.total });
     }
+    // Продавца нет в игре — пуш в приложение (server/push.js), если оно у него
+    // стоит. Тот же текст, что тост «Продано» в игре.
+    if (!sellerSock) {
+      require('../push').sendToPlayer(res.sellerId, {
+        title: '💰 Лот продан', channel: 'personal', tag: 'market',
+        body: `${_itemName(res.item)} — за ${res.price} GRAM. Получено ${res.payout} GRAM.`,
+      }).catch(err => console.error('[push] marketSold:', err.message));
+    }
     if (sellerSock) {
       // item and price too: the seller's toast names what sold and for how
       // much, and without them it read "Продано: undefined за undefined".

@@ -3,6 +3,25 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// ── Firebase (пуш-уведомления) ─────────────────────────────────────────────
+// Настройки берутся из app/google-services.json (Firebase Console → Настройки
+// проекта → Android-приложение com.liberty.mmorpg → скачать файл). Плагин
+// google-services не нужен: читаем файл сами и кладём в BuildConfig, а
+// LibertyApp поднимает Firebase вручную. Нет файла — приложение собирается и
+// работает, только без пушей.
+def fcm = [appId: '', apiKey: '', projectId: '', senderId: '']
+def gsFile = file('google-services.json')
+if (gsFile.exists()) {
+    def gs = new groovy.json.JsonSlurper().parse(gsFile)
+    def client = gs.client.find { it.client_info?.android_client_info?.package_name == 'com.liberty.mmorpg' }
+    if (client) {
+        fcm.appId = client.client_info.mobilesdk_app_id ?: ''
+        fcm.apiKey = client.api_key?.getAt(0)?.current_key ?: ''
+        fcm.projectId = gs.project_info.project_id ?: ''
+        fcm.senderId = gs.project_info.project_number ?: ''
+    }
+}
+
 android {
     namespace 'com.liberty.mmorpg'
     compileSdk 34
@@ -11,8 +30,12 @@ android {
         applicationId "com.liberty.mmorpg"
         minSdk 24
         targetSdk 34
-        versionCode 4
-        versionName "1.1.0"
+        versionCode 5
+        versionName "1.2.0"
+        buildConfigField 'String', 'FCM_APP_ID', "\"${fcm.appId}\""
+        buildConfigField 'String', 'FCM_API_KEY', "\"${fcm.apiKey}\""
+        buildConfigField 'String', 'FCM_PROJECT_ID', "\"${fcm.projectId}\""
+        buildConfigField 'String', 'FCM_SENDER_ID', "\"${fcm.senderId}\""
     }
 
     signingConfigs {
@@ -55,4 +78,7 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.webkit:webkit:1.11.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'androidx.lifecycle:lifecycle-process:2.8.7'
 }

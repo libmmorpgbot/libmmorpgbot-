@@ -255,6 +255,9 @@ function broadcastLeadMs() {
 }
 
 async function tgBroadcastAll(text) {
+  // Тот же анонс — пушем в Android-приложение (server/push.js). Свой
+  // выключатель: пуши работают и там, где бот не настроен.
+  require('./push').broadcastHtml(text).catch(err => console.error('[push] broadcast:', err.message));
   const tg = require('./tg-game');
   if (!tg.isLive()) return 0;
   const { pool } = require('./db');

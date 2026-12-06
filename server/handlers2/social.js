@@ -108,6 +108,11 @@ module.exports = function registerSocial(s, safeOn, deps) {
       if (ss && ss.authed && ss.clan && set.has(Number(ss.clan.clanId))) await _pushWarsTo(t, ss);
     }
   }
+  // FCM-токен Android-приложения (server/push.js) — клиент шлёт его после
+  // входа. Ответа нет: это не действие игрока, а адрес для уведомлений.
+  safeOn('pushToken', ({ token, platform, appVer } = {}) => s.act('pushToken', 'itemError', async (t, pid) => {
+    await require('../push').register(t, pid, token, platform, appVer);
+  }));
   safeOn('clanWarSync', () => s.act('clanWarSync', 'clanWarError', async (t) => { await _pushWarsTo(t, s); }));
   safeOn('clanWarDeclare', ({ name } = {}) => s.act('clanWarDeclare', 'clanWarError', async (t, pid) => {
     const w = await clanwars.declare(t, pid, typeof name === 'string' ? name.slice(0, 20) : '');
