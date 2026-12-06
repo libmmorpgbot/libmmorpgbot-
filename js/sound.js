@@ -31,8 +31,11 @@ const Music = (() => {
   // leaving nothing to retry on later gestures and forcing a manual
   // mute/unmute to get music going at all.
   const _UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchstart'];
+  // Энергосбережение (js/ui.js enterPowerSave): музыка на паузе, пока режим
+  // включён, и не просыпается от касаний.
+  let suspended = false;
   function _start() {
-    if (muted) return;
+    if (muted || suspended) return;
     _ensureSrc();
     el.play().then(() => {
       _UNLOCK_EVENTS.forEach(ev => window.removeEventListener(ev, _start));
@@ -50,6 +53,10 @@ const Music = (() => {
       try { localStorage.setItem('bgmMuted', muted ? '1' : '0'); } catch (_) {}
     },
     toggleMuted() { this.setMuted(!muted); return muted; },
+    setSuspended(v) {
+      suspended = !!v;
+      if (suspended) el.pause(); else _start();
+    },
   };
 })();
 
@@ -61,6 +68,9 @@ const Music = (() => {
 const Sound = (() => {
   let ctx = null;
   let muted = false;
+  // Энергосбережение: AudioContext в suspend(), и ни один звук его не будит —
+  // аудиочип телефона уходит в сон.
+  let suspended = false;
   try { muted = localStorage.getItem('sfxMuted') === '1'; } catch (_) {}
 
   // AudioContext can't produce sound until a user gesture unlocks it. It's
@@ -69,6 +79,7 @@ const Sound = (() => {
   // Safari in particular won't resume a context created outside a gesture's
   // own call stack.
   function _ctx() {
+    if (suspended) return null;
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -145,6 +156,10 @@ const Sound = (() => {
     setMuted(v) {
       muted = !!v;
       try { localStorage.setItem('sfxMuted', muted ? '1' : '0'); } catch (_) {}
+    },
+    setSuspended(v) {
+      suspended = !!v;
+      if (ctx) { if (suspended) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); }
     },
     toggleMuted() { this.setMuted(!muted); return muted; },
   };

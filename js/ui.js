@@ -5736,6 +5736,11 @@ function _psFmtTime(ms) {
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
   return (h ? h + ':' : '') + String(m).padStart(h ? 2 : 1, '0') + ':' + String(x).padStart(2, '0');
 }
+// «1ч 26м» — экран меняется раз в минуту, а не каждую секунду.
+function _psFmtMins(ms) {
+  const m = Math.floor(Math.max(0, ms) / 60000), h = Math.floor(m / 60);
+  return (h ? h + t('psH') + ' ' : '') + (m % 60) + t('psM');
+}
 function _psFmtNum(n) { return Math.round(n).toLocaleString('ru-RU'); }
 function enterPowerSave() {
   if (_psOn || !player) return;
@@ -5744,24 +5749,51 @@ function enterPowerSave() {
     lvl0: player.level || 1, drops: new Map() };
   let ov = document.getElementById('ps-ov');
   if (!ov) { ov = document.createElement('div'); ov.id = 'ps-ov'; document.body.appendChild(ov); }
-  ov.innerHTML = `<div class="ps-wrap">
-      <div class="ps-crest"><i></i><span class="ps-moon">🌙</span><i></i></div>
-      <div class="ps-title">${t('psTitle')}</div>
-      <div id="ps-time" class="ps-time">0:00</div>
+  ov.innerHTML = `<div class="ps-wrap" id="ps-wrap">
+      <div class="ps-title">🌙 ${t('psTitle')}</div>
+      <div id="ps-time" class="ps-time">0${t('psM')}</div>
       <div id="ps-status" class="ps-status"></div>
-      <div class="ps-orn"><i></i><b></b><i></i></div>
-      <div id="ps-stats" class="ps-stats"></div>
-      <div class="ps-orn ps-sub"><i></i><span>${t('psDrops')} <em id="ps-drop-n" class="ps-dn"></em></span><i></i></div>
-      <div id="ps-drops" class="ps-drops"></div>
-      <button class="ps-exit" onclick="exitPowerSave()">${t('psExit')}</button>
+      <div class="ps-extra">
+        <div class="ps-orn"><i></i></div>
+        <div id="ps-stats" class="ps-stats"></div>
+        <div class="ps-orn ps-sub"><i></i><span>${t('psDrops')} <em id="ps-drop-n" class="ps-dn"></em></span><i></i></div>
+        <div id="ps-drops" class="ps-drops"></div>
+      </div>
+      <button class="ps-ultra" id="ps-ultra" onclick="_psToggleUltra()">${t('psUltra')}</button>
+      <div class="ps-exit" id="ps-exit"><i id="ps-exit-fill"></i><span>${t('psHoldExit')}</span></div>
     </div>`;
+  if (_psUltra()) ov.classList.add('ultra');
+  _psBindHoldExit();
+  // ── под капотом ──────────────────────────────────────────────────────────
+  // Всё, что под чёрным окном, — спрятано и не анимируется (body.ps-on, css):
+  // canvas мира и HUD не перерисовываются, CSS-анимации кнопок стоят. Игровой
+  // цикл переходит с кадров на таймер (js/game.js loop), звук спит.
+  document.body.classList.add('ps-on');
+  try { if (typeof Sound !== 'undefined' && Sound.setSuspended) Sound.setSuspended(true); } catch (_) {}
+  try { if (typeof Music !== 'undefined' && Music.setSuspended) Music.setSuspended(true); } catch (_) {}
+  _psWakeLock(true);
+  // Системный таймер Pixi (наведение мыши в EventSystem) крутит кадры сам по
+  // себе, даже когда мир не рисуется, — на время режима его останавливаем.
+  try { const st = PIXI.Ticker.system; _psPixiSys = !!(st && st.started); if (_psPixiSys) st.stop(); } catch (_) {}
   _psRender();
-  _psTimer = setInterval(_psRender, 1000);
+  // Статистика — раз в 20 секунд, время — в минутах: ничего не будит экран
+  // каждую секунду.
+  _psTimer = setInterval(_psRender, 20000);
+  // Защита OLED от выгорания: раз в 90 секунд всё содержимое сдвигается
+  // скачком на случайные 15–30 px, как Always-On Display.
+  _psShiftTimer = setInterval(_psShift, 90000);
 }
 function exitPowerSave() {
   if (!_psOn) return;
   _psOn = false;
   if (_psTimer) { clearInterval(_psTimer); _psTimer = null; }
+  if (_psShiftTimer) { clearInterval(_psShiftTimer); _psShiftTimer = null; }
+  document.body.classList.remove('ps-on');
+  try { if (typeof Sound !== 'undefined' && Sound.setSuspended) Sound.setSuspended(false); } catch (_) {}
+  try { if (typeof Music !== 'undefined' && Music.setSuspended) Music.setSuspended(false); } catch (_) {}
+  _psWakeLock(false);
+  try { if (_psPixiSys) PIXI.Ticker.system.start(); } catch (_) {}
+  _psPixiSys = false;
   // Мир снова рисуется с нуля — даём сторожу чёрного экрана (js/game.js)
   // обычную паузу, и убираем его плашку, если она успела появиться.
   if (typeof _visibleSince !== 'undefined') _visibleSince = performance.now();
@@ -5771,6 +5803,58 @@ function exitPowerSave() {
   if (_ps && typeof showEventBossBanner === 'function') {
     showEventBossBanner(tVars('psSummary', { t: _psFmtTime(Date.now() - _ps.start), k: _psFmtNum(_ps.kills), xp: _psFmtNum(_ps.xp) }), '#aab4ff');
   }
+}
+let _psShiftTimer = null, _psPixiSys = false;
+function _psShift() {
+  const w = document.getElementById('ps-wrap');
+  if (!w) return;
+  const r = () => (15 + Math.random() * 15) * (Math.random() < 0.5 ? -1 : 1);
+  w.style.transform = `translate(${Math.round(r())}px, ${Math.round(r())}px)`;
+}
+// Ультра: только время и статус, без статистики и иконок дропа. Запоминается.
+function _psUltra() { try { return localStorage.getItem('psUltra') === '1'; } catch (_) { return false; } }
+function _psToggleUltra() {
+  const on = !_psUltra();
+  try { localStorage.setItem('psUltra', on ? '1' : '0'); } catch (_) {}
+  const ov = document.getElementById('ps-ov');
+  if (ov) ov.classList.toggle('ultra', on);
+  if (!on) _psRender();
+}
+// Выход — удержанием 2 секунды: в кармане или в руке случайно не нажмётся.
+function _psBindHoldExit() {
+  const btn = document.getElementById('ps-exit');
+  const fill = document.getElementById('ps-exit-fill');
+  if (!btn || !fill) return;
+  let timer = null;
+  const cancel = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    fill.classList.add('ps-reset'); fill.style.width = '0';
+  };
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    cancel();
+    void fill.offsetWidth;
+    fill.classList.remove('ps-reset'); fill.style.width = '100%';
+    timer = setTimeout(() => { timer = null; exitPowerSave(); }, 2000);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancel));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+// Screen Wake Lock: экран не гаснет и вкладку не усыпят, пока идёт автобой.
+// Телеграм и Android-приложение держат экран и сами — тут на случай браузера.
+let _psLock = null;
+function _psWakeLock(on) {
+  if (!on) {
+    document.removeEventListener('visibilitychange', _psRelock);
+    if (_psLock) { _psLock.release().catch(() => {}); _psLock = null; }
+    return;
+  }
+  document.addEventListener('visibilitychange', _psRelock);
+  _psRelock();
+}
+function _psRelock() {
+  if (!_psOn || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+  navigator.wakeLock.request('screen').then(l => { _psLock = l; }).catch(() => {});
 }
 // Дроп копится по id предмета: { def, qty, rarity, first }. def — строка
 // каталога (картинка, имя), чтобы плитка рисовалась той же иконкой, что в сумке.
@@ -5809,7 +5893,8 @@ function _psRender() {
   if (dead && !_ps.wasDead) _ps.deaths++;
   _ps.wasDead = dead;
   const el = id => document.getElementById(id);
-  if (el('ps-time')) el('ps-time').textContent = _psFmtTime(Date.now() - _ps.start);
+  const tEl = el('ps-time'), tTxt = _psFmtMins(Date.now() - _ps.start);
+  if (tEl && tEl.textContent !== tTxt) tEl.textContent = tTxt;
   if (el('ps-status') && player) {
     const hp = player.maxHp > 0 ? Math.max(0, Math.min(1, player.hp / player.maxHp)) : 0;
     const lvlUp = (player.level || 1) - _ps.lvl0;
@@ -5817,6 +5902,8 @@ function _psRender() {
         <span class="ps-dot"></span>${dead ? `<b class="ps-warn">${t('psDead')}</b>` : (autoAttackMode ? `<b class="ps-ok">${t('psAutoOn')}</b>` : `<b class="ps-warn">${t('psAutoOff')}</b>`)}</div>
       <div class="ps-hp" title="${_psFmtNum(Math.max(0, player.hp))} / ${_psFmtNum(player.maxHp)}"><i style="width:${Math.round(hp * 100)}%"></i></div>`;
   }
+  // Ультра — только время и статус: статистику и дроп не строим вовсе.
+  if (document.getElementById('ps-ov')?.classList.contains('ultra')) return;
   const hours = Math.max(1 / 60, (Date.now() - _ps.start) / 3600e3);
   const perH = v => _psFmtNum(v / hours);
   if (el('ps-stats')) {
@@ -5838,7 +5925,7 @@ function _psRender() {
         const icon = d.def.img || d.def.skillKey || d.def.advSkillKey || d.def.slot === 'rune'
           ? (typeof _itemIcon === 'function' ? _itemIcon(d.def, 34) : `<img src="${d.def.img}" width="34" height="34">`)
           : '<span class="ps-q">❔</span>';
-        return `<div class="ps-tile${k === _ps.lastDrop ? ' ps-new' : ''}" style="--rc:${c}" title="${_escHtml(d.def.name || k)}">
+        return `<div class="ps-tile" style="--rc:${c}" title="${_escHtml(d.def.name || k)}">
             <div class="ps-ic">${icon}<b class="ps-qty">${_psFmtNum(d.qty)}</b></div></div>`;
       }).join('')
       : `<div class="ps-none">${t('psNoDrops')}</div>`;

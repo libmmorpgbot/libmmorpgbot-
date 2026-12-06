@@ -6249,55 +6249,55 @@ canvas { display:block; width:100%; height:100%; }
 .frp-sp-input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border-radius: 9px;
   border: 1px solid rgba(150,220,255,.3); background: rgba(5,18,28,.8); color: #e4f6ff; font-size: 13px; }
 
-/* ── Энергосбережение (js/ui.js enterPowerSave) — тёмный, золото, без лишнего ── */
-#ps-ov { position: fixed; inset: 0; z-index: 99990; color: #e8dcc0; display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at 50% 32%, #15110b 0%, #070604 55%, #000 100%);
+/* ── Энергосбережение (js/ui.js enterPowerSave) — под OLED ───────────────────
+   Фон строго #000 (чёрный пиксель OLED не светится), без рамок, свечения,
+   теней, градиентов, фильтров-размытий и анимаций — ничто не держит GPU.
+   Текст тусклый: серый и тёмный янтарь; иконки дропа приглушены. */
+#ps-ov { position: fixed; inset: 0; z-index: 99990; background: #000; color: #6f6f6f; display: flex; align-items: center; justify-content: center;
   font-family: system-ui, -apple-system, Arial; -webkit-user-select: none; user-select: none; }
-#ps-ov::before { content: ''; position: absolute; inset: 14px; border: 1px solid rgba(201,163,90,.14); border-radius: 4px; pointer-events: none;
-  box-shadow: inset 0 0 0 4px rgba(0,0,0,.6), inset 0 0 0 5px rgba(201,163,90,.06); }
+/* Всё под окном спрятано и не анимируется: не перерисовывается и не будит композитор. */
+body.ps-on > *:not(#ps-ov) { visibility: hidden !important; }
+body.ps-on *, body.ps-on *::before, body.ps-on *::after { animation-play-state: paused !important; transition: none !important; }
+/* полоска удержания у «выйти» — единственное, что должно двигаться */
+body.ps-on #ps-exit-fill { transition: width 2s linear !important; }
+body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 .ps-wrap { position: relative; width: min(86vw, 360px); max-height: 90vh; overflow-y: auto; text-align: center; padding: 10px 4px; scrollbar-width: none; }
-.ps-crest { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.ps-crest i { flex: 0 0 54px; height: 1px; background: linear-gradient(90deg, transparent, #c9a35a); }
-.ps-crest i:last-child { background: linear-gradient(270deg, transparent, #c9a35a); }
-.ps-moon { font-size: 22px; filter: sepia(1) saturate(1.6) hue-rotate(-8deg) drop-shadow(0 0 10px rgba(201,163,90,.45)); }
-.ps-title { margin-top: 10px; font-family: Georgia, 'Times New Roman', serif; font-size: 11px; letter-spacing: .42em; text-indent: .42em;
-  text-transform: uppercase; color: #a8884c; }
-.ps-time { margin: 6px 0 4px; font-size: 58px; font-weight: 200; letter-spacing: .02em; line-height: 1.05; font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, #fff6df 20%, #c9a35a 110%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  text-shadow: 0 0 30px rgba(201,163,90,.12); }
-.ps-line { font-size: 12px; color: #8f8167; letter-spacing: .04em; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.ps-dot { width: 3px; height: 3px; background: #6b5a3a; transform: rotate(45deg); }
-.ps-ok { color: #9ccf8f; font-weight: 600; } .ps-warn { color: #e6a05a; font-weight: 600; } .ps-up { color: #f3d27a; }
-.ps-hp { width: 120px; height: 2px; margin: 10px auto 0; background: rgba(255,255,255,.06); overflow: hidden; }
-.ps-hp i { display: block; height: 100%; background: linear-gradient(90deg, #6e1b22, #c23a46); box-shadow: 0 0 6px #c23a46; }
-.ps-orn { display: flex; align-items: center; gap: 10px; margin: 22px 0 14px; }
-.ps-orn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(201,163,90,.45)); }
-.ps-orn i:last-child { background: linear-gradient(270deg, transparent, rgba(201,163,90,.45)); }
-.ps-orn b { width: 6px; height: 6px; border: 1px solid #c9a35a; transform: rotate(45deg); }
-.ps-orn span { font-family: Georgia, 'Times New Roman', serif; font-size: 10.5px; letter-spacing: .32em; text-transform: uppercase; color: #a8884c; white-space: nowrap; }
-.ps-stats { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 16px; }
+.ps-title { font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: #5a4a2c; }
+.ps-time { margin: 8px 0 6px; font-size: 52px; font-weight: 200; line-height: 1.05; font-variant-numeric: tabular-nums; color: #8a6d3b; }
+.ps-line { font-size: 12px; color: #5f5f5f; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ps-dot { width: 3px; height: 3px; background: #333; }
+.ps-ok { color: #4f6b49; font-weight: 600; } .ps-warn { color: #8a5a2c; font-weight: 600; } .ps-up { color: #8a6d3b; }
+.ps-hp { width: 120px; height: 2px; margin: 10px auto 0; background: #141414; overflow: hidden; }
+.ps-hp i { display: block; height: 100%; background: #5c1d22; }
+.ps-orn { display: flex; align-items: center; gap: 10px; margin: 20px 0 12px; }
+.ps-orn i { flex: 1; height: 1px; background: #1a1a1a; }
+.ps-orn span { font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: #4f4f4f; white-space: nowrap; }
+.ps-stats { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 14px; }
 .ps-cell { min-width: 0; padding: 0 4px; }
-.ps-cell:not(:nth-child(3n+1)) { border-left: 1px solid rgba(201,163,90,.12); }
-.ps-v { font-size: 19px; font-weight: 300; color: #f1e6cc; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ps-l { margin-top: 3px; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: #7d6f55; white-space: nowrap; }
-.ps-h { margin-top: 2px; font-size: 9.5px; color: #5a4f3b; font-variant-numeric: tabular-nums; }
-.ps-dn { font-style: normal; letter-spacing: .05em; color: #6b5d44; margin-left: 4px; }
-.ps-drops { display: grid; grid-template-columns: repeat(auto-fill, 46px); justify-content: center; gap: 10px; max-height: 30vh; overflow-y: auto; padding: 4px 2px 8px; scrollbar-width: none; }
+.ps-cell:not(:nth-child(3n+1)) { border-left: 1px solid #161616; }
+.ps-v { font-size: 18px; font-weight: 300; color: #777; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-l { margin-top: 3px; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: #4a4a4a; white-space: nowrap; }
+.ps-h { margin-top: 2px; font-size: 9.5px; color: #3d3d3d; font-variant-numeric: tabular-nums; }
+.ps-dn { font-style: normal; color: #444; margin-left: 4px; }
+.ps-drops { display: grid; grid-template-columns: repeat(auto-fill, 40px); justify-content: center; gap: 8px; max-height: 28vh; overflow-y: auto; padding: 4px 2px 8px; scrollbar-width: none; }
 .ps-tile { min-width: 0; }
-.ps-ic { position: relative; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 3px;
-  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--rc) 22%, transparent), #0a0907 74%);
-  border: 1px solid color-mix(in srgb, var(--rc) 60%, #000); box-shadow: inset 0 0 0 2px #000, 0 0 10px color-mix(in srgb, var(--rc) 18%, transparent); }
+.ps-ic { position: relative; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--rc) 30%, #000); }
+.ps-ic > :not(.ps-qty) { opacity: .4; filter: grayscale(70%); }
 .ps-ic img { image-rendering: pixelated; }
-.ps-qty { position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; color: #f6ecd2; text-shadow: 0 0 3px #000, 0 1px 2px #000;
-  font-variant-numeric: tabular-nums; }
-.ps-q { font-size: 18px; opacity: .5; }
-.ps-new .ps-ic { animation: psNew 1.6s ease-out 1; }
-@keyframes psNew { 0% { transform: scale(1.15); box-shadow: 0 0 16px var(--rc); } 100% { transform: scale(1); } }
-.ps-none { grid-column: 1 / -1; padding: 6px 0; font-size: 11px; letter-spacing: .08em; color: #5a4f3b; }
-.ps-exit { margin-top: 22px; padding: 11px 34px; border-radius: 2px; border: 1px solid rgba(201,163,90,.5); background: linear-gradient(180deg, #1a140b, #0d0a06);
-  color: #e3c98e; font-family: Georgia, 'Times New Roman', serif; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,220,150,.08); }
-.ps-exit:active { background: #22190d; }
+.ps-qty { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: 700; color: #6a6a6a; font-variant-numeric: tabular-nums; }
+.ps-q { font-size: 16px; }
+.ps-none { grid-column: 1 / -1; padding: 6px 0; font-size: 11px; color: #3d3d3d; }
+/* Ультра: только время и статус. */
+#ps-ov.ultra .ps-extra { display: none; }
+.ps-ultra { margin-top: 18px; padding: 6px 14px; background: #000; border: 1px solid #1c1c1c; border-radius: 14px; color: #4a4a4a;
+  font-size: 11px; letter-spacing: .12em; cursor: pointer; }
+#ps-ov.ultra .ps-ultra { color: #8a6d3b; border-color: #3a2e18; }
+/* Выход — удержанием 2 с; полоса заполняется только пока держат. */
+.ps-exit { position: relative; overflow: hidden; margin: 14px auto 0; width: max-content; max-width: 90%; padding: 12px 22px; border: 1px solid #262626; border-radius: 3px;
+  background: #000; color: #5f5f5f; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; cursor: pointer; touch-action: none; }
+.ps-exit i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #2a2112; }
+.ps-exit span { position: relative; }
 
 /* ── Телепорт: карточки локаций (_openPortalModal, js/game.js) ── */
 .tp-box { position: relative; width: min(94vw, 400px); max-height: 86vh; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden;

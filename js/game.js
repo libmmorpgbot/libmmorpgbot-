@@ -3773,12 +3773,9 @@ function loop(ts) {
       const nativeMs = sorted[Math.floor(_RATE_DETECT_TICKS * 0.2)]; // ~20th pct
       _renderEveryN = Math.max(1, Math.round(_TARGET_FRAME_MS / nativeMs));
     }
-  } else {
+  } else if (!(typeof _psOn !== 'undefined' && _psOn)) {
     _tickCounter++;
     if (_tickCounter % _renderEveryN !== 0) { requestAnimationFrame(loop); return; }
-    // Энергосбережение: игра считается ~15 раз в секунду вместо 60 (автобой
-    // идёт, шаги физики догоняют время), а не рисуется вовсе (render ниже).
-    if (typeof _psOn !== 'undefined' && _psOn && _tickCounter % (_renderEveryN * 4) !== 0) { requestAnimationFrame(loop); return; }
   }
 
   // dt = actual wall-clock time since the last render, not a derived budget —
@@ -3844,9 +3841,15 @@ function loop(ts) {
     _profSocketEvtsSnap = _profSocketEvts; _profSocketEvts = 0;
     _profSocketMsSnap = _profSocketMs; _profSocketMs = 0;
     if (_uiCtx) _drawPerf(frameMs);
-    requestAnimationFrame(loop);
+    // Энергосбережение (js/ui.js enterPowerSave): никаких кадров вообще —
+    // requestAnimationFrame будил бы страницу 60 раз в секунду. Игра (автобой,
+    // сеть, физика) считается таймером 10 раз в секунду, render() выходит сразу.
+    // Цепочка одна: выход из режима — следующий тик уходит обратно в rAF.
+    if (typeof _psOn !== 'undefined' && _psOn) setTimeout(() => loop(performance.now()), PS_TICK_MS);
+    else requestAnimationFrame(loop);
   }
 }
+const PS_TICK_MS = 100;
 
 window.addEventListener('beforeunload', () => { netSaveProgressNow(); });
 // Mobile browsers rarely fire beforeunload — flush the save when the app

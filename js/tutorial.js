@@ -207,7 +207,7 @@ function tutToggleMin() {
 }
 
 function _tutHide() {
-  if (_tutRaf) { cancelAnimationFrame(_tutRaf); _tutRaf = 0; }
+  if (_tutRaf) { cancelAnimationFrame(_tutRaf); clearTimeout(_tutRaf); _tutRaf = 0; }
   _tutHideDom();
 }
 function _tutHideDom() {
@@ -221,6 +221,9 @@ function _tutHideDom() {
 function _tutFrame() {
   _tutRaf = 0;
   if (!_tut || _tut.off) { _tutHide(); return; }
+  // Энергосбережение (js/ui.js): экран чёрный, подсказки не видны — вместо
+  // кадров проверяем раз в секунду, не вышел ли игрок из режима.
+  if (typeof _psOn !== 'undefined' && _psOn) { _tutRaf = setTimeout(_tutFrame, 1000); return; }
   _tutRaf = requestAnimationFrame(_tutFrame);
   if (state !== 'playing' || !player) { _tutHideDom(); return; }
   const st = TUT_STEPS[_tut.step];
