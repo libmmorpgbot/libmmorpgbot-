@@ -1,6 +1,6 @@
 # LIBERTY — Android app
 
-A thin WebView wrapper around the deployed game (`https://libertymmo.up.railway.app/`,
+A thin WebView wrapper around the deployed game (`https://libertymmorpg.online/`,
 see `GAME_URL` in `app/src/main/java/com/liberty/mmorpg/MainActivity.kt`). It does not
 ship the game — it loads the live site, same as a browser would.
 
@@ -28,7 +28,7 @@ Whoever controls the bot must message **@BotFather**:
 ```
 /setdomain
 <select the bot>
-libertymmo.up.railway.app
+libertymmorpg.online
 ```
 
 Without this, the widget on the login screen will fail silently (no login button,

@@ -20,7 +20,7 @@ import androidx.core.view.isVisible
 
 // The deployed game — same origin the TON Connect manifest and BotFather
 // Mini App URL point at (see tonconnect-manifest.json).
-private const val GAME_URL = "https://libertymmo.up.railway.app/"
+private const val GAME_URL = "https://libertymmorpg.online/"
 
 // js/network.js._initTelegramWidget() looks for this token in the WebView's
 // user agent to decide the client has no Telegram Mini App context and
