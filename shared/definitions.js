@@ -5083,7 +5083,7 @@ const VIP_BONUSES = [
 const COOP_LIBERTY_CHANCE = 0.1;
 
 // ── GRAM from an ordinary kill ──────────────────────────────────────────────
-// 7.5% of kills pay GRAM_PER_LEVEL per level of the monster — 0.0000001 each,
+// 0.25% of kills pay GRAM_PER_LEVEL per level of the monster — 0.0000001 each,
 // so a level-40 mob is 0.000004 GRAM. Tiny on purpose: this is the real-money
 // currency, and the balances column is numeric(24,8) precisely so these
 // fractions survive. Rounding a GRAM balance to 2 decimals destroys a whole
@@ -5092,7 +5092,8 @@ const COOP_LIBERTY_CHANCE = 0.1;
 // Same story the Liberty constants above tell: local consts in the retired
 // handler file that never came across, so `result.gram` was read and emitted
 // by the new kill path with nothing ever setting it.
-const GRAM_DROP_CHANCE = 0.075;
+// Было 0.075 (7.5%) — снижено в 30 раз во всех локациях.
+const GRAM_DROP_CHANCE = 0.0025;
 const GRAM_PER_LEVEL = 0.0000001;
 
 // Билет 4 сезона. Владение — по номеру сезона (player_vip.season_ticket_
