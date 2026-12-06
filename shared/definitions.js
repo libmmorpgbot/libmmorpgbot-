@@ -857,7 +857,7 @@ function snowRushPrize(rank) {
 // забирает кнопкой:
 //   tg_msg    — написать в чат LIBERTY 🗽 (Telegram-группа, FROST_TG_CHAT;
 //               видит игровой бот, server/routes/tg-webhook.js)
-//   tg_react  — поставить реакцию в том же чате
+//   tg_react  — (убрано) реакция в том же чате
 //   sticker   — показать стикер в игре (handlers2/world.js 'sticker')
 //   show_item — показать вещь в игровом чате (handlers2/social.js 'chat')
 // Еженедельные (неделя — с понедельника МСК, seasonWeekKey): ссылка на свой
@@ -868,7 +868,9 @@ const FROST_TG_CHAT = 'libbchat';
 const FROST_TASK_URL_MAX = 300;
 const FROST_TASKS = [
   { id: 'tg_msg',    kind: 'daily',  reward: 3,  name: 'Написать в чат LIBERTY 🗽' },
-  { id: 'tg_react',  kind: 'daily',  reward: 3,  name: 'Реакция в чате LIBERTY 🗽' },
+  // Убрано (retired): не показывается и не выдаётся. Строка остаётся, чтобы
+  // номера заданий в кнопках админа (snow-proof-cards) не сдвинулись.
+  { id: 'tg_react',  kind: 'daily',  reward: 3,  name: 'Реакция в чате LIBERTY 🗽', retired: true },
   { id: 'sticker',   kind: 'daily',  reward: 3,  name: 'Стикер в игре' },
   { id: 'show_item', kind: 'daily',  reward: 3,  name: 'Показать вещь в игровом чате' },
   { id: 'cm_x',      kind: 'weekly', reward: 10, name: 'Комментарий в X (Twitter)', hosts: ['x.com', 'twitter.com'] },
@@ -881,7 +883,7 @@ const FROST_TASKS = [
   { id: 'buy_gram',  kind: 'daily',  reward: 10,  name: 'Купить скин за GRAM' },
   { id: 'gram10',    kind: 'weekly', reward: 100, target: 10, skin: 'gram', name: 'Купить 10 скинов за GRAM' },
 ];
-function frostTask(id) { return FROST_TASKS.find(x => x.id === id) || null; }
+function frostTask(id) { const t = FROST_TASKS.find(x => x.id === id); return t && !t.retired ? t : null; }
 // Подходит ли ссылка заданию: http(s), сайт из hosts (и его поддомены).
 function frostTaskUrlOk(id, url) {
   const task = frostTask(id);

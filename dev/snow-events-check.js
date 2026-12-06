@@ -91,7 +91,7 @@ const ok = (c, name, got) => {
     const pid = ids[5]; let before = await bag(pid);
     const now = Date.UTC(2026, 11, 8, 12);
     const st0 = await tx(t => ft.state(t, pid, now));
-    ok(st0.tasks.length === D.FROST_TASKS.length && st0.tasks.every(x => x.status === null), D.FROST_TASKS.length + ' заданий, все не начаты', st0.tasks.length);
+    ok(st0.tasks.length === D.FROST_TASKS.filter(x => !x.retired).length && !st0.tasks.some(x => x.id === 'tg_react') && st0.tasks.every(x => x.status === null), D.FROST_TASKS.length + ' заданий, все не начаты', st0.tasks.length);
     let err = null; try { await tx(t => ft.claim(t, pid, 'sticker', now)); } catch (e) { err = e.userMessage; }
     ok(err === 'Задание ещё не выполнено', 'невыполненное не забрать', err);
     ok(await ft.mark(null, pid, 'sticker', now) === true && await ft.mark(null, pid, 'sticker', now) === false, 'стикер отмечен один раз за день');
@@ -162,7 +162,7 @@ const ok = (c, name, got) => {
   const prog = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/progression.js'), 'utf8');
   ok(/safeOn\('frostTaskClaim'/.test(prog) && /safeOn\('frostTaskLink'/.test(prog), 'есть «забрать» и «ссылка» для заданий');
   const hook = require('fs').readFileSync(require('path').join(__dirname, '../server/routes/tg-webhook.js'), 'utf8');
-  ok(/'tg_msg'/.test(hook) && /'tg_react'/.test(hook), 'чат LIBERTY 🗽: сообщение и реакция отмечают задания');
+  ok(/'tg_msg'/.test(hook) && !/'tg_react'/.test(hook), 'чат LIBERTY 🗽: сообщение отмечает задание, реакция — нет');
   ok(/mark\(null, s\.playerId, 'sticker'\)/.test(src), 'стикер в игре отмечает задание');
   const sk = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/skins.js'), 'utf8');
   ok(/'buy_gram' : 'buy_lib'/.test(sk) && /'gram10', Date\.now\(\), res\.count/.test(sk), 'покупка скина (не за снежинки) отмечает задания');

@@ -34,7 +34,7 @@ async function state(db, playerId, now = Date.now()) {
   const by = new Map(rows.map(r => [r.task_id + '|' + r.period, r]));
   return {
     ready: true, day, week,
-    tasks: FROST_TASKS.map(t => {
+    tasks: FROST_TASKS.filter(t => !t.retired).map(t => {
       const r = by.get(t.id + '|' + (t.kind === 'weekly' ? week : day));
       const x = { id: t.id, kind: t.kind, reward: t.reward, status: r ? r.status : null, url: r ? r.url || null : null };
       if (t.target) { x.target = t.target; x.progress = r ? Math.min(t.target, r.progress) : 0; x.skin = !!t.skin; }

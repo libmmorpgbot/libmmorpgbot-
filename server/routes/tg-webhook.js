@@ -345,12 +345,8 @@ async function handleUpdate(upd, io) {
   // Telegram's doing. Dropped, but only after the dedupe below has claimed the
   // id — otherwise a retry of it would be counted as new forever.
   if (!firstTime(Number(upd && upd.update_id))) { _stats.deduped++; return; }
-  if (react) {
-    if (!isCommunityChat(react.chat) || !react.user || react.user.is_bot
-        || !Array.isArray(react.new_reaction) || !react.new_reaction.length) { _stats.ignored++; return; }
-    await markCommunity(react.user.id, 'tg_react', io);
-    return;
-  }
+  // Задание «реакция в чате» убрано — реакции больше ничего не отмечают.
+  if (react) { _stats.ignored++; return; }
   if (!msg) { _stats.ignored++; return; }
   if (isCommunityChat(msg.chat)) {
     if (!msg.from || msg.from.is_bot || msg.new_chat_members || msg.left_chat_member) { _stats.ignored++; return; }
