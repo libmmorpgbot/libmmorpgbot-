@@ -5732,6 +5732,10 @@ function exitPowerSave() {
   if (!_psOn) return;
   _psOn = false;
   if (_psTimer) { clearInterval(_psTimer); _psTimer = null; }
+  // Мир снова рисуется с нуля — даём сторожу чёрного экрана (js/game.js)
+  // обычную паузу, и убираем его плашку, если она успела появиться.
+  if (typeof _visibleSince !== 'undefined') _visibleSince = performance.now();
+  { const gd = document.getElementById('gfx-dead'); if (gd && gd.dataset.src === 'world') gd.remove(); }
   const ov = document.getElementById('ps-ov');
   if (ov) ov.remove();
   if (_ps && typeof showEventBossBanner === 'function') {

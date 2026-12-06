@@ -4290,6 +4290,9 @@ function _worldGiveUp(why) {
 function _worldWatchdog() {
   if (state !== 'playing') return;
   if (activeTab !== 0) return;                       // a panel is covering the world on purpose
+  // Энергосбережение (js/ui.js) нарочно не рисует мир — это не чёрный экран.
+  // Сбрасываем и счёт, чтобы после выхода сторож начинал с нуля.
+  if (typeof _psOn !== 'undefined' && _psOn) { _wdWhy = null; _wdStrikes = 0; return; }
   if (document.hidden) return;
   if (performance.now() - _visibleSince < _WD_GRACE_MS) return;
   if (_pixiRetryTimer) return;                       // a retry is already in flight
