@@ -34,6 +34,7 @@ const MARKET_MIN_PRICE_BLESS_STONE = 0.75; // bless_stone, per stone (было 1
 const MARKET_MIN_PRICE_BOX_UNCOMMON = 1;   // box_uncommon (green, BOX_DEF), per box
 const MARKET_MIN_PRICE_BOX_RARE     = 2;   // box_rare (blue, BOX_DEF), per box
 const MARKET_MIN_PRICE_LIBERTY_BAG  = 5;   // liberty_bag (BOX_DEF), per bag
+const MARKET_MIN_PRICE_LEGENDARY_GEAR = 18; // rarity:'legendary' weapon/armor/wings (и части уникальных сетов), flat
 const MARKET_MIN_PRICE_EPIC_GEAR   = 8;    // rarity:'epic' weapon/armor/wings/pet, flat (было 15, до того 30)
 const MARKET_MIN_PRICE_RARE_GEAR   = 3;    // rarity:'rare' weapon/armor, flat
 const MARKET_MIN_PRICE_UNCOMMON_GEAR = 0.3; // rarity:'uncommon' armor/weapon, flat
@@ -180,6 +181,7 @@ function _marketMinPriceRaw(item) {
   if (item.skillKey || item.passiveId) return MARKET_MIN_PRICE_SKILL_BOOK * qty;
   // Epic pet joins epic weapon/armor/wings here (unlike rare/uncommon pet
   // below, which stay on the generic floor).
+  if (item.rarity === 'legendary' && ENHANCEABLE_SLOTS.has(item.slot)) return MARKET_MIN_PRICE_LEGENDARY_GEAR;
   if (item.rarity === 'epic' && ENHANCEABLE_SLOTS.has(item.slot)) return MARKET_MIN_PRICE_EPIC_GEAR;
   if (item.rarity === 'rare' && ENHANCEABLE_SLOTS.has(item.slot) && item.slot !== 'pet') return MARKET_MIN_PRICE_RARE_GEAR;
   if (item.rarity === 'uncommon' && ENHANCEABLE_SLOTS.has(item.slot) && item.slot !== 'pet') return MARKET_MIN_PRICE_UNCOMMON_GEAR;

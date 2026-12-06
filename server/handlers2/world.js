@@ -47,7 +47,7 @@ const {
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
   oreDropChance, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
   STICKER_DEF, STICKER_COOLDOWN_MS,
-  THRONE_ENTRY_CODEX,
+  THRONE_ENTRY_CODEX, THRONE_LEGENDARY_DROP_MULT,
 } = require('../../shared/definitions');
 const _STICKER_IDS = new Set(STICKER_DEF.map(d => d.id));
 
@@ -574,7 +574,12 @@ module.exports = function registerWorld(s, safeOn, deps) {
       : result.farmZone2 ? loot._rollFarm2Loot(inv, result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1)
       : result.dungeon   ? loot._rollDungeonLoot(inv, result.eid, result.dungeonClass)
       : loot._rollMobLoot(inv, result.eid, result.rlvl, dropMult);
-    out.items = rollTable(scratch) || [];
+    // Трон LIBERTY: каждая легендарная вещь из таблицы остаётся с шансом
+    // THRONE_LEGENDARY_DROP_MULT — в 10 раз реже (и во втором броске ниже).
+    const throneCut = items => !result.throne ? items : items.filter(it =>
+      !(it && it.rarity === 'legendary' && ITEM_DEF.some(d => d.id === it.id))
+      || rand() < (THRONE_LEGENDARY_DROP_MULT ?? 1));
+    out.items = throneCut(rollTable(scratch) || []);
     // Монета удачи — только в Мире, свой бросок поверх таблицы зоны (Владыке
     // — с тем же множителем, что и вся его таблица).
     if ((result.openWorld || result.dungeonBoss) && rand() < (WORLD_CLOVER_CHANCE || 0) * worldMult) {
@@ -651,7 +656,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // были исключены, и бонус из панели там молча не значил ничего.
     // Второй бросок идёт по таблице той же зоны (rollTable выше) и по руде.
     if (extra > 0 && rand() * 100 < extra) {
-      out.items.push(...(rollTable([]) || []));
+      out.items.push(...throneCut(rollTable([]) || []));
       rollOre();
     }
 

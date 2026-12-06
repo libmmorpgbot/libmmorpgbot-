@@ -10132,6 +10132,7 @@ function _marketMinPriceForRaw(it, qty) {
   if (it.skillKey || it.passiveId) return 0.4 * n;
   // Epic pet joins epic weapon/armor/wings here (unlike rare/uncommon pet
   // below, which stay on the generic floor).
+  if (it.rarity === 'legendary' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot)) return 18;   // MARKET_MIN_PRICE_LEGENDARY_GEAR
   if (it.rarity === 'epic' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot)) return 8;
   if (it.rarity === 'rare' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot) && it.slot !== 'pet') return 3;
   if (it.rarity === 'uncommon' && typeof ENHANCEABLE_SLOTS !== 'undefined' && ENHANCEABLE_SLOTS.has(it.slot) && it.slot !== 'pet') return 0.3;
