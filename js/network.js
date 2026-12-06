@@ -2768,6 +2768,11 @@ function netConnect(onReady) {
   socket.on('farm2sTimeUp', ({ dailyMinutes } = {}) => {
     if (typeof _marketToast === 'function') _marketToast(tVars('farm2sTimeUpFmt', { n: dailyMinutes || 60 }), 'err');
   });
+  // Админ: флаг и невидимка (server/handlers2/world.js, server/admin-invis.js).
+  socket.on('adminState', ({ admin, invis } = {}) => {
+    _adminState = { admin: !!admin, invis: !!invis };
+    if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
+  });
   socket.on('enterLocationDenied', ({ reason, need, have } = {}) => {
     _locationDeniedAt = Date.now();
     _abortFloorChange(
@@ -4141,6 +4146,12 @@ function netSkillSlow(enemyIds, duration) {
 function netSkillDefDown(enemyId, duration) {
   if (!socket?.connected || !enemyId) return;
   socket.emit('skillEffect', { enemyId, type: 'defDown', duration });
+}
+// Админ — сервер присылает только админам (TG_ADMIN_IDS). Кнопка «Невидимка»
+// на панели (drawAdminInvisButton, js/ui.js); решает всё равно сервер.
+var _adminState = { admin: false, invis: false };
+function netAdminInvis(on) {
+  if (socket?.connected && _adminState.admin) socket.emit('adminInvis', { on: !!on });
 }
 function netPlayerInvis(invis) {
   if (socket?.connected) socket.emit('playerInvis', { invis: !!invis });

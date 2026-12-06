@@ -33,6 +33,7 @@ const ach = require('../achievements');
 const clans = require('../db/repos/clans');
 const plog = require('../db/repos/playerlog');
 const ops = require('../tg-ops');
+const adminInvis = require('../admin-invis');
 const { NC_FACING, NC_AOE_STYLES } = require('../../shared/netcodec');
 const party = require('../party');
 const loot = require('../game/loot');
@@ -429,6 +430,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
         liveHp != null ? Math.min(liveHp, state.stats.maxHp) : state.stats.hp);
     }
     s.socket.emit('gameStart', { ...state, ...s.worldPayload(floor) });
+    // Админу — его флаг и состояние невидимки (кнопка на панели, js/ui.js).
+    if (floorCtxOf(s).admin) s.socket.emit('adminState', { admin: true, invis: adminInvis.isOn(s.telegramId) });
     // Свой скин: себе (облик и бонус в recompute) и всем на этаже. На входе
     // pushStats не зовётся — статы легли в комнату строкой выше напрямую.
     if (state.stats) {
@@ -1473,7 +1476,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
   safeOn('enterLocation', ({ target } = {}) => s.act('enterLocation', 'locationError', async (t, pid) => {
     const want = floorIdOf(target);
     if (!Number.isFinite(want)) fail('Такой локации нет', 'bad_target');
-    if (s.karma > 0 && want !== s.floor) fail(`На вас карма (${s.karma}) — из локации не выйти, пока она не смоется. Убивайте монстров: каждый −1.`, 'karma');
+    const isAdmin = !!floorCtxOf(s).admin;
+    if (!isAdmin && s.karma > 0 && want !== s.floor) fail(`На вас карма (${s.karma}) — из локации не выйти, пока она не смоется. Убивайте монстров: каждый −1.`, 'karma');
     // Сезонная элитная фарм-зона 2 — только кнопкой в «Событиях»: сервер
     // создаёт личную копию зоны и переносит игрока сам
     // (server/handlers2/farm2season.js, forceFloor мимо этой проверки).
@@ -1646,6 +1650,14 @@ module.exports = function registerWorld(s, safeOn, deps) {
   // flag and that nothing grants it, so the day a skill does, that check fails
   // and says the grant/expiry rules (duration, break-on-damage) now have to be
   // server-owned rather than taken from a client packet.
+  // Невидимка админа (server/admin-invis.js). Только TG_ADMIN_IDS — проверяет
+  // сервер, клиентский флаг ничего не решает.
+  safeOn('adminInvis', ({ on } = {}) => {
+    if (!floorCtxOf(s).admin) return;
+    const invis = adminInvis.set(s.telegramId, !!on);
+    s.socket.emit('adminState', { admin: true, invis });
+  });
+
   safeOn('playerInvis', () => {
     if (!s.room) return;
     const p = s.room.players.get(s.socket.id);

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const adminInvis = require('../admin-invis');
 const { TILE, WALL } = require('./dungeon');
 const { floorEntry, FLOOR_IDS } = require('./floors');
 const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, rollEventBossDrops,
@@ -2719,7 +2720,7 @@ class Room {
       const _sz = !e.ignoresSafeZone;
       const cached = e._cachedTarget;
       const cachedStillValid = cached && cached.hp > 0 && this.players.get(cached.socketId) === cached &&
-        !(_sz && this._inSafeZone(cached.x, cached.y)) && !cached._invis;
+        !(_sz && this._inSafeZone(cached.x, cached.y)) && !cached._invis && !adminInvis.isOn(cached.telegramId);
       const dueForSearch = (e._idx % AI_TARGET_SEARCH_EVERY) === (this._aiTickNo % AI_TARGET_SEARCH_EVERY);
       let closest = cachedStillValid ? cached : null;
       if (dueForSearch || !cachedStillValid) {
@@ -3050,6 +3051,8 @@ class Room {
               // произошло. После неё запись уходит из каста, и клиент убирает
               // игрока сам (он удаляет всех, кого в касте нет).
               if (op.hp <= 0 && op._diedAt && Date.now() - op._diedAt > PLAYER_CORPSE_MS) continue;
+              // Невидимка админа (server/admin-invis.js) — другим его не шлём.
+              if (adminInvis.isOn(op.telegramId)) continue;
               if (!(pIsRacer && op._raceLane != null) && this._playerLaneKey(op) !== pLane) continue;
               const dx = op.x - p.x, dy = op.y - p.y;
               const d2 = dx * dx + dy * dy;
@@ -3092,6 +3095,7 @@ class Room {
           const op = cache[i];
           if (!this.players.has(op.socketId)) continue; // left the room entirely
           if (op.hp <= 0 && op._diedAt && Date.now() - op._diedAt > PLAYER_CORPSE_MS) continue;
+          if (adminInvis.isOn(op.telegramId)) continue;
           if (!(pIsRacer && op._raceLane != null) && this._playerLaneKey(op) !== pLane) continue;
           const dx = op.x - p.x, dy = op.y - p.y;
           const d2 = dx * dx + dy * dy;
@@ -3297,6 +3301,7 @@ class Room {
           if (p.hp <= 0 || !p.type) continue;
           if (sz && this._inSafeZone(p.x, p.y)) continue;
           if (p._invis) continue;
+          if (adminInvis.isOn(p.telegramId)) continue;
           // Corridor monsters only ever see their own runner; world monsters
           // never see anyone inside the tower — see _raceVisible.
           if (!this._raceVisible(p, e)) continue;

@@ -2529,6 +2529,7 @@ const _PORTAL_CARD_TINT = {
 function _codexDoneNow() {
   try { return (player && typeof codexTotalBonus === 'function') ? (codexTotalBonus(player.codex || {}).completed || 0) : 0; } catch (_) { return 0; }
 }
+function _isAdminNow() { return typeof _adminState !== 'undefined' && !!_adminState.admin; }
 function _openPortalModal() {
   if (!_portalDestinations || !_portalDestinations.length) return;
   _closePortalModal();
@@ -2540,7 +2541,8 @@ function _openPortalModal() {
     const lowLvl = d.req > 0 && lvl < d.req;
     const cxHave = d.codex ? _codexDoneNow() : 0;
     const lowCx = d.codex > 0 && cxHave < d.codex;
-    const locked = lowLvl || noTicket || lowCx;
+    // Админа (adminState, js/network.js) сервер пускает везде — без замков.
+    const locked = !_isAdminNow() && (lowLvl || noTicket || lowCx);
     const tint = _PORTAL_CARD_TINT[d.target] || '#8fd8ff';
     const bg = _PORTAL_CARD_IMG.has(d.target) ? `background-image:url('images/loc-cards/${d.target}.webp')` : '';
     const desc = T('tpDesc_' + d.target, '');
@@ -2589,6 +2591,7 @@ function _pickPortalDestination(target) {
   const d = (_portalDestinations || []).find(x => x.target === target);
   if (!d) return;
   const lvl = (player && player.lvl) || 1;
+  if (_isAdminNow()) { _portalDismissed = true; _closePortalModal(); _requestEnterLocation(d.target, d.label); return; }
   if (d.req > 0 && lvl < d.req) {
     dmgNum(player.x, player.y - 40, typeof tVars === 'function' ? tVars('lockedNeedLevel', { n: d.req }) : `🔒 Нужен ${d.req} уровень`, '#f17e8b');
     return;

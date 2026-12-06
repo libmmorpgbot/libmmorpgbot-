@@ -772,6 +772,17 @@
   box-shadow:0 2px 12px rgba(0,0,0,0.5), inset 0 1px 0 rgba(216,207,190,0.06);
 }
 #ps-btn:active { opacity:0.75; }
+/* 👻 Невидимка админа — над 🌙; left/top ставит drawAdminInvisButton (js/ui.js). */
+#admin-invis-btn {
+  position:absolute; left:10px; z-index:62; display:none;
+  pointer-events:all; touch-action:manipulation;
+  width:42px; height:42px; border-radius:50%; padding:0; font-size:19px; line-height:1;
+  background:radial-gradient(circle at 35% 30%, rgba(40,40,40,0.96), rgba(12,12,12,0.97));
+  border:1px solid rgba(200,200,200,0.45); color:#ddd; cursor:pointer; opacity:0.55;
+  align-items:center; justify-content:center;
+  box-shadow:0 2px 12px rgba(0,0,0,0.5), inset 0 1px 0 rgba(216,207,190,0.06);
+}
+#admin-invis-btn.on { opacity:1; border-color:rgba(140,255,200,0.9); box-shadow:0 0 12px rgba(120,255,190,0.55); }
 #sticker-btn.on { background:radial-gradient(circle at 35% 30%, rgba(80,60,20,0.97), rgba(30,22,8,0.97)); }
 #sticker-picker {
   position:absolute; z-index:63; pointer-events:all;

@@ -163,6 +163,9 @@ function resolveFloor(floorId, progress, ctx = {}) {
   const f = floorIdOf(floorId);
   if (!Number.isFinite(f) || !STANDABLE.has(f)) return FLOOR_IDS.hub;
   if (f === FLOOR_IDS.hub) return FLOOR_IDS.hub;
+  // Админ (TG_ADMIN_IDS) — во все локации без условий: ни уровня, ни
+  // кодекса, ни билета, ни расписания.
+  if (ctx.admin) return DUNGEON_CLASS_ZONE[f] ? FLOOR_IDS.dungeon : f;
   const need = ZONE_LEVEL_REQ[FLOOR_KEY[f]] || 0;
   if ((progress && progress.lvl ? progress.lvl : 1) < need) return FLOOR_IDS.hub;
   if (f === FLOOR_IDS.throne && !throneCodexOk(progress)) return FLOOR_IDS.hub;
@@ -185,7 +188,8 @@ function throneCodexOk(progress) { return throneCodexDone(progress) >= THRONE_EN
 // собирают контекст одинаково, иначе крыло закрывалось бы по одному правилу, а
 // открывалось по другому.
 function floorCtxOf(session) {
-  return { seasonTicket: !!(session && session.seasonTicket) };
+  return { seasonTicket: !!(session && session.seasonTicket),
+    admin: !!(session && session.telegramId && require('./tg-ops').isAdmin(session.telegramId)) };
 }
 
 // Нужен ли на этот этаж сезонный билет. Спрашивает обработчик перехода — не

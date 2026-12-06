@@ -5697,8 +5697,37 @@ function drawPowerSaveButton() {
   const show = st.style.display !== 'none' && !!player && activeTab === 0;
   const disp = show ? 'flex' : 'none';
   if (b.style.display !== disp) b.style.display = disp;
+  if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
   if (!show) return;
   const left = st.offsetLeft + 'px', top = (st.offsetTop - st.offsetHeight - 10) + 'px';
+  if (b.style.left !== left) b.style.left = left;
+  if (b.style.top !== top) b.style.top = top;
+  if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
+}
+// 👻 Невидимка админа — над 🌙, только у админа (adminState, js/network.js).
+function drawAdminInvisButton() {
+  const ps = document.getElementById('ps-btn');
+  let b = document.getElementById('admin-invis-btn');
+  const isAdmin = typeof _adminState !== 'undefined' && _adminState.admin;
+  if (!isAdmin) { if (b) b.style.display = 'none'; return; }
+  if (!ps) return;
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'admin-invis-btn';
+    b.textContent = '👻';
+    b.onclick = () => netAdminInvis(!_adminState.invis);
+    ps.parentNode.insertBefore(b, ps);
+  }
+  const on = !!_adminState.invis;
+  const lbl = on ? 'Невидимка: ВКЛ' : 'Невидимка: ВЫКЛ';
+  if (b.title !== lbl) { b.title = lbl; b.setAttribute('aria-label', lbl); }
+  b.classList.toggle('on', on);
+  const show = ps.style.display !== 'none';
+  const disp = show ? 'flex' : 'none';
+  if (b.style.display !== disp) b.style.display = disp;
+  if (!show) return;
+  const left = ps.style.left || (ps.offsetLeft + 'px');
+  const top = ((parseFloat(ps.style.top) || ps.offsetTop) - ps.offsetHeight - 10) + 'px';
   if (b.style.left !== left) b.style.left = left;
   if (b.style.top !== top) b.style.top = top;
 }
