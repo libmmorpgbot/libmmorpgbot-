@@ -5922,9 +5922,12 @@ function _psRender() {
     el('ps-drops').innerHTML = list.length
       ? list.map(([k, d]) => {
         const c = col(d.rarity);
-        const icon = d.def.img || d.def.skillKey || d.def.advSkillKey || d.def.slot === 'rune'
-          ? (typeof _itemIcon === 'function' ? _itemIcon(d.def, 34) : `<img src="${d.def.img}" width="34" height="34">`)
-          : '<span class="ps-q">❔</span>';
+        // Та же иконка, что в сумке: _itemIcon знает книги (навыки, пассивки,
+        // вторая профессия), руны, свитки и картинки каталога. Знак вопроса —
+        // только для предмета, которого нет ни в одном каталоге.
+        const known = d.def.img || d.def.icon || d.def.skillKey || d.def.advSkillKey || d.def.passiveId || d.def.slot;
+        const icon = known && typeof _itemIcon === 'function' ? _itemIcon(d.def, 34)
+          : (d.def.img ? `<img src="${d.def.img}" width="34" height="34">` : '<span class="ps-q">❔</span>');
         return `<div class="ps-tile" style="--rc:${c}" title="${_escHtml(d.def.name || k)}">
             <div class="ps-ic">${icon}<b class="ps-qty">${_psFmtNum(d.qty)}</b></div></div>`;
       }).join('')

@@ -6258,6 +6258,9 @@ canvas { display:block; width:100%; height:100%; }
 /* Всё под окном спрятано и не анимируется: не перерисовывается и не будит композитор. */
 body.ps-on > *:not(#ps-ov) { visibility: hidden !important; }
 body.ps-on *, body.ps-on *::before, body.ps-on *::after { animation-play-state: paused !important; transition: none !important; }
+/* Внутри окна анимаций нет вовсе: на паузе они замирают на первом кадре, и
+   иконка, которая «влетает» из прозрачности, так и осталась бы невидимой. */
+body.ps-on #ps-ov *, body.ps-on #ps-ov *::before, body.ps-on #ps-ov *::after { animation: none !important; }
 /* полоска удержания у «выйти» — единственное, что должно двигаться */
 body.ps-on #ps-exit-fill { transition: width 2s linear !important; }
 body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
