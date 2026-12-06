@@ -6221,3 +6221,35 @@ canvas { display:block; width:100%; height:100%; }
 .ps-none { grid-column: 1 / -1; background: #0b0c18; border: 1px solid #1d2040; border-radius: 10px; padding: 14px 0; font-size: 12px; color: #4f5487; text-align: center; }
 .ps-exit { margin-top: 14px; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #2c3060; background: #12142a; color: #cfd3ff;
   font-size: 14px; font-weight: 700; cursor: pointer; }
+
+/* ── Телепорт: карточки локаций (_openPortalModal, js/game.js) ── */
+.tp-box { position: relative; width: min(94vw, 400px); max-height: 86vh; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, #0d1a2b 0%, #070c16 100%); border: 1px solid rgba(110,190,255,.35);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 18px 50px rgba(0,0,0,.7), 0 0 40px rgba(60,150,255,.18); }
+.tp-hdr { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; background: radial-gradient(120% 140% at 0% 0%, rgba(70,170,255,.25), transparent 60%);
+  border-bottom: 1px solid rgba(110,190,255,.18); }
+.tp-swirl { font-size: 30px; filter: drop-shadow(0 0 8px #4fc3ff); animation: tpSpin 6s linear infinite; }
+@keyframes tpSpin { to { transform: rotate(360deg); } }
+.tp-ttl { flex: 1; font-size: 16px; font-weight: 900; color: #e3f4ff; line-height: 1.15; }
+.tp-ttl span { display: block; font-size: 11.5px; font-weight: 600; color: #7fb3d8; margin-top: 2px; }
+.tp-x { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(140,200,255,.3); background: rgba(10,25,40,.8); color: #cfe9ff; font-size: 15px; cursor: pointer; }
+.tp-list { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+.tpc { position: relative; min-height: 96px; border-radius: 14px; overflow: hidden; cursor: pointer; touch-action: manipulation;
+  border: 1.5px solid color-mix(in srgb, var(--tc) 55%, transparent); box-shadow: 0 4px 14px rgba(0,0,0,.45), 0 0 14px color-mix(in srgb, var(--tc) 18%, transparent);
+  transition: transform .12s; }
+.tpc:active { transform: scale(.98); }
+.tpc-bg { position: absolute; inset: 0; background: radial-gradient(circle at 70% 40%, color-mix(in srgb, var(--tc) 40%, #111), #05070c); background-size: cover; background-position: center; transform: scale(1.04); }
+.tpc-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4,7,12,.92) 0%, rgba(4,7,12,.7) 45%, rgba(4,7,12,.15) 100%); }
+.tpc-body { position: relative; padding: 11px 52px 11px 13px; }
+.tpc-name { font-size: 16px; font-weight: 900; color: #fff; text-shadow: 0 2px 6px #000, 0 0 12px color-mix(in srgb, var(--tc) 60%, transparent); }
+.tpc-desc { margin-top: 3px; font-size: 11.5px; line-height: 1.3; color: #d3dde8; text-shadow: 0 1px 3px #000; max-width: 250px; }
+.tpc-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.tpc-chip { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 7px; color: #0b1018; background: var(--tc); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.tpc-chip.bad { background: #ff6b6b; color: #fff; }
+.tpc-go { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 900; color: #0b1018; background: var(--tc); box-shadow: 0 0 12px color-mix(in srgb, var(--tc) 70%, transparent); }
+.tpc.locked .tpc-bg { filter: grayscale(.85) brightness(.6); }
+.tpc.locked { border-color: rgba(255,255,255,.12); box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+.tpc.locked .tpc-go { background: rgba(30,30,40,.9); color: #fff; box-shadow: none; }
+.tpc.locked .tpc-name { text-shadow: 0 2px 6px #000; color: #c9ced6; }
+.tpc-lock { position: relative; margin: -4px 13px 9px; font-size: 11px; font-weight: 800; color: #ff9a9a; text-shadow: 0 1px 3px #000; }

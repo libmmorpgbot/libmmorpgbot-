@@ -2517,39 +2517,56 @@ function _updateTeleportPads(dt) {
 // use .shop-list/.shop-row (js/npc.js's merchant panel) rather than the
 // craft grid — a vertical list of named destinations reads better than a
 // grid of icon tiles when every entry already carries its own text label.
+// Карточки локаций: фон — кадр самой локации (images/loc-cards/<target>.webp,
+// снят с настоящего клиента или вырезан из её карты), поверх — название,
+// уровень входа и короткое описание. Закрытая — серая, с замком и причиной.
+const _PORTAL_CARD_IMG = new Set(['left', 'top', 'bottom', 'farmZone', 'farmHigh', 'openWorld', 'throne', 'abyss', 'dungeon']);
+const _PORTAL_CARD_TINT = {
+  left: '#5fd17a', top: '#f0c070', bottom: '#ff8a4a', farmZone: '#9fe2ff', farmHigh: '#b7c7d6',
+  openWorld: '#7fe08a', throne: '#ffd76a', abyss: '#ff5a8a', dungeon: '#ff6a5a', right: '#c79bff',
+};
 function _openPortalModal() {
   if (!_portalDestinations || !_portalDestinations.length) return;
   _closePortalModal();
   _portalModalOpen = true;
   const lvl = (player && player.lvl) || 1;
-  const rowsHtml = _portalDestinations.map(d => {
+  const T = (k, d) => (typeof t === 'function' ? t(k) : d);
+  const cards = _portalDestinations.map(d => {
     const noTicket = !!d.requiresTicket && !_seasonTicketOn();
-    const locked = (d.req > 0 && lvl < d.req) || noTicket;
-    const sub = (d.req > 0
-      ? (typeof t === 'function' ? `${t('levelAbbrev')} ${d.req}` : `Ур. ${d.req}`)
-      : '') + (d.requiresTicket ? ` · 🎟 ${typeof t === 'function' ? t('ticketShortLbl') : 'билет'}` : '')
-      + (d.requiresParty ? ` · 👥 ${d.requiresParty}+` : '');
-    return `<div class="shop-row" style="cursor:pointer;touch-action:manipulation;${locked ? 'opacity:.7' : 'border-color:rgba(79,195,255,0.35)'}" onclick="_pickPortalDestination('${d.target}')">
-      <div class="shop-item-icon">${locked ? '🔒' : '🌀'}</div>
-      <div class="shop-item-info">
-        <div class="shop-item-name">${d.label}</div>
-        ${sub ? `<div class="shop-item-stat" style="color:${locked ? '#f17e8b' : '#7fd7ff'}">${sub}</div>` : ''}
+    const lowLvl = d.req > 0 && lvl < d.req;
+    const locked = lowLvl || noTicket;
+    const tint = _PORTAL_CARD_TINT[d.target] || '#8fd8ff';
+    const bg = _PORTAL_CARD_IMG.has(d.target) ? `background-image:url('images/loc-cards/${d.target}.webp')` : '';
+    const desc = T('tpDesc_' + d.target, '');
+    const chips = [
+      d.req > 0 ? `<span class="tpc-chip${lowLvl ? ' bad' : ''}">${T('levelAbbrev', 'Ур.')} ${d.req}+</span>` : `<span class="tpc-chip">${T('tpAnyLvl', 'Любой ур.')}</span>`,
+      d.requiresTicket ? `<span class="tpc-chip${noTicket ? ' bad' : ''}">🎟 ${T('ticketShortLbl', 'билет')}</span>` : '',
+      d.requiresParty ? `<span class="tpc-chip">👥 ${d.requiresParty}+</span>` : '',
+    ].join('');
+    const lockTxt = lowLvl ? (typeof tVars === 'function' ? tVars('lockedNeedLevel', { n: d.req }) : `🔒 Нужен ${d.req} уровень`)
+      : noTicket ? T('lockedNeedTicket', '🔒 Нужен сезонный билет') : '';
+    return `<div class="tpc${locked ? ' locked' : ''}" style="--tc:${tint}" onclick="_pickPortalDestination('${d.target}')">
+      <div class="tpc-bg" style="${bg}"></div><div class="tpc-shade"></div>
+      <div class="tpc-body">
+        <div class="tpc-name">${d.label}</div>
+        ${desc ? `<div class="tpc-desc">${desc}</div>` : ''}
+        <div class="tpc-chips">${chips}</div>
       </div>
+      <div class="tpc-go">${locked ? '🔒' : '➜'}</div>
+      ${locked ? `<div class="tpc-lock">${lockTxt}</div>` : ''}
     </div>`;
   }).join('');
   const ov = document.createElement('div');
   ov.id = 'portal-modal-ov';
   ov.className = 'imod-overlay';
   ov.onclick = () => { _portalDismissed = true; _closePortalModal(); };
-  ov.innerHTML = `<div class="imod-box" onclick="event.stopPropagation()" style="max-width:340px">
-    <div class="imod-hdr">
-      <span class="imod-big-icon" style="font-size:32px;filter:drop-shadow(0 0 6px #4fc3ff)">🌀</span>
-      <div class="imod-title-block">
-        <div class="imod-name" style="color:#8fd8ff">${typeof t === 'function' ? t('portalPickTitle') : 'Куда телепортироваться?'}</div>
-      </div>
-      <button class="npc-close" onclick="_portalDismissed = true; _closePortalModal()" style="touch-action:manipulation">✕</button>
+  ov.innerHTML = `<div class="tp-box" onclick="event.stopPropagation()">
+    <div class="tp-hdr">
+      <div class="tp-swirl">🌀</div>
+      <div class="tp-ttl">${T('portalPickTitle', 'Куда телепортироваться?')}<span>${T('tpSub', 'Выбери локацию')}</span></div>
+      <button class="tp-x" onclick="_portalDismissed = true; _closePortalModal()">✕</button>
     </div>
-    <div class="shop-list">${rowsHtml}</div>
+    <div class="tp-list ov-scroll">${cards}</div>
   </div>`;
   document.getElementById('app').appendChild(ov);
 }
