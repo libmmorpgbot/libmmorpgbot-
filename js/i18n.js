@@ -1931,6 +1931,7 @@ Object.assign(I18N_UI, {
   psDead: { ru: "Персонаж погиб", en: "Character died", uk: "Персонаж загинув", es: "Personaje muerto", tr: "Karakter öldü", pt: "Personagem morreu" },
   lvlAbbrevPs: { ru: "Ур.", en: "Lv.", uk: "Рів.", es: "Nv.", tr: "Sv.", pt: "Nv." },
   psSummary: { ru: "🌙 За {t}: убито {k}, опыта +{xp}", en: "🌙 In {t}: {k} kills, +{xp} XP", uk: "🌙 За {t}: вбито {k}, досвіду +{xp}", es: "🌙 En {t}: {k} muertes, +{xp} XP", tr: "🌙 {t} içinde: {k} öldürme, +{xp} XP", pt: "🌙 Em {t}: {k} abates, +{xp} XP" },
+  ftTabTasks: { ru: "Задания", en: "Tasks", uk: "Завдання", es: "Tareas", tr: "Görevler", pt: "Tarefas" },
   ftClaim: { ru: "Забрать", en: "Claim", uk: "Забрати", es: "Reclamar", tr: "Al", pt: "Resgatar" },
   ftTodo: { ru: "не выполнено", en: "not done", uk: "не виконано", es: "pendiente", tr: "yapılmadı", pt: "pendente" },
   ftPending: { ru: "проверка", en: "review", uk: "перевірка", es: "revisión", tr: "inceleme", pt: "análise" },

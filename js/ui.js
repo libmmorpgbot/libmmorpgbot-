@@ -6804,6 +6804,7 @@ function _ftRender() {
   if (d) d.innerHTML = _ftHtml('daily');
   if (w) w.innerHTML = _ftHtml('weekly');
   for (const id in kept) { const el = document.getElementById(id); if (el) el.value = kept[id]; }
+  _ftBadge();
 }
 function _ftSetBusy(id, on) {
   if (on) { _ftBusy[id] = true; setTimeout(() => { if (_ftBusy[id]) { delete _ftBusy[id]; _ftRender(); } }, 10000); }
@@ -6861,6 +6862,25 @@ function _closeFrostPanel() {
   if (_frostTick) { clearInterval(_frostTick); _frostTick = null; }
 }
 
+// Вкладки окна «Мороз»: сам мороз (снеговик, событие, магазин, рейтинг) и
+// «Задания» (ежедневные и еженедельные). Выбор помнится до перезагрузки.
+let _frostTab = 'main';
+function _frostSetTab(tab) {
+  _frostTab = tab === 'tasks' ? 'tasks' : 'main';
+  for (const k of ['main', 'tasks']) {
+    const pane = document.getElementById('frp-tab-' + k), btn = document.getElementById('frp-tab-btn-' + k);
+    if (pane) pane.style.display = k === _frostTab ? '' : 'none';
+    if (btn) btn.classList.toggle('on', k === _frostTab);
+  }
+}
+// Сколько наград ждёт «Забрать» — цифра на вкладке «Задания».
+function _ftBadge() {
+  const el = document.getElementById('frp-tab-badge');
+  if (!el) return;
+  const n = _ftList().filter(x => x.status === 'done').length;
+  el.textContent = n ? String(n) : '';
+  el.style.display = n ? '' : 'none';
+}
 function openFrostPanel() {
   _closeFrostPanel();
   const ov = document.createElement('div');
@@ -6886,14 +6906,22 @@ function openFrostPanel() {
 
       <div id="frost-me" class="elp-me frp-me">…</div>
 
-      <div class="elp-sec-hdr frp-hdr">☃ ${t('snowRushHdr')}</div>
-      <div id="frost-rush" class="frp-sr">${_srBoxHtml()}</div>
+      <div class="frp-tabs">
+        <button id="frp-tab-btn-main" class="frp-tab${_frostTab === 'main' ? ' on' : ''}" onclick="_frostSetTab('main')">❄ ${t('frostTitle')}</button>
+        <button id="frp-tab-btn-tasks" class="frp-tab${_frostTab === 'tasks' ? ' on' : ''}" onclick="_frostSetTab('tasks')">📋 ${t('ftTabTasks')}<span id="frp-tab-badge" class="frp-tab-badge"></span></button>
+      </div>
 
+      <div id="frp-tab-tasks" style="${_frostTab === 'tasks' ? '' : 'display:none'}">
       <div class="elp-sec-hdr frp-hdr">📅 ${t('ftDailyHdr')}</div>
       <div id="frost-daily" class="frp-sp">${_ftHtml('daily')}</div>
 
       <div class="elp-sec-hdr frp-hdr">🗓 ${t('ftWeeklyHdr')}</div>
       <div id="frost-weekly" class="frp-sp">${_ftHtml('weekly')}</div>
+      </div>
+
+      <div id="frp-tab-main" style="${_frostTab === 'main' ? '' : 'display:none'}">
+      <div class="elp-sec-hdr frp-hdr">☃ ${t('snowRushHdr')}</div>
+      <div id="frost-rush" class="frp-sr">${_srBoxHtml()}</div>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostShopHdr')}</div>
       <div id="frost-shop">${_frostShopHtml()}</div>
@@ -6911,9 +6939,11 @@ function openFrostPanel() {
 
       <div class="elp-sec-hdr frp-hdr">${t('frostRatingHdr')}</div>
       <div id="frost-list"><div class="rating-loading">${t('questLoading')}</div></div>
+      </div>
     </div>
   </div>`;
   document.body.appendChild(ov);
+  _ftBadge();
   if (_frostData) onFrostRatingData(_frostData);
   // Таймер — каждую секунду; данные (здоровье снеговика, рейтинг) — раз в 20 с.
   let n = 0;
