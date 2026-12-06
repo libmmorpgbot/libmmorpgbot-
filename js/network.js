@@ -3444,11 +3444,6 @@ async function _switchTelegramAccount() {
 }
 
 function _initTelegramWidget() {
-  if (/LibertyAndroidApp/.test(navigator.userAgent)) {
-    const btn = document.getElementById('switch-account-btn');
-    if (btn) btn.style.display = 'block';
-  }
-
   const twa = window.Telegram?.WebApp;
 
   if (twa && twa.initData) {
@@ -3519,6 +3514,8 @@ function _showTelegramLoginWidget() {
       const dots = document.getElementById('splash-dots');
       if (dots) dots.style.display = 'none';
       window.onTelegramAuth = (user) => {
+        // Фото для карточки аккаунта в профиле (_renderAccountCard, js/ui.js).
+        if (user && /^https:\/\//.test(user.photo_url || '')) window._tgPhotoUrl = user.photo_url;
         netConnect(() => socket.emit('loginTelegram', user));
       };
       const box = document.createElement('div');

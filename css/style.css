@@ -1975,6 +1975,44 @@ canvas { display:block; width:100%; height:100%; }
   border-bottom-color: #eec379;
 }
 
+/* ── Аккаунт (только Android-приложение, _renderAccountCard в js/ui.js) ───── */
+.pf-account {
+  display: flex; align-items: center; gap: 12px;
+  margin: 10px 12px 8px; padding: 10px 12px;
+  border-radius: 14px; flex-shrink: 0;
+  background: linear-gradient(135deg, rgba(42,30,44,.92), rgba(20,14,22,.95));
+  border: 1px solid rgba(238,195,121,.28);
+  box-shadow: 0 4px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,236,190,.06);
+}
+.pf-acc-ava {
+  width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 800; color: #1c130b;
+  background: radial-gradient(circle at 35% 30%, #ffe3a3, #d9a24a 70%, #9c6a22);
+  border: 2px solid rgba(255,227,163,.55);
+  box-shadow: 0 0 12px rgba(238,195,121,.35);
+  background-size: cover; background-position: center;
+}
+.pf-acc-info { flex: 1; min-width: 0; }
+.pf-acc-name {
+  color: #f3dcae; font-size: 15px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pf-acc-sub {
+  display: flex; align-items: center; gap: 5px; margin-top: 3px;
+  color: #6fb8e6; font-size: 11px; font-weight: 600;
+}
+.pf-acc-btn {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 8px 12px; border-radius: 10px; cursor: pointer;
+  font-size: 12px; font-weight: 700; color: #1c130b;
+  background: linear-gradient(180deg, #f6d48a, #d39b43);
+  border: 1px solid rgba(255,232,170,.7);
+  box-shadow: 0 2px 8px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.35);
+  touch-action: manipulation;
+}
+.pf-acc-btn:active { transform: translateY(1px); filter: brightness(.92); }
+
 /* ── Friends tab ──────────────────────────────────────────────────────────── */
 .ref-card {
   background: rgba(238,195,121,.08);

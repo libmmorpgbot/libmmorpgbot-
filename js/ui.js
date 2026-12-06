@@ -14022,8 +14022,28 @@ let _gramTxList = [];
 let _refFriendsList = [];
 let _pvpHistoryList = [];
 
+// Карточка аккаунта над вкладками профиля — только в Android-приложении
+// (UA LibertyAndroidApp): там вход через Telegram Login Widget, и сменить
+// аккаунт можно только этой кнопкой (_switchTelegramAccount, js/network.js).
+function _renderAccountCard() {
+  const card = document.getElementById('pf-account');
+  if (!card) return;
+  const isApp = /LibertyAndroidApp/.test(navigator.userAgent);
+  card.style.display = isApp ? 'flex' : 'none';
+  if (!isApp) return;
+  const name = (typeof player !== 'undefined' && player && player.username) || '';
+  const nameEl = document.getElementById('pf-acc-name');
+  if (nameEl) nameEl.textContent = name || '—';
+  const ava = document.getElementById('pf-acc-ava');
+  if (ava) {
+    const photo = window._tgPhotoUrl;
+    if (photo) { ava.style.backgroundImage = `url("${String(photo).replace(/"/g, '')}")`; ava.textContent = ''; }
+    else { ava.style.backgroundImage = ''; ava.textContent = (Array.from(name)[0] || '?').toUpperCase(); }
+  }
+}
 function switchProfileTab(tab) {
   window._profileTab = tab;
+  _renderAccountCard();
   document.querySelectorAll('.profile-tab').forEach(b => b.classList.remove('active'));
   const btn = document.getElementById('ptab-' + tab);
   if (btn) btn.classList.add('active');
