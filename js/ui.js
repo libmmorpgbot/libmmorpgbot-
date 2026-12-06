@@ -6713,6 +6713,7 @@ function onSnowRush(st) {
     }
   }
   _srRenderBox();
+  if (typeof _eventsPanelOpen === 'function' && _eventsPanelOpen()) _renderEventsBody();
 }
 
 function onSnowRushKill({ kills }) {
@@ -6932,8 +6933,6 @@ function openFrostPanel() {
       </div>
 
       <div id="frp-tab-main" style="${_frostTab === 'main' ? '' : 'display:none'}">
-      <div class="elp-sec-hdr frp-hdr">☃ ${t('snowRushHdr')}</div>
-      <div id="frost-rush" class="frp-sr">${_srBoxHtml()}</div>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostShopHdr')}</div>
       <div id="frost-shop">${_frostShopHtml()}</div>
@@ -10279,8 +10278,10 @@ const _EVT_META = {
   guildWar:   { color: '#8a5cf6', art: 'guildWar', title: 'guildWarTab',  sub: 'eventSubGuildWar',   sched: 'eventSchedGuildWar' },
   // No dedicated art yet — battle.jpg stands in until tournament.jpg exists.
   tournament: { color: '#ffb020', art: 'battle',   title: 'tournamentTab', sub: 'eventSubTournament', sched: 'eventSchedTournament' },
+  // «Снеговики» — каждый день в 16:00 МСК (server/game/snowrush.js).
+  snowRush:   { color: '#7fd4ff', art: 'snowRush', title: 'snowRushTitle', sub: 'eventSubSnowRush',   sched: 'eventSchedSnowRush' },
 };
-const _EVT_ORDER = ['a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
+const _EVT_ORDER = ['snowRush', 'a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
 
 function _evtModel(tab) {
   return tab === 'boss'       ? _worldBossModel()
@@ -10292,6 +10293,7 @@ function _evtModel(tab) {
        : tab === 'farm2s'     ? _farm2SeasonModel()
        : tab === 'guildWar'   ? _guildWarModel()
        : tab === 'tournament' ? _tournamentModel()
+       : tab === 'snowRush'   ? _snowRushModel()
        : _arena3Model();
 }
 
@@ -10428,6 +10430,7 @@ function openEventsPanel() {
   if (typeof netCoopSync === 'function') netCoopSync();
   if (typeof netFarm2Sync === 'function') netFarm2Sync();
   if (typeof netTournamentSync === 'function') netTournamentSync();
+  if (typeof socket !== 'undefined' && socket && socket.connected) socket.emit('snowRushStatus');
   showEventsList();
 }
 
@@ -10522,6 +10525,57 @@ function _arena3Model() {
         <div class="db-reward-row">
           <img src="/images/nexum-coin_v2.png" alt="">
           <span>Liberty</span><span class="db-reward-qty">+${st.reward}</span>
+        </div>
+      </div>`,
+  };
+}
+
+// ── «Снеговики» (ежедневное событие, server/game/snowrush.js) ──────────────
+// _snowRush — последний пакет 'snowRush' (onSnowRush ниже): идёт ли, когда
+// кончится или начнётся, первая десятка.
+function _srGo() {
+  closeEventsPanel();
+  if (typeof _requestEnterLocation === 'function') _requestEnterLocation('left', _TELEPORT_LABEL.left);
+}
+function _snowRushModel() {
+  const st = _snowRush;
+  const now = _srNow();
+  let pill, stat, action, extra = '';
+  if (st && st.active) {
+    const left = Math.max(0, st.endsAt - now);
+    pill = _evtPill('live', t('evtPillLive'));
+    stat = { label: t('srMineLbl'), value: String(_snowRushMine), note: `${t('snowRushLive')} · ${_srFmt(left)}` };
+    action = _evtBtn('☃ ' + t('srGoBtn'), '_srGo()');
+    const rows = (st.top || []).map((r, i) => `<div class="frp-sr-row"><span>${i + 1}. ${_escHtml(r.name || '?')}</span><b>${r.kills} ☃</b></div>`).join('');
+    extra = rows || `<div class="frp-sr-sub">${t('snowRushWhere')}</div>`;
+  } else {
+    const at = (st && st.nextAt) || 0;
+    const eta = at ? _srFmt(at - now) : '—';
+    pill = _evtPill('soon', tVars('evtPillInFmt', { t: eta }));
+    stat = { label: t('evtStatStartsIn'), value: eta, note: at ? _fmtEventWhen(at) : '' };
+    action = _evtBtn(t('srWaitBtn'));
+  }
+  const prizes = (typeof SNOW_RUSH_PRIZES !== 'undefined' ? SNOW_RUSH_PRIZES : []).map(p => `
+        <div class="db-reward-row">
+          <img src="images/material/snowflake.png" alt="">
+          <span>${p.from === p.to ? tVars('srPlaceFmt', { n: p.from }) : tVars('srPlacesFmt', { a: p.from, b: p.to })}</span><span class="db-reward-qty">+${p.qty}</span>
+        </div>`).join('');
+  return {
+    pill, stat, action,
+    facts: [
+      [t('evtFactWhen'), t('eventSchedSnowRush')],
+      [t('srFactWhere'), _TELEPORT_LABEL.left],
+      [t('srFactCount'), String(SNOW_RUSH_COUNT)],
+      [t('srFactTime'), Math.round(SNOW_RUSH_MS / 60000) + ' ' + t('minAbbrev')],
+    ],
+    rules: [tVars('snowRushRuleFmt', { n: SNOW_RUSH_COUNT, hp: SNOW_RUSH_HP }), t('srRule2'), t('srRule3')],
+    extraHdr: st && st.active ? t('srTopHdr') : '',
+    extra,
+    rewardsHdr: t('evtRewardsHdr'),
+    rewards: `<div class="db-rewards">${prizes}
+        <div class="db-reward-row">
+          <img src="images/material/snowflake.png" alt="">
+          <span>${t('snowRushOthers')}</span><span class="db-reward-qty">+${SNOW_RUSH_PARTICIPANT}</span>
         </div>
       </div>`,
   };
