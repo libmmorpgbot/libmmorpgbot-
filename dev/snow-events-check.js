@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-// ── «Снеговики» (ежедневное событие) и задание «фото комментария» ──────────
+// ── «Снеговики» (ежедневное событие) и задание «ссылка на комментарий» ──────────
 //
 //   DATABASE_URL=... node dev/snow-events-check.js
 //
 // Заказ: «событие каждый день по UTC+3 в 16:00 — Снеговики, на карте 100
 // снеговиков, кто сколько успеет убить за 5 минут» и «задание во вкладке
 // снега: прикрепить фото комментария в любом паблике с упоминанием игры
-// LIBERTY, награда 30».
+// LIBERTY, награда 30» (позже: «не нужно фото, пусть присылает ссылку на комментарий»).
 
 const D = require('../shared/definitions');
 const { FLOOR_IDS } = require('../server/game/floors');
@@ -86,13 +86,13 @@ const ok = (c, name, got) => {
       'снежинки легли в рюкзак по местам', [await bag(ids[0]), await bag(ids[1]), await bag(ids[4]), await bag(ids[11])]);
     ok(await snow.payRush(day, scores) === null, 'тот же день второй раз не платится');
 
-    console.log('\n── задание: фото комментария ──');
+    console.log('\n── задание: ссылка на комментарий ──');
     const pid = ids[5]; const before = await bag(pid);
     ok((await tx(t => snow.proofState(t, pid))).status === null, 'сначала задание не начато');
     await tx(t => snow.submitProof(t, pid));
-    ok((await tx(t => snow.proofState(t, pid))).status === 'pending', 'фото отправлено — на проверке');
+    ok((await tx(t => snow.proofState(t, pid))).status === 'pending', 'ссылка отправлена — на проверке');
     let dup = null; try { await tx(t => snow.submitProof(t, pid)); } catch (e) { dup = e.userMessage; }
-    ok(dup === 'Фото уже на проверке', 'второе фото во время проверки не принимается', dup);
+    ok(dup === 'Заявка уже на проверке', 'вторая ссылка во время проверки не принимается', dup);
     await tx(t => snow.decideProof(t, pid, false, 'adm'));
     ok((await tx(t => snow.proofState(t, pid))).status === 'rejected' && await bag(pid) === before, 'отклонено — без награды');
     await tx(t => snow.submitProof(t, pid));
@@ -107,6 +107,8 @@ const ok = (c, name, got) => {
     await close();
   }
 
+  const prog = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/progression.js'), 'utf8');
+  ok(/safeOn\('snowProofSubmit', \(\{ url \} = \{\}\)/.test(prog) && !/data:image/.test(prog), 'задание принимает ссылку, а не фото');
   const src = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/world.js'), 'utf8');
   ok(/if \(result\.snowRush\) \{[\s\S]{0,200}registerKill/.test(src), 'добивание идёт в зачёт события, без снежинок большого снеговика');
   console.log(`\n  ${pass} прошло, ${fail} упало\n`);

@@ -6615,55 +6615,48 @@ function _srRenderBox() {
   if (el) el.innerHTML = _srBoxHtml();
 }
 
-// ── Задание: фото комментария (server/snow-proof-cards.js) ─────────────────
+// ── Задание: ссылка на комментарий (server/snow-proof-cards.js) ────────────
 let _snowProof = null;       // { status: null | pending | approved | rejected, reward }
 let _snowProofBusy = false;
 function _spHtml() {
   const st = _snowProof || {};
   const reward = st.reward || SNOW_PROOF_REWARD;
-  let state = '', btn = '';
+  let state = '', form = '';
   if (st.status === 'approved') state = `<div class="frp-sp-ok">✅ ${t('snowProofDone')}</div>`;
   else if (st.status === 'pending') state = `<div class="frp-sp-wait">⏳ ${t('snowProofPending')}</div>`;
   else {
     if (st.status === 'rejected') state = `<div class="frp-sp-no">🚫 ${t('snowProofRejected')}</div>`;
-    btn = `<button class="frp-codex-btn" ${_snowProofBusy ? 'disabled' : ''} onclick="document.getElementById('snow-proof-file').click()">📎 ${_snowProofBusy ? '…' : t('snowProofAttach')}</button>
-      <input id="snow-proof-file" type="file" accept="image/*" style="display:none" onchange="_snowProofPick(this)">`;
+    form = `<input id="snow-proof-url" class="frp-sp-input" type="url" inputmode="url" maxlength="${SNOW_PROOF_URL_MAX}"
+        placeholder="https://t.me/…" autocomplete="off" onkeydown="if(event.key==='Enter')_snowProofSend()">
+      <button class="frp-codex-btn" ${_snowProofBusy ? 'disabled' : ''} onclick="_snowProofSend()">🔗 ${_snowProofBusy ? '…' : t('snowProofSend')}</button>`;
   }
-  return `<div class="frp-sp-desc">${tVars('snowProofDesc', { n: reward })}</div>${state}${btn}`;
+  return `<div class="frp-sp-desc">${tVars('snowProofDesc', { n: reward })}</div>${state}${form}`;
 }
-function _spRender() { const el = document.getElementById('frost-proof'); if (el) el.innerHTML = _spHtml(); }
-
-// Сжать до JPEG, чтобы пролезть в сокет (SNOW_PROOF_MAX_BYTES).
-function _snowProofPick(input) {
-  const f = input && input.files && input.files[0];
-  if (!f) return;
-  if (!/^image\//.test(f.type)) { showEventBossBanner('⚠ ' + t('snowProofBadFile'), '#ff8a80'); return; }
+function _spRender() {
+  const el = document.getElementById('frost-proof');
+  if (!el) return;
+  const inp = document.getElementById('snow-proof-url');
+  const kept = inp ? inp.value : '';
+  el.innerHTML = _spHtml();
+  const inp2 = document.getElementById('snow-proof-url');
+  if (inp2 && kept) inp2.value = kept;
+}
+function _snowProofSend() {
+  if (_snowProofBusy) return;
+  const inp = document.getElementById('snow-proof-url');
+  const url = inp ? inp.value.trim() : '';
+  if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(url) || url.length > SNOW_PROOF_URL_MAX) {
+    showEventBossBanner('⚠ ' + t('snowProofBadUrl'), '#ff8a80'); return;
+  }
+  if (!netSnowProofSubmit(url)) return;
   _snowProofBusy = true; _spRender();
-  const img = new Image();
-  const url = URL.createObjectURL(f);
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    let side = 1400, q = 0.82, data = '';
-    for (let i = 0; i < 8; i++) {
-      const k = Math.min(1, side / Math.max(img.width, img.height));
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      data = cv.toDataURL('image/jpeg', q);
-      if ((data.length - 23) * 0.75 <= SNOW_PROOF_MAX_BYTES * 0.95) break;
-      side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.06);
-    }
-    if (!netSnowProofSubmit(data)) { _snowProofBusy = false; _spRender(); return; }
-    setTimeout(() => { if (_snowProofBusy) { _snowProofBusy = false; _spRender(); } }, 15000);
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); _snowProofBusy = false; _spRender(); showEventBossBanner('⚠ ' + t('snowProofBadFile'), '#ff8a80'); };
-  img.src = url;
+  setTimeout(() => { if (_snowProofBusy) { _snowProofBusy = false; _spRender(); } }, 10000);
 }
 function onSnowProofSent({ proof }) {
   _snowProofBusy = false;
   if (proof) _snowProof = proof;
   _spRender();
-  showEventBossBanner('📸 ' + t('snowProofSentMsg'), '#7fd4ff');
+  showEventBossBanner('🔗 ' + t('snowProofSentMsg'), '#7fd4ff');
 }
 function onSnowProofError(msg) {
   _snowProofBusy = false; _spRender();
@@ -6710,7 +6703,7 @@ function openFrostPanel() {
       <div class="elp-sec-hdr frp-hdr">☃ ${t('snowRushHdr')}</div>
       <div id="frost-rush" class="frp-sr">${_srBoxHtml()}</div>
 
-      <div class="elp-sec-hdr frp-hdr">📸 ${t('snowProofHdr')}</div>
+      <div class="elp-sec-hdr frp-hdr">💬 ${t('snowProofHdr')}</div>
       <div id="frost-proof" class="frp-sp">${_spHtml()}</div>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostShopHdr')}</div>

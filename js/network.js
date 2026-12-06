@@ -5093,10 +5093,10 @@ function netEliteRating() {
 function netFrostRating() {
   if (socket?.connected) socket.emit('frostRating');
 }
-// Задание «Мороза»: фото комментария (data URL JPEG, сжато в _snowProofPick).
-function netSnowProofSubmit(image) {
+// Задание «Мороза»: ссылка на свой комментарий с упоминанием игры.
+function netSnowProofSubmit(url) {
   if (!socket?.connected) return false;
-  socket.emit('snowProofSubmit', { image });
+  socket.emit('snowProofSubmit', { url });
   return true;
 }
 // Магазин снежинок: купить qty штук товара (у крутки — 1 или 10).
@@ -6252,7 +6252,7 @@ function _initGramHandlers(s) {
   s.on('maintenanceSoon', (d) => {
     if (typeof onMaintenanceSoon === 'function') onMaintenanceSoon(d || {});
   });
-  // «Снеговики» и задание «фото комментария» (server/game/snowrush.js,
+  // «Снеговики» и задание «ссылка на комментарий» (server/game/snowrush.js,
   // server/snow-proof-cards.js).
   s.on('snowRush', (st) => { if (typeof onSnowRush === 'function') onSnowRush(st || {}); });
   s.on('snowRushKill', (d) => { if (typeof onSnowRushKill === 'function') onSnowRushKill(d || {}); });

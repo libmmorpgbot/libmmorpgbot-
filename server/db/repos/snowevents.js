@@ -1,5 +1,5 @@
 'use strict';
-// ── Снеговики (ежедневное событие) и задание «фото комментария» ─────────────
+// ── Снеговики (ежедневное событие) и задание «ссылка на комментарий» ─────────────
 // Таблицы — миграция 064. Снежинки выдаются тем же путём, что за снеговика
 // (repos/frost.js): в рюкзак, а при полном — в frost_rating.pending, откуда их
 // доставит следующая выдача или открытие окна «Мороз».
@@ -54,7 +54,7 @@ async function payRush(day, scores) {
   });
 }
 
-// ── задание: фото комментария ───────────────────────────────────────────────
+// ── задание: ссылка на комментарий ───────────────────────────────────────────────
 async function proofState(db, playerId) {
   if (!await ready()) return { ready: false, status: null };
   const { rows } = await query(db, 'SELECT status FROM snow_proofs WHERE player_id = $1', [playerId]);
@@ -67,7 +67,7 @@ async function submitProof(db, playerId) {
   const { rows } = await query(db, 'SELECT status FROM snow_proofs WHERE player_id = $1 FOR UPDATE', [playerId]);
   const st = rows.length ? rows[0].status : null;
   if (st === 'approved') { const e = new Error('done'); e.userMessage = 'Награда за задание уже получена'; throw e; }
-  if (st === 'pending') { const e = new Error('pending'); e.userMessage = 'Фото уже на проверке'; throw e; }
+  if (st === 'pending') { const e = new Error('pending'); e.userMessage = 'Заявка уже на проверке'; throw e; }
   await query(db, `INSERT INTO snow_proofs (player_id, status) VALUES ($1, 'pending')
     ON CONFLICT (player_id) DO UPDATE SET status = 'pending', tries = snow_proofs.tries + 1,
       created_at = now(), decided_at = NULL, admin = NULL`, [playerId]);

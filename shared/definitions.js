@@ -852,12 +852,10 @@ function snowRushPrize(rank) {
   const p = SNOW_RUSH_PRIZES.find(x => rank >= x.from && rank <= x.to);
   return p ? p.qty : SNOW_RUSH_PARTICIPANT;
 }
-// Задание «Мороза»: фото комментария в любом паблике с упоминанием игры
-// LIBERTY — после проверки админом SNOW_PROOF_REWARD снежинок, один раз.
+// Задание «Мороза»: ссылка на свой комментарий в любом паблике с упоминанием
+// игры LIBERTY — после проверки админом SNOW_PROOF_REWARD снежинок, один раз.
 const SNOW_PROOF_REWARD = 30;
-// Фото сжимается на клиенте; сокет пропускает пакет до 512 КБ (app.js
-// maxHttpBufferSize), base64 раздувает на треть.
-const SNOW_PROOF_MAX_BYTES = 360 * 1024;
+const SNOW_PROOF_URL_MAX = 300;
 
 // Магазин снежинок (окно «Мороз», repos/frost.js buy): снежинки из рюкзака
 // меняются на товар. Цена — за одну штуку товара. Каждого товара — не больше
@@ -5905,7 +5903,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
-  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, SNOW_PROOF_REWARD, SNOW_PROOF_MAX_BYTES,
+  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, SNOW_PROOF_REWARD, SNOW_PROOF_URL_MAX,
   SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer, FROST_DAILY_PRIZES, frostDailyPrize,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,

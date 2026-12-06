@@ -30,7 +30,7 @@ const {
   SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS,
   SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS, DISASSEMBLE_BATCH_MAX,
-  SNOW_PROOF_MAX_BYTES,
+  SNOW_PROOF_URL_MAX,
 } = require('../../shared/definitions');
 const shop = require('../shop');
 const ach = require('../achievements');
@@ -764,22 +764,23 @@ module.exports = function registerProgression(s, safeOn) {
   safeOn('snowRushStatus', () => {
     s.socket.emit('snowRush', require('../game/snowrush').publicStatus());
   });
-  // Задание «Мороза»: фото комментария с упоминанием игры. Картинка — data URL
-  // JPEG (клиент сжимает); в базе только заявка, фото уходит админам в
-  // Telegram (server/snow-proof-cards.js), где его и проверяют.
-  safeOn('snowProofSubmit', ({ image } = {}) => s.act('snowProofSubmit', 'snowProofError', async (t, pid) => {
-    const m = typeof image === 'string' && /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(image);
-    if (!m) throw Object.assign(new Error('bad_image'), { userMessage: 'Не удалось прочитать фото', code: 'bad_image' });
-    const buf = Buffer.from(m[2], 'base64');
-    if (buf.length < 2000) throw Object.assign(new Error('small'), { userMessage: 'Фото слишком маленькое', code: 'bad_image' });
-    if (buf.length > SNOW_PROOF_MAX_BYTES) throw Object.assign(new Error('big'), { userMessage: 'Фото слишком большое', code: 'bad_image' });
+  // Задание «Мороза»: ссылка на свой комментарий с упоминанием игры. В базе
+  // только заявка; ссылка уходит админам в Telegram (server/snow-proof-cards.js),
+  // где её и проверяют.
+  safeOn('snowProofSubmit', ({ url } = {}) => s.act('snowProofSubmit', 'snowProofError', async (t, pid) => {
+    const link = typeof url === 'string' ? url.trim() : '';
+    let ok = false;
+    try { const u = new URL(link); ok = (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && u.hostname.includes('.'); } catch { ok = false; }
+    if (!ok || link.length > SNOW_PROOF_URL_MAX) {
+      throw Object.assign(new Error('bad_url'), { userMessage: 'Нужна ссылка на комментарий (https://…)', code: 'bad_url' });
+    }
     const snow = require('../db/repos/snowevents');
     await snow.submitProof(t, pid);
     s.socket.emit('snowProofSent', { proof: await snow.proofState(t, pid) });
-    const r = { playerId: pid, username: s.username, telegramId: s.telegramId };
-    setImmediate(() => { require('../snow-proof-cards').postProof(r, buf).catch(() => {}); });
-    return { bytes: buf.length };
-  }, r => r && { байт: r.bytes }));
+    const r = { playerId: pid, username: s.username, telegramId: s.telegramId, url: link };
+    setImmediate(() => { require('../snow-proof-cards').postProof(r).catch(() => {}); });
+    return { url: link };
+  }, r => r && { ссылка: r.url }));
   // Магазин снежинок (repos/frost.js buy). Снежинки и товар — свежим рюкзаком,
   // очки навыков — свежими статами; крутка — тем же gachaResult, что баннер.
   safeOn('frostShopBuy', ({ id, qty } = {}) => s.act('frostShopBuy', 'frostShopError', async (t, pid) => {

@@ -194,41 +194,6 @@ async function editMessage(messageId, html, { buttons = null } = {}) {
   return res.ok ? res.result : null;
 }
 
-// Фото в тему группы — карточка задания «фото комментария» (server/
-// snow-proof-cards.js). multipart/form-data: картинка — байтами, а не ссылкой.
-async function sendPhoto(topic, buf, captionHtml, { buttons = null } = {}) {
-  if (!GROUP_ID) return null;
-  if (!isLive()) {
-    console.log(`[tg-ops:${topic}] (фото не отправлено, OPS_LIVE выключен) ${String(captionHtml).slice(0, 160)}`);
-    return null;
-  }
-  try {
-    const fd = new FormData();
-    fd.append('chat_id', String(GROUP_ID));
-    if (TOPICS[topic]) fd.append('message_thread_id', String(Number(TOPICS[topic])));
-    fd.append('caption', scrub(captionHtml).slice(0, 1000));
-    fd.append('parse_mode', 'HTML');
-    if (buttons) fd.append('reply_markup', JSON.stringify({ inline_keyboard: buttons }));
-    fd.append('photo', new Blob([buf], { type: 'image/jpeg' }), 'proof.jpg');
-    const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: 'POST', body: fd });
-    const j = await res.json();
-    if (!j.ok) console.error('[tg-ops] sendPhoto:', scrub(j.description || ''));
-    return j.ok ? j.result : null;
-  } catch (err) {
-    console.error('[tg-ops] sendPhoto:', scrub(err.message));
-    return null;
-  }
-}
-
-// Подпись под фото (у фото нет text — editMessageText его не тронет).
-async function editCaption(messageId, html, { buttons = null } = {}) {
-  if (!GROUP_ID || !messageId) return null;
-  const body = { chat_id: GROUP_ID, message_id: messageId, caption: scrub(html).slice(0, 1000), parse_mode: 'HTML',
-    reply_markup: { inline_keyboard: buttons || [] } };
-  const res = await _api('editMessageCaption', body);
-  return res.ok ? res.result : null;
-}
-
 // The same edit, in whatever chat the message is in. editMessage above is
 // pinned to the ops group because that is where a withdrawal card lives; an
 // admin panel lives in a private chat, and a panel that cannot redraw itself
@@ -425,7 +390,7 @@ function status() {
 
 module.exports = {
   isLive,
-  send, editMessage, editIn, ask, answerCallback, dm, sendPhoto, editCaption,
+  send, editMessage, editIn, ask, answerCallback, dm,
   alert, alertError,
   isAdmin, adminIds, handleTopicIdCommand, status,
   esc, scrub, TOPICS, GROUP_ID,
