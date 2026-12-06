@@ -2305,7 +2305,7 @@ function _buildArmGates() {
   const the = dungeon.throneEntry;
   if (the) {
     _portalDestinations.push(
-      { target: 'throne', req: the.req || 0, label: typeof t === 'function' ? t('throneLbl') : 'Трон LIBERTY🗽' }
+      { target: 'throne', req: the.req || 0, codex: the.codex || 0, label: typeof t === 'function' ? t('throneLbl') : 'Трон LIBERTY🗽' }
     );
   }
   // Бездна — та же карта, что у Мира, монстры 60 уровня ×2; гейт 50.
@@ -2525,6 +2525,10 @@ const _PORTAL_CARD_TINT = {
   left: '#5fd17a', top: '#f0c070', bottom: '#ff8a4a', farmZone: '#9fe2ff', farmHigh: '#b7c7d6',
   openWorld: '#7fe08a', throne: '#ffd76a', abyss: '#ff5a8a', dungeon: '#ff6a5a', right: '#c79bff',
 };
+// Сколько наборов кодекса закрыто (Трон LIBERTY🗽 — за THRONE_ENTRY_CODEX).
+function _codexDoneNow() {
+  try { return (player && typeof codexTotalBonus === 'function') ? (codexTotalBonus(player.codex || {}).completed || 0) : 0; } catch (_) { return 0; }
+}
 function _openPortalModal() {
   if (!_portalDestinations || !_portalDestinations.length) return;
   _closePortalModal();
@@ -2534,17 +2538,21 @@ function _openPortalModal() {
   const cards = _portalDestinations.map(d => {
     const noTicket = !!d.requiresTicket && !_seasonTicketOn();
     const lowLvl = d.req > 0 && lvl < d.req;
-    const locked = lowLvl || noTicket;
+    const cxHave = d.codex ? _codexDoneNow() : 0;
+    const lowCx = d.codex > 0 && cxHave < d.codex;
+    const locked = lowLvl || noTicket || lowCx;
     const tint = _PORTAL_CARD_TINT[d.target] || '#8fd8ff';
     const bg = _PORTAL_CARD_IMG.has(d.target) ? `background-image:url('images/loc-cards/${d.target}.webp')` : '';
     const desc = T('tpDesc_' + d.target, '');
     const chips = [
-      d.req > 0 ? `<span class="tpc-chip${lowLvl ? ' bad' : ''}">${T('levelAbbrev', 'Ур.')} ${d.req}+</span>` : `<span class="tpc-chip">${T('tpAnyLvl', 'Любой ур.')}</span>`,
+      d.codex ? `<span class="tpc-chip${lowCx ? ' bad' : ''}">📖 ${T('codexShortLbl', 'Кодекс')} ${Math.min(cxHave, d.codex)}/${d.codex}</span>`
+        : d.req > 0 ? `<span class="tpc-chip${lowLvl ? ' bad' : ''}">${T('levelAbbrev', 'Ур.')} ${d.req}+</span>` : `<span class="tpc-chip">${T('tpAnyLvl', 'Любой ур.')}</span>`,
       d.requiresTicket ? `<span class="tpc-chip${noTicket ? ' bad' : ''}">🎟 ${T('ticketShortLbl', 'билет')}</span>` : '',
       d.requiresParty ? `<span class="tpc-chip">👥 ${d.requiresParty}+</span>` : '',
     ].join('');
     const lockTxt = lowLvl ? (typeof tVars === 'function' ? tVars('lockedNeedLevel', { n: d.req }) : `🔒 Нужен ${d.req} уровень`)
-      : noTicket ? T('lockedNeedTicket', '🔒 Нужен сезонный билет') : '';
+      : noTicket ? T('lockedNeedTicket', '🔒 Нужен сезонный билет')
+      : lowCx ? tVars('lockedNeedCodex', { n: d.codex, have: cxHave }) : '';
     return `<div class="tpc${locked ? ' locked' : ''}" style="--tc:${tint}" onclick="_pickPortalDestination('${d.target}')">
       <div class="tpc-bg" style="${bg}"></div><div class="tpc-shade"></div>
       <div class="tpc-body">
@@ -2586,6 +2594,10 @@ function _pickPortalDestination(target) {
     return;
   }
   // Пускает сервер (TICKET_ONLY, server/world.js); здесь — только подсказка.
+  if (d.codex > 0 && _codexDoneNow() < d.codex) {
+    dmgNum(player.x, player.y - 40, tVars('lockedNeedCodex', { n: d.codex, have: _codexDoneNow() }), '#f17e8b');
+    return;
+  }
   if (d.requiresTicket && !_seasonTicketOn()) {
     dmgNum(player.x, player.y - 40, typeof t === 'function' ? t('lockedNeedTicket') : '🔒 Нужен сезонный билет', '#f17e8b');
     return;

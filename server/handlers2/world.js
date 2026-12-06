@@ -47,6 +47,7 @@ const {
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
   oreDropChance, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
   STICKER_DEF, STICKER_COOLDOWN_MS,
+  THRONE_ENTRY_CODEX,
 } = require('../../shared/definitions');
 const _STICKER_IDS = new Set(STICKER_DEF.map(d => d.id));
 
@@ -65,7 +66,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
   // One cast at a time per connection. Held here rather than on the session so
   // it is cleared with the handlers when the socket goes.
   let teleportTimer = null;
-  const { io, enterFloor, floorIdOf, resolveFloor, floorCtxOf, ticketOnlyFloor } = deps;
+  const { io, enterFloor, floorIdOf, resolveFloor, floorCtxOf, ticketOnlyFloor, throneCodexOk, throneCodexDone } = deps;
 
   // Сезон 4: какое задание (ежедневное или еженедельное) двигает это убийство. Этаж — комната,
   // где стоит игрок (у доли пати — своя комната участника).
@@ -1497,14 +1498,18 @@ module.exports = function registerWorld(s, safeOn, deps) {
       const seasonOver = ticketOnlyFloor(want) && !seasonTicketPeriodOn();
       const closed = seasonOver || want === floorIdOf('guildWar') || want === floorIdOf('arena');
       const lowLevel = resolveFloor(want, prog, { seasonTicket: true }) !== want;
-      const ticket = !closed && !lowLevel;
-      const reason = closed ? 'closed' : ticket ? 'ticket' : 'level';
+      // Трон — за наборы кодекса, а не за уровень: и причина своя, с числом.
+      const codex = !closed && want === floorIdOf('throne') && !throneCodexOk(prog);
+      const ticket = !closed && !codex && !lowLevel;
+      const reason = closed ? 'closed' : codex ? 'codex' : ticket ? 'ticket' : 'level';
       // The client's own modal first, then a throw. `return` here left act()
       // writing an 'enterLocation' success row for a portal that refused —
       // so the log placed players on floors they were never allowed onto, and
       // a level-gate bypass and an ordinary refusal looked the same in it.
-      s.socket.emit('enterLocationDenied', { target, reason });
+      s.socket.emit('enterLocationDenied', { target, reason,
+        ...(codex ? { need: THRONE_ENTRY_CODEX, have: throneCodexDone(prog) } : {}) });
       fail(closed ? 'Локация сейчас закрыта'
+        : codex ? `Нужно ${THRONE_ENTRY_CODEX} закрытых наборов кодекса`
         : ticket ? 'Нужен сезонный билет'
         : 'Недостаточный уровень', reason);
     }

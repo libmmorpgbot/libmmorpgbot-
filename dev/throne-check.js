@@ -33,10 +33,12 @@ ok(!STANDABLE.has(FLOOR_IDS.right) && !STANDABLE.has(FLOOR_IDS.openWorld) && !ST
   'на старых этажах не стоит никто: перезашедший оттуда — в городе');
 ok(resolveFloor('openWorld', { lvl: 99 }) === FLOOR_IDS.hub && resolveFloor('right', { lvl: 99 }) === FLOOR_IDS.hub,
   'старые адреса ведут в город');
-ok(resolveFloor('throne', { lvl: D.THRONE_ENTRY_LEVEL - 1 }) === FLOOR_IDS.hub, `до ${D.THRONE_ENTRY_LEVEL} уровня не пускает`);
-ok(resolveFloor('throne', { lvl: D.THRONE_ENTRY_LEVEL }) === FLOOR_IDS.throne, `с ${D.THRONE_ENTRY_LEVEL} уровня пускает`);
+const _cx = n => Object.fromEntries(D.CODEX_SETS.slice(0, n).map(st => [st.id, st.slots.map(() => true)]));
+ok(resolveFloor('throne', { lvl: 99, codex: _cx(D.THRONE_ENTRY_CODEX - 1) }) === FLOOR_IDS.hub, `с ${D.THRONE_ENTRY_CODEX - 1} наборами кодекса не пускает даже 99 ур.`);
+ok(resolveFloor('throne', { lvl: 1, codex: _cx(D.THRONE_ENTRY_CODEX) }) === FLOOR_IDS.throne, `с ${D.THRONE_ENTRY_CODEX} наборами пускает с 1 ур.`);
+ok(resolveFloor('throne', { lvl: 99 }) === FLOOR_IDS.hub, 'без кодекса не пускает');
 const hub = generateHub();
-ok(hub.throneEntry && hub.throneEntry.req === D.THRONE_ENTRY_LEVEL, 'в телепорте хаба есть Трон');
+ok(hub.throneEntry && hub.throneEntry.codex === D.THRONE_ENTRY_CODEX, 'в телепорте хаба есть Трон с порогом кодекса');
 ok(!hub.worldEntry && !hub.abyssEntry && !hub.armEntries.some(e => e.dir === 'right'), 'Мира, Бездны и коридора 60 в телепорте нет');
 ok(!elite.ELITE_FLOORS.includes(FLOOR_IDS.right), 'элитный монстр не ищет убранный коридор');
 

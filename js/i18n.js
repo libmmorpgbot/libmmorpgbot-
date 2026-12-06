@@ -1010,6 +1010,8 @@ Object.assign(I18N_UI, {
   corridorSuffix: { ru: 'коридор', en: 'corridor', uk: 'коридор', es: 'corredor', tr: 'koridor', pt: 'corredor' },
   updateReloading: { ru: 'Обновление — перезаходим…', en: 'Update — reconnecting…', uk: 'Оновлення — перезаходимо…', es: 'Actualización — reconectando…', tr: 'Güncelleme — yeniden bağlanılıyor…', pt: 'Atualização — reconectando…' },
   levelAbbrev: { ru: 'Ур.', en: 'Lv.', uk: 'Рів.', es: 'Niv.', tr: 'Sv.', pt: 'Nív.' },
+  lockedNeedCodex: { ru: '🔒 Нужно {n} наборов кодекса (у вас {have})', en: '🔒 {n} codex sets required (you have {have})', uk: '🔒 Потрібно {n} наборів кодексу (у вас {have})', es: '🔒 Se requieren {n} sets del códice (tienes {have})', tr: '🔒 {n} kodeks seti gerekli (sende {have})', pt: '🔒 São necessários {n} conjuntos do códice (você tem {have})' },
+  codexShortLbl: { ru: 'Кодекс', en: 'Codex', uk: 'Кодекс', es: 'Códice', tr: 'Kodeks', pt: 'Códice' },
   lockedNeedLevel: { ru: '🔒 Нужен {n} уровень', en: '🔒 Level {n} required', uk: '🔒 Потрібен {n} рівень', es: '🔒 Se requiere nivel {n}', tr: '🔒 Seviye {n} gerekli', pt: '🔒 Necessário nível {n}' },
   centralHall:   { ru: 'Город', en: 'Town', uk: 'Місто', es: 'Ciudad', tr: 'Şehir', pt: 'Cidade' },
   hallShort:     { ru: 'Город', en: 'Town', uk: 'Місто', es: 'Ciudad', tr: 'Şehir', pt: 'Cidade' },

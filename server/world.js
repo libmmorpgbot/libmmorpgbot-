@@ -11,7 +11,7 @@
 
 const Room = require('./game/Room');
 const { FLOOR_IDS, FLOOR_REGISTRY } = require('./game/floors');
-const { ARM_LEVEL_REQ, FARM_ENTRY_LEVEL, FARM_HIGH_ENTRY_LEVEL, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, FARM2_SEASON_ENTRY_LEVEL, DUNGEON_ENTRY_LEVEL, THRONE_ENTRY_LEVEL, seasonActive, seasonTicketPeriodOn } = require('../shared/definitions');
+const { ARM_LEVEL_REQ, FARM_ENTRY_LEVEL, FARM_HIGH_ENTRY_LEVEL, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, FARM2_SEASON_ENTRY_LEVEL, DUNGEON_ENTRY_LEVEL, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, codexTotalBonus, seasonActive, seasonTicketPeriodOn } = require('../shared/definitions');
 
 const floorRooms = new Map();
 
@@ -165,6 +165,7 @@ function resolveFloor(floorId, progress, ctx = {}) {
   if (f === FLOOR_IDS.hub) return FLOOR_IDS.hub;
   const need = ZONE_LEVEL_REQ[FLOOR_KEY[f]] || 0;
   if ((progress && progress.lvl ? progress.lvl : 1) < need) return FLOOR_IDS.hub;
+  if (f === FLOOR_IDS.throne && !throneCodexOk(progress)) return FLOOR_IDS.hub;
   if (TICKET_ONLY.has(f) && !(ctx.seasonTicket && seasonTicketPeriodOn())) return FLOOR_IDS.hub;
   // Классовых зон Подземелья больше нет — оно одна общая локация
   // (generateDungeonHub). Стоявших в старой зоне вход ставит в общую.
@@ -172,6 +173,12 @@ function resolveFloor(floorId, progress, ctx = {}) {
   if (!_timedZoneOpen(f)) return FLOOR_IDS.hub;
   return f;
 }
+
+// Трон LIBERTY🗽 — за закрытые наборы кодекса, а не за уровень.
+function throneCodexDone(progress) {
+  try { return codexTotalBonus((progress && progress.codex) || {}).completed || 0; } catch (_) { return 0; }
+}
+function throneCodexOk(progress) { return throneCodexDone(progress) >= THRONE_ENTRY_CODEX; }
 
 // Что resolveFloor должен знать про ЭТОГО игрока сверх его уровня. Одно место
 // на всех вызывающих: и переход по паду, и восстановление этажа при входе
@@ -342,6 +349,6 @@ function statsSnapshot() {
 }
 
 module.exports = {
-  initFloors, enterFloor, resolveFloor, floorCtxOf, ticketOnlyFloor, floorIdOf, roomOf, stopAll, statsSnapshot,
+  initFloors, enterFloor, resolveFloor, floorCtxOf, ticketOnlyFloor, throneCodexDone, throneCodexOk, floorIdOf, roomOf, stopAll, statsSnapshot,
   floorRooms, FLOOR_IDS, STANDABLE, TICKET_ONLY,
 };

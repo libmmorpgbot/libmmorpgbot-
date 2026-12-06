@@ -2768,10 +2768,11 @@ function netConnect(onReady) {
   socket.on('farm2sTimeUp', ({ dailyMinutes } = {}) => {
     if (typeof _marketToast === 'function') _marketToast(tVars('farm2sTimeUpFmt', { n: dailyMinutes || 60 }), 'err');
   });
-  socket.on('enterLocationDenied', ({ reason } = {}) => {
+  socket.on('enterLocationDenied', ({ reason, need, have } = {}) => {
     _locationDeniedAt = Date.now();
     _abortFloorChange(
       reason === 'closed' ? t('locationClosedToast')
+      : reason === 'codex' ? tVars('lockedNeedCodex', { n: need || 150, have: have || 0 })
       // Отказ по билету называется своим именем: игроку 40-го уровня перед
       // сезонными комнатами «недостаточный уровень» — загадка, а не подсказка.
       : reason === 'ticket' ? t('locationTicketToast')

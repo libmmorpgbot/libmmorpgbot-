@@ -2273,7 +2273,11 @@ const DUNGEON_BOSS_SLAM = { r: 200, windupMs: 2500, everyMinMs: 10000, everyMaxM
 // центре — эпический босс (arm 'throne'): раз в неделю, весь дроп Владыки Мира
 // и со 100% одна случайная часть уникального сета любого класса.
 const THRONE_NAME = 'Трон LIBERTY🗽';
-const THRONE_ENTRY_LEVEL = 60;
+// Вход на Трон — без уровня, только за THRONE_ENTRY_CODEX закрытых наборов
+// кодекса (codexTotalBonus(codex).completed — то же число, что в рейтинге
+// кодекса). Проверяет resolveFloor (server/world.js) и телепорт клиента.
+const THRONE_ENTRY_LEVEL = 0;
+const THRONE_ENTRY_CODEX = 150;
 const ABYSS_BOSS_NAME = 'Владыка Бездны';
 const THRONE_EPIC_NAME = 'Император LIBERTY';
 // Сила эпического: как у Владыки Подземелья (здоровье, атака, защита, дальний
@@ -6023,7 +6027,7 @@ if (typeof module !== 'undefined') module.exports = {
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB,
   DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES, DUNGEON_SCROLL_CHANCE,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_MELEE_DEF_MULT, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, DUNGEON_BOSS_SLAM, dungeonBossNextSpawnAt,
-  THRONE_NAME, THRONE_ENTRY_LEVEL, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
+  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
   CLASS_GEAR_SALVAGE_RECIPES, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
   CLASS_CHANGE_FIRST_NEXUM, CLASS_CHANGE_GRAM,
   craftResultEnhance,
