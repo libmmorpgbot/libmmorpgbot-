@@ -5716,12 +5716,13 @@ function enterPowerSave() {
   let ov = document.getElementById('ps-ov');
   if (!ov) { ov = document.createElement('div'); ov.id = 'ps-ov'; document.body.appendChild(ov); }
   ov.innerHTML = `<div class="ps-wrap">
-      <div class="ps-moon">🌙</div>
+      <div class="ps-crest"><i></i><span class="ps-moon">🌙</span><i></i></div>
       <div class="ps-title">${t('psTitle')}</div>
       <div id="ps-time" class="ps-time">0:00</div>
       <div id="ps-status" class="ps-status"></div>
+      <div class="ps-orn"><i></i><b></b><i></i></div>
       <div id="ps-stats" class="ps-stats"></div>
-      <div class="ps-sub">${t('psDrops')} <span id="ps-drop-n" class="ps-dn"></span></div>
+      <div class="ps-orn ps-sub"><i></i><span>${t('psDrops')} <em id="ps-drop-n" class="ps-dn"></em></span><i></i></div>
       <div id="ps-drops" class="ps-drops"></div>
       <button class="ps-exit" onclick="exitPowerSave()">${t('psExit')}</button>
     </div>`;
@@ -5783,19 +5784,14 @@ function _psRender() {
   if (el('ps-status') && player) {
     const hp = player.maxHp > 0 ? Math.max(0, Math.min(1, player.hp / player.maxHp)) : 0;
     const lvlUp = (player.level || 1) - _ps.lvl0;
-    const xpP = player.xpNext ? Math.max(0, Math.min(1, player.xp / player.xpNext)) : 0;
-    const xpLeft = player.xpNext ? Math.max(0, player.xpNext - player.xp) : 0;
-    const xpH = _ps.xp / Math.max(1 / 60, (Date.now() - _ps.start) / 3600e3);
-    const eta = xpLeft && xpH > 0 ? _psFmtTime(xpLeft / xpH * 3600e3) : '';
-    el('ps-status').innerHTML = `<div class="ps-hp"><i style="width:${Math.round(hp * 100)}%"></i><span>❤ ${_psFmtNum(Math.max(0, player.hp))} / ${_psFmtNum(player.maxHp)}</span></div>
-      <div class="ps-hp ps-xpb"><i style="width:${(xpP * 100).toFixed(1)}%"></i><span>✨ ${(xpP * 100).toFixed(1)}%${eta ? ` · ${tVars('psLvlEta', { t: eta })}` : ''}</span></div>
-      <div class="ps-line">${t('lvlAbbrevPs')} ${player.level || 1}${lvlUp > 0 ? ` <b class="ps-up">+${lvlUp}</b>` : ''}
-        · ${dead ? `<b class="ps-warn">💀 ${t('psDead')}</b>` : (autoAttackMode ? `<b class="ps-ok">⚔ ${t('psAutoOn')}</b>` : `<b class="ps-warn">⚠ ${t('psAutoOff')}</b>`)}</div>`;
+    el('ps-status').innerHTML = `<div class="ps-line">${t('lvlAbbrevPs')} ${player.level || 1}${lvlUp > 0 ? ` <b class="ps-up">+${lvlUp}</b>` : ''}
+        <span class="ps-dot"></span>${dead ? `<b class="ps-warn">${t('psDead')}</b>` : (autoAttackMode ? `<b class="ps-ok">${t('psAutoOn')}</b>` : `<b class="ps-warn">${t('psAutoOff')}</b>`)}</div>
+      <div class="ps-hp" title="${_psFmtNum(Math.max(0, player.hp))} / ${_psFmtNum(player.maxHp)}"><i style="width:${Math.round(hp * 100)}%"></i></div>`;
   }
   const hours = Math.max(1 / 60, (Date.now() - _ps.start) / 3600e3);
   const perH = v => _psFmtNum(v / hours);
   if (el('ps-stats')) {
-    const c = (ico, v, l, h) => `<div class="ps-cell"><div class="ps-v">${ico} ${v}</div><div class="ps-l">${l}</div>${h != null ? `<div class="ps-h">${h} ${t('psPerHour')}</div>` : ''}</div>`;
+    const c = (ico, v, l, h) => `<div class="ps-cell"><div class="ps-v">${v}</div><div class="ps-l">${ico} ${l}</div><div class="ps-h">${h != null ? `${h} ${t('psPerHour')}` : '&nbsp;'}</div></div>`;
     el('ps-stats').innerHTML = c('⚔', _psFmtNum(_ps.kills), t('psKills'), perH(_ps.kills))
       + c('✨', _psFmtNum(_ps.xp), t('psXp'), perH(_ps.xp))
       + c('🪙', _psFmtNum(_ps.gold), t('psGold'), perH(_ps.gold))
@@ -5817,8 +5813,7 @@ function _psRender() {
           ? (typeof _itemIcon === 'function' ? _itemIcon(d.def, 34) : `<img src="${d.def.img}" width="34" height="34">`)
           : '<span class="ps-q">❔</span>';
         return `<div class="ps-tile${k === _ps.lastDrop ? ' ps-new' : ''}" style="--rc:${c}" title="${_escHtml(d.def.name || k)}">
-            <div class="ps-ic">${icon}<b class="ps-qty">×${_psFmtNum(d.qty)}</b></div>
-            <div class="ps-nm" style="color:${c}">${_escHtml(d.def.name || k)}</div></div>`;
+            <div class="ps-ic">${icon}<b class="ps-qty">${_psFmtNum(d.qty)}</b></div></div>`;
       }).join('')
       : `<div class="ps-none">${t('psNoDrops')}</div>`;
   }
