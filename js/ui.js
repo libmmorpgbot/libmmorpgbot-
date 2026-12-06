@@ -91,8 +91,7 @@ function updateInvUI() {
       title="${it.name + (it.enhance ? ' +' + it.enhance : '') + ' — ' + statStr(it)}"
       style="${pos};--rc:${rc}">
       ${_itemIcon(it, 32)}
-      ${it.enhance ? `<span class="eq-rslot-enh">+${it.enhance}</span>` : ''}
-      ${it.stars ? `<span class="eq-rslot-enh" style="top:auto;bottom:-4px;color:#ffcf4a">★${it.stars}</span>` : ''}
+      ${it.enhance || it.stars ? `<span class="eq-rslot-enh">${it.enhance ? `+${it.enhance}` : ''}${it.stars ? `<i class="eq-rslot-star${it.enhance ? ' gap' : ''}">★${it.stars}</i>` : ''}</span>` : ''}
       ${it.slot === 'helper' ? `<span class="eq-rslot-enh">${it.hlLevel || 1}</span>` : ''}
     </div>`;
   }).join('');
@@ -139,14 +138,17 @@ function updateInvUI() {
     const enh = it.enhance ? `<span style="position:absolute;top:1px;right:2px;font-size:7px;color:#e69419;font-weight:bold">+${it.enhance}</span>`
       : it.slot === 'helper' ? `<span style="position:absolute;top:1px;right:2px;font-size:7px;color:#9fdcff;font-weight:bold">ур.${it.hlLevel || 1}</span>` : '';
     const cntBadge = count ? `<span style="position:absolute;bottom:1px;right:2px;font-size:7px;color:#cfc0ad;font-weight:bold">×${count}</span>`
-      : it.stars ? `<span style="position:absolute;bottom:0;left:2px;font-size:7px;color:#ffcf4a;font-weight:bold">★${it.stars}</span>` : '';
+      : '';
+    // Звёзды — в левом верхнем углу, напротив заточки (+N справа). Внизу слева
+    // они ложились на название вещи, а у стопки там же стоит ×N.
+    const starBadge = it.stars ? `<span style="position:absolute;top:1px;left:2px;font-size:7px;color:#ffcf4a;font-weight:bold">★${it.stars}</span>` : '';
     const clickable = idx !== undefined;
     return `<div class="inv-cell filled" onclick="${clickable ? `openInvItemModal(${idx})` : ''}"
       title="${it.name + (it.enhance ? ' +' + it.enhance : '') + ' — ' + statStr(it)}"
       style="border-color:${rc}77;position:relative">
       <div style="display:flex;justify-content:center;align-items:center">${_itemIcon(it, 24)}</div>
       <div style="font-size:7px;color:${rc};text-align:center;margin-top:1px;overflow:hidden;white-space:normal;word-break:break-word;line-height:1.2">${it.name}</div>
-      ${enh}${cntBadge}
+      ${enh}${starBadge}${cntBadge}
     </div>`;
   }).join('');
   _refreshTeleportBadge();

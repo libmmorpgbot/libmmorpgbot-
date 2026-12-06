@@ -996,6 +996,10 @@ canvas { display:block; width:100%; height:100%; }
   background:#130e13; border:1px solid #f3cf72; border-radius:8px; padding:0 5px;
   font-size:10px; font-weight:700; color:#f3cf72; line-height:14px; white-space:nowrap;
 }
+/* Заточка и звёзды — один значок «+7 ★2»: раньше это были два значка в одной
+   точке, и звёзды закрывали заточку. */
+.eq-rslot-star { font-style:normal; color:#ffcf4a; }
+.eq-rslot-star.gap { margin-left:4px; }
 #eq-ring-info { padding:0 12px 14px; text-align:center; }
 .eq-ring-orn { height:1px; margin:0 14px; background:linear-gradient(90deg, transparent, #c9a04e, transparent); }
 .eq-ring-bm-lbl { margin-top:9px; font-size:10px; color:#a88b4e; letter-spacing:.3em; }
