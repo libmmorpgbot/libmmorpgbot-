@@ -5670,25 +5670,37 @@ function drawOfflineFarmButton() {
 }
 
 // ─────────────────────────────────────────────────────────
-//  ЭНЕРГОСБЕРЕЖЕНИЕ — кнопка 🌙 справа от «Оффлайн» (getPowerSaveBtnPos,
-//  js/input.js). Экран чёрный, мир не рисуется (render() в js/game.js
-//  выходит сразу), игра считается реже — автобой идёт дальше. На экране:
+//  ЭНЕРГОСБЕРЕЖЕНИЕ — кнопка 🌙 над стикерами (drawPowerSaveButton ниже).
+//  Экран чёрный, мир не рисуется (render() в js/game.js выходит сразу), игра считается реже — автобой идёт дальше. На экране:
 //  сколько прошло, сколько убито, опыт, золото, Liberty, GRAM и весь дроп.
 // ─────────────────────────────────────────────────────────
 let _psOn = false, _ps = null, _psTimer = null;
+// Кнопка — DOM, как стикеры, и стоит прямо над #sticker-btn: показывается
+// вместе с ним и идёт за ним, если стикеры передвинули в редакторе HUD.
+// Вызывается из кадра HUD (js/game.js), меняет стиль только при отличии.
 function drawPowerSaveButton() {
-  if (!player || !player.type) return;
-  const b = getPowerSaveBtnPos();
-  ctx.save();
-  const grad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
-  grad.addColorStop(0, '#2b2f55'); grad.addColorStop(1, '#14162c');
-  ctx.fillStyle = grad;
-  roundRect(ctx, b.x, b.y, b.w, b.h, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(170,180,255,0.7)'; ctx.lineWidth = 1.5;
-  roundRect(ctx, b.x, b.y, b.w, b.h, 7); ctx.stroke();
-  ctx.font = `${hudF(12)}px system-ui, -apple-system, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('🌙', b.x + b.w / 2, b.y + b.h / 2 + 0.5);
-  ctx.restore();
+  const st = document.getElementById('sticker-btn');
+  let b = document.getElementById('ps-btn');
+  if (!st) return;
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'ps-btn'; b.title = t('psTitle'); b.setAttribute('aria-label', t('psTitle'));
+    b.textContent = '🌙';
+    b.onclick = () => enterPowerSave();
+    st.parentNode.insertBefore(b, st);
+    // Стикеры прячут и показывают в нескольких местах (вкладки меню, смерть,
+    // режимы), а кадр HUD при открытом меню не идёт — следим за самой кнопкой.
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(drawPowerSaveButton).observe(st, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
+  }
+  const show = st.style.display !== 'none' && !!player && activeTab === 0;
+  const disp = show ? 'flex' : 'none';
+  if (b.style.display !== disp) b.style.display = disp;
+  if (!show) return;
+  const left = st.offsetLeft + 'px', top = (st.offsetTop - st.offsetHeight - 10) + 'px';
+  if (b.style.left !== left) b.style.left = left;
+  if (b.style.top !== top) b.style.top = top;
 }
 function _psFmtTime(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));

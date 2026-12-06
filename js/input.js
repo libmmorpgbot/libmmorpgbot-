@@ -187,20 +187,6 @@ function getOfflineFarmBtnPos() {
   return { x: pRight - hud(78) - hud(5) - w, y: py + hud(5), w, h };
 }
 
-// 🌙 Энергосбережение — справа от «Оффлайн», в той же строке.
-function getPowerSaveBtnPos() {
-  const ob = getOfflineFarmBtnPos();
-  return { x: ob.x + ob.w + hud(5), y: ob.y, w: hud(26), h: ob.h };
-}
-function _checkPowerSaveBtnTouch(cx, cy) {
-  const b = getPowerSaveBtnPos();
-  if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
-    if (typeof enterPowerSave === 'function') enterPowerSave();
-    return true;
-  }
-  return false;
-}
-
 // «БОСС» — красная, сразу под «Комбо», только на Троне LIBERTY🗽
 // (openThroneBossPanel, js/ui.js). Вне Трона слот схлопнут до нулевой высоты.
 function _bossBtnVisible() {
@@ -1024,7 +1010,6 @@ function onTS(e) {
     if (_checkComboBtnTouch(p.x, p.y)) continue;
     if (_checkBossBtnTouch(p.x, p.y)) continue;
     if (_checkOfflineFarmBtnTouch(p.x, p.y)) continue;
-    if (_checkPowerSaveBtnTouch(p.x, p.y)) continue;
     if (_checkSeasonBonusBtnTouch(p.x, p.y)) continue;
     if (_checkMailBonusBtnTouch(p.x, p.y)) continue;
     if (_checkStarterBonusBtnTouch(p.x, p.y)) continue;
@@ -1123,7 +1108,6 @@ function onMD(e) {
   if (_checkComboBtnTouch(p.x, p.y)) return;
   if (_checkBossBtnTouch(p.x, p.y)) return;
   if (_checkOfflineFarmBtnTouch(p.x, p.y)) return;
-  if (_checkPowerSaveBtnTouch(p.x, p.y)) return;
   if (_checkSeasonBonusBtnTouch(p.x, p.y)) return;
   if (_checkMailBonusBtnTouch(p.x, p.y)) return;
   if (_checkStarterBonusBtnTouch(p.x, p.y)) return;
