@@ -17,6 +17,7 @@ const cards = require('./ops-cards');
 const friendCards = require('./friend-cards');
 const snowProofCards = require('./snow-proof-cards');
 const gram = require('./db/repos/gram');
+const usdt = require('./db/repos/usdt');
 const money = require('./db/repos/money');
 const items = require('./db/repos/items');
 const progression = require('./db/repos/progression');
@@ -31,6 +32,57 @@ const SEASON_PRIZE_EVERY_MS = Number(process.env.SEASON_PRIZE_MS || 60000);
 const TG_POLL_TIMEOUT_S = 25;
 
 const timers = [];
+
+// ── USDT TRC-20 scanner ─────────────────────────────────────────────────────
+// Отдельно от TON: своя сеть, свой API (TronGrid), свой счётчик сбоев.
+const USDT_EVERY_MS = Number(process.env.USDT_SCAN_MS || 30000);
+let _usdtScanning = false;
+let _usdtFail = 0;
+const _esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+
+async function scanUsdt({ notifyPlayer } = {}) {
+  if (_usdtScanning) return null;
+  _usdtScanning = true;
+  try {
+    await usdt.expireStale().catch(() => {});
+    const res = await usdt.scanOnce();
+    if (res.skipped) return res;
+    if (res.failed) {
+      _usdtFail++;
+      if (_usdtFail === 10 || _usdtFail === 100 || _usdtFail === 1000) {
+        await ops.alert('usdt.chain.unreachable',
+          `Не читается TRON (USDT) уже ~${Math.round(_usdtFail * USDT_EVERY_MS / 60000)} мин`,
+          'Переводы не потеряны: метка держится, зачислится, как только TronGrid ответит.',
+          { подряд_неудач: _usdtFail });
+      }
+    } else {
+      if (_usdtFail >= 10) await ops.send('alerts', '✅ <b>TRON снова читается</b> — USDT-пополнения зачисляются.');
+      _usdtFail = 0;
+    }
+    for (const c of res.credited) {
+      const who = c.username ? '@' + _esc(c.username) : '#' + c.playerId;
+      await ops.send('deposits',
+        `💵 <b>USDT пополнение</b>\n${who}: <b>${c.usdt} USDT</b> → <b>${c.amount} GRAM</b> (курс ${c.rate})` +
+        (c.referral ? `\nРеферал #${c.referral.playerId}: +${c.referral.amount} GRAM` : '') +
+        `\n<a href="${_esc(require('./tron').explorerLink(c.txId))}">транзакция</a>`).catch(() => {});
+      if (typeof notifyPlayer === 'function') {
+        try { await notifyPlayer({ ...c, memo: null }); } catch { /* blocked DM */ }
+      }
+    }
+    for (const u of res.unmatched) {
+      await ops.alert('usdt.unmatched.' + u.txId,
+        `USDT без заявки: ${u.amount} USDT`,
+        'Сумма не совпала ни с одной заявкой (или заявка старше 48 ч). Зачислите вручную после проверки.',
+        { от: u.sender, tx: require('./tron').explorerLink(u.txId) }).catch(() => {});
+    }
+    return res;
+  } catch (e) {
+    console.error('[usdt] scan error:', e.message);
+    return null;
+  } finally {
+    _usdtScanning = false;
+  }
+}
 
 // ── deposit scanner ─────────────────────────────────────────────────────────
 
@@ -490,6 +542,7 @@ function start(opts = {}) {
     announceCombo();
     timers.push(setInterval(() => announceCombo(), COMBO_ANNOUNCE_EVERY_MS));
     timers.push(setInterval(() => scanDeposits(opts), DEPOSIT_EVERY_MS));
+    timers.push(setInterval(() => scanUsdt(opts), USDT_EVERY_MS));
     pollOps(opts);
   } else {
     console.log('[workers] OPS_LIVE выключен — сканирование депозитов и опрос бота не запущены');
@@ -519,10 +572,11 @@ function status() {
     // used to be unanswerable without reading the logs.
     live: ops.isLive(),
     depositScanFailStreak: _failStreak,
+    usdtScanFailStreak: _usdtFail,
     scanning: _scanning,
     opsPolling: _polling,
     pool: poolStats(),
   };
 }
 
-module.exports = { start, stop, status, scanDeposits, reconcile, reconcileItems, maintain, pollOps, paySeasonPrizes, payFrostDaily };
+module.exports = { start, stop, status, scanDeposits, scanUsdt, reconcile, reconcileItems, maintain, pollOps, paySeasonPrizes, payFrostDaily };
