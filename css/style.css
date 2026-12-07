@@ -1689,7 +1689,9 @@ canvas { display:block; width:100%; height:100%; }
 .gram-usdt-logo { background: #0b1f19; }
 .usdt-sheet-ico { background: rgba(38,161,123,0.15); }
 .usdt-rate { text-align: center; font-size: 15px; font-weight: 800; color: #6fe0b5; padding: 10px; border-radius: 12px; background: rgba(38,161,123,0.1); border: 1px solid rgba(38,161,123,0.28); }
-.usdt-est { min-height: 20px; margin-top: 8px; font-size: 14px; color: #f5dbae; text-align: center; }
+.usdt-est { min-height: 22px; margin-top: 10px; padding: 9px 10px; border-radius: 11px; font-size: 15px; color: #f5dbae; text-align: center; background: rgba(144,214,83,0.07); }
+.usdt-est b { color: #90d653; font-size: 17px; }
+.usdt-est-min { margin-top: 4px; font-size: 11.5px; color: #f17e8b; }
 .usdt-note { margin-top: 10px; font-size: 11px; color: #968a7a; text-align: center; line-height: 1.4; }
 .usdt-step { font-size: 12px; color: #a99c88; margin: 12px 0 6px; }
 .usdt-copy-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer;

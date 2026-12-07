@@ -14748,7 +14748,7 @@ function _openSbpSupport() {
 // ── Пополнение USDT (TRC-20) ───────────────────────────────────────────────
 // Сервер (server/db/repos/usdt.js) выдаёт точную сумму с «копейками» и адрес.
 // Перевод узнаётся по сумме, поэтому она должна прийти ровно такой.
-let _usdtInfo = null, _usdtInfoAt = 0, _usdtIntent = null, _usdtWaitTimer = null, _usdtDeadlineTimer = null;
+let _usdtInfo = null, _usdtInfoAt = 0, _usdtLastAmt = 0, _usdtIntent = null, _usdtWaitTimer = null, _usdtDeadlineTimer = null;
 function _usdtLogoSvg(sz) {
   return `<svg viewBox="0 0 32 32" width="${sz}" height="${sz}"><circle cx="16" cy="16" r="16" fill="#26a17b"/><path fill="#fff" d="M17.9 17.4v0c-.1 0-.7.1-2 .1-1 0-1.7 0-2-.1v0c-3.9-.2-6.8-.9-6.8-1.7s2.9-1.5 6.8-1.7v2.7c.3 0 1 .1 2 .1 1.2 0 1.8-.1 2-.1v-2.7c3.9.2 6.8.9 6.8 1.7s-2.9 1.5-6.8 1.7zm0-3.6v-2.4h5.4V7.8H8.7v3.6h5.4v2.4c-4.4.2-7.7 1.1-7.7 2.1s3.3 1.9 7.7 2.1v7.6h3.8V18c4.4-.2 7.7-1.1 7.7-2.1s-3.3-1.9-7.7-2.1z"/></svg>`;
 }
@@ -14805,16 +14805,21 @@ function _usdtRenderForm() {
   el.innerHTML = `
     <div class="usdt-rate">${tVars('usdtRateFmt', { rate: _gramFmtAmount(info.rate) })}</div>
     <div class="gram-hint" style="margin:12px 0 6px">${tVars('usdtAmountHint', { min: info.min })}</div>
-    <input id="usdt-amount" type="number" inputmode="decimal" min="${info.min}" step="1" placeholder="${info.min}" class="gram-input" style="width:100%;box-sizing:border-box" oninput="_usdtEstimate()">
+    <input id="usdt-amount" type="number" inputmode="decimal" min="${info.min}" step="1" placeholder="${info.min}" value="${_usdtLastAmt || info.min}" class="gram-input" style="width:100%;box-sizing:border-box" oninput="_usdtEstimate()">
     <div class="usdt-est" id="usdt-est">&nbsp;</div>
     <button class="gram-btn gram-btn-green" id="usdt-go" style="width:100%;padding:13px;margin-top:10px" onclick="_usdtRequest()">${t('usdtGetDetailsBtn')}</button>
     <div class="usdt-note">${t('usdtNetNote')}</div>`;
+  _usdtEstimate();
 }
 function _usdtEstimate() {
   const inp = document.getElementById('usdt-amount'), est = document.getElementById('usdt-est');
   if (!inp || !est || !_usdtInfo) return;
   const n = Number(inp.value);
-  est.innerHTML = n > 0 ? tVars('usdtEstFmt', { gram: _gramFmtAmount(n * _usdtInfo.rate) }) : '&nbsp;';
+  _usdtLastAmt = n > 0 ? n : 0;
+  est.innerHTML = n > 0
+    ? tVars('usdtEstFmt', { gram: _gramFmtAmount(n * _usdtInfo.rate), usdt: _gramFmtAmount(n) })
+      + (n < _usdtInfo.min ? `<div class="usdt-est-min">${tVars('usdtMinMsg', { min: _usdtInfo.min })}</div>` : '')
+    : '&nbsp;';
 }
 function _usdtRequest() {
   const inp = document.getElementById('usdt-amount');

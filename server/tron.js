@@ -17,7 +17,22 @@ const HTTP_TIMEOUT_MS = 15000;
 
 // Base58, «T» и 34 символа — обычный адрес TRON.
 const ADDR_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
-function validAddress(a) { return typeof a === 'string' && ADDR_RE.test(a.trim()); }
+// Формат и контрольная сумма base58check (префикс 0x41): опечатка в одном
+// символе адреса — деньги игроков уходят в никуда, поэтому сверяем всё.
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function validAddress(a) {
+  if (typeof a !== 'string' || !ADDR_RE.test(a.trim())) return false;
+  try {
+    let n = 0n;
+    for (const ch of a.trim()) n = n * 58n + BigInt(B58.indexOf(ch));
+    let h = n.toString(16); if (h.length % 2) h = '0' + h;
+    const b = Buffer.from(h, 'hex');
+    if (b.length !== 25 || b[0] !== 0x41) return false;
+    const crypto = require('crypto');
+    const d = crypto.createHash('sha256').update(crypto.createHash('sha256').update(b.subarray(0, 21)).digest()).digest();
+    return d.subarray(0, 4).equals(b.subarray(21));
+  } catch { return false; }
+}
 
 // value — целое в минимальных единицах (6 знаков) строкой → десятичная строка
 // без потерь через BigInt, никаких float.

@@ -25,6 +25,8 @@ const { query, tx } = require('../index');
 const money = require('./money');
 const tron = require('../../tron');
 
+// Кошелёк проекта для USDT TRC-20 — по умолчанию; админка или env его заменяют.
+const DEFAULT_WALLET = 'TMMBL8265PsdTWBUMWbdPsBgXTrtW4VYgz';
 const CFG_KEY = 'usdt:cfg';
 const WM_KEY = 'usdt:last_ts';
 const INTENT_TTL_MS = 60 * 60 * 1000;        // столько показываем «действует до»
@@ -45,7 +47,7 @@ async function getCfg(db = null) {
     const { rows } = await query(db, 'SELECT value FROM kv WHERE key = $1', [CFG_KEY]);
     if (rows.length) c = JSON.parse(rows[0].value) || {};
   } catch { c = {}; }
-  const wallet = String(c.wallet || process.env.USDT_TRC20_WALLET || '').trim();
+  const wallet = String(c.wallet || process.env.USDT_TRC20_WALLET || DEFAULT_WALLET).trim();
   const rate = Number(c.rate) > 0 ? Number(c.rate) : 0;
   const min = Number(c.min) > 0 ? Number(c.min) : 5;
   const on = c.on !== false;
