@@ -855,7 +855,7 @@ function netConnect(onReady) {
   // `{ msg, code }` (session.act, server/session.js) and authError always was
   // — this handler asked for a field the server has never sent, so a banned
   // account and a failed Telegram check both showed an empty error box.
-  socket.on('authError', ({ msg, code } = {}) => { showAuthError(msg, code); });
+  socket.on('authError', ({ msg, code, until, now } = {}) => { showAuthError(msg, code, { until, now }); });
 
   // "Опробовать персонажа" (server/handlers2/trial.js). trialError only ever
   // fires for a malformed class name, which the button never sends — this is
@@ -882,7 +882,7 @@ function netConnect(onReady) {
   // its own the moment anything nudged it — and let the player decide when to
   // come back. Telegram still closes the Mini App, which is that platform's
   // own "you're done here" and does not re-enter the loop.
-  socket.on('kicked', ({ reason, code } = {}) => {
+  socket.on('kicked', ({ reason, code, until, now } = {}) => {
     // The server sends BOTH a code and a Russian reason. The reason exists for
     // a bundle older than the code; where we understand the code we say it in
     // the player's own language instead, because this string already exists in
@@ -890,7 +890,7 @@ function netConnect(onReady) {
     // overriding every one of them.
     const fallback = typeof t === 'function' ? t('loggedInElsewhere') : 'Вы вошли с другого устройства';
     const msg = (code === 'another_device' ? fallback : reason) || fallback;
-    showAuthError(msg, code);
+    showAuthError(msg, code, { until, now });
     _kicked = true;
     // Сплеш сейчас вернётся на экран со своим текстом, а socket.disconnect()
     // ниже поднимет 'disconnect'. Плашка «нет соединения с сервером» и не
@@ -3384,7 +3384,42 @@ function netClanActivitySync() {
 }
 
 // ── Auth ──────────────────────────────────────────────────────
-function showAuthError(msg, code) {
+// ── ориентир конца техработ ──────────────────────────────────────────────────
+// Сервер присылает until (когда работы примерно закончатся, задаёт админ) и
+// now — свои часы, чтобы пересчитать срок на часы устройства. Обновляется раз
+// в 30 секунд, пока заставка на экране.
+let _maintEtaAt = 0, _maintEtaTimer = null;
+function _maintFmtDur(ms) {
+  const m = Math.max(1, Math.round(ms / 60000));
+  const h = Math.floor(m / 60), mm = m % 60;
+  return h ? `${h}${t('psH')}${mm ? ` ${mm}${t('psM')}` : ''}` : `${mm}${t('psM')}`;
+}
+function _maintEtaPaint() {
+  const el = document.getElementById('maint-eta');
+  const ms = document.getElementById('maint-screen');
+  if (!el) return;
+  const box = document.getElementById('maint-info');
+  if (box) box.classList.toggle('has-eta', !!_maintEtaAt);
+  if (!_maintEtaAt || !ms || ms.style.display === 'none') {
+    el.innerHTML = '';
+    if (_maintEtaTimer) { clearInterval(_maintEtaTimer); _maintEtaTimer = null; }
+    return;
+  }
+  const left = _maintEtaAt - Date.now();
+  if (left <= 60000) { el.innerHTML = t('maintEtaSoon'); return; }
+  const hm = new Date(_maintEtaAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  el.innerHTML = tVars('maintEtaUntil', { time: `<b>${hm}</b>` })
+    + `<small>${tVars('maintEtaLeft', { dur: _maintFmtDur(left) })}</small>`;
+}
+function _maintEtaSet(until, now) {
+  const u = Number(until) || 0;
+  const skew = Number(now) ? Number(now) - Date.now() : 0;
+  _maintEtaAt = u ? u - skew : 0;
+  _maintEtaPaint();
+  if (_maintEtaAt && !_maintEtaTimer) _maintEtaTimer = setInterval(_maintEtaPaint, 30000);
+}
+
+function showAuthError(msg, code, extra) {
   const el = document.getElementById('auth-error');
   if (el) el.textContent = msg;
   // The chat link only makes sense while the game itself is the thing
@@ -3400,6 +3435,7 @@ function showAuthError(msg, code) {
       const img = document.getElementById('maint-img');
       if (img && !img.getAttribute('src')) img.src = '/images/loading-liberty-s6.jpg';
       ms.style.display = 'flex';
+      _maintEtaSet(extra && extra.until, extra && extra.now);
     } else if (code) {
       // Другая названная причина отказа (бан, вход с другого устройства) —
       // заставка не про неё. «Нет соединения» без кода её не снимает: во

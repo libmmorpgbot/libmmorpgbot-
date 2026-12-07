@@ -52,7 +52,12 @@
   <div class="maint-frame">
     <img id="maint-img" alt="Идёт обновление — вступайте в чат для информации">
     <!-- Надпись и кнопка — вёрсткой поверх арта (на зимнем арте их нет). -->
-    <div class="maint-title" data-i18n="maintTitle">Идёт обновление</div>
+    <div class="maint-info" id="maint-info">
+      <div class="maint-title" data-i18n="maintTitle">Идёт обновление</div>
+      <!-- Ориентир, который задал админ («примерно до 15:40»), — рисует
+           _maintEtaPaint (js/network.js). Пусто, если срок не задан. -->
+      <div class="maint-eta" id="maint-eta"></div>
+    </div>
     <a class="maint-chat" href="https://t.me/libbchat" target="_blank" rel="noopener" aria-label="Вступайте в чат">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.6c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.3 13.2l-4.8-1.5c-1-.3-1-1 .2-1.5l18.8-7.2c.9-.3 1.6.2 1.4 1.3z"/></svg>
       <span><b data-i18n="maintChatBtn">Вступайте в чат</b><small data-i18n="maintChatSub">для информации</small></span>

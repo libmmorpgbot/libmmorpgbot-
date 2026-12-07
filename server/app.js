@@ -870,6 +870,7 @@ io.on('connection', (socket) => {
       socket.emit('authError', {
         msg: 'Технические работы — зайдите через несколько минут',
         code: 'maintenance',
+        ...maintenance.payload(),
       });
       return socket.disconnect(true);
     }

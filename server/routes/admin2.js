@@ -1547,12 +1547,15 @@ module.exports = function registerAdminRoutes(app, deps) {
 
   // ── maintenance ──────────────────────────────────────────────────────────
   app.get('/admin/maintenance', guard, (req, res) => res.json({
-    on: maintenance.isOn(), scheduledAt: maintenance.scheduledAt(), now: Date.now() }));
+    on: maintenance.isOn(), scheduledAt: maintenance.scheduledAt(), now: Date.now(),
+    until: maintenance.until(), plannedDur: maintenance.plannedDur(), durDefault: maintenance.DUR_DEFAULT }));
+  // durMin из тела запроса — сколько примерно продлятся работы (минуты).
+  const _durOf = req => Number(req.body && req.body.durMin) || 0;
   // Отсчёт: через 10 минут режим включится сам; у игроков на экране — таймер.
   app.post('/admin/maintenance/schedule', guard, csrf, async (req, res) => {
     if (maintenance.isOn()) return res.status(400).json({ error: 'Техработы уже включены' });
-    const at = maintenance.schedule(10 * 60 * 1000);
-    await adminAuth.audit(who(req), 'maintenance_schedule', { meta: { by: who(req), at } });
+    const at = maintenance.schedule(10 * 60 * 1000, _durOf(req));
+    await adminAuth.audit(who(req), 'maintenance_schedule', { meta: { by: who(req), at, durMin: _durOf(req) || null } });
     res.json({ ok: true, scheduledAt: at });
   });
   app.post('/admin/maintenance/cancel', guard, csrf, async (req, res) => {
@@ -1561,9 +1564,17 @@ module.exports = function registerAdminRoutes(app, deps) {
     res.json({ ok: true, cancelled: had });
   });
   app.post('/admin/maintenance/on', guard, csrf, async (req, res) => {
-    maintenance.set(true);
-    await adminAuth.audit(who(req), 'maintenance_on', { meta: { by: who(req) } });
-    res.json({ ok: true, on: true });
+    maintenance.set(true, _durOf(req));
+    await adminAuth.audit(who(req), 'maintenance_on', { meta: { by: who(req), durMin: _durOf(req) || null } });
+    res.json({ ok: true, on: true, until: maintenance.until() });
+  });
+  // Новый ориентир у уже идущих работ: «ещё N минут» от текущего момента.
+  app.post('/admin/maintenance/duration', guard, csrf, async (req, res) => {
+    if (!maintenance.isOn()) return res.status(400).json({ error: 'Техработы не включены' });
+    const until = maintenance.setDuration(_durOf(req));
+    if (!until) return res.status(400).json({ error: 'Укажите длительность в минутах (от 5)' });
+    await adminAuth.audit(who(req), 'maintenance_duration', { meta: { by: who(req), durMin: _durOf(req) } });
+    res.json({ ok: true, until });
   });
   app.post('/admin/maintenance/off', guard, csrf, async (req, res) => {
     maintenance.set(false);

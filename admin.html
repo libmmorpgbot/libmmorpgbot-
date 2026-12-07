@@ -279,6 +279,11 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
       <div class="card">
         <h3>🛠️ Технические работы</h3>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="maint-status">—</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+          <label for="maint-dur" style="font-size:12px;color:var(--text2)">Продлятся примерно, мин:</label>
+          <input id="maint-dur" type="number" min="5" max="1440" step="5" value="30" style="width:90px">
+          <button class="btn" id="maint-dur-btn" onclick="setMaintenanceDuration()" style="display:none">Обновить срок</button>
+        </div>
         <div class="action-grid">
           <button class="btn btn-red" id="maint-on-btn" onclick="enableMaintenance()">Включить</button>
           <button class="btn btn-green" id="maint-off-btn" onclick="disableMaintenance()">Отключить</button>
@@ -287,7 +292,10 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         </div>
         <div style="font-size:11px;color:var(--text2);margin-top:8px">
           «Через 10 минут» — у всех игроков на экране появится отсчёт до техработ и объявление в чате;
-          когда время выйдет, техработы включатся сами.
+          когда время выйдет, техработы включатся сами. Длительность из поля выше игроки увидят в
+          объявлении, на отсчёте и на заставке «Идёт обновление» («примерно до 15:40»). Это только
+          ориентир: сами работы выключаются кнопкой «Отключить». Пока работы идут, срок можно
+          поменять — «Обновить срок» считает минуты от текущего момента.
         </div>
         <div style="font-size:11px;color:var(--text2);margin-top:8px">
           Пока включено, в игру сможет зайти только аккаунт с TG_ADMIN_ID (см. переменные окружения
@@ -863,7 +871,25 @@ async function loadComboWeek() {
 }
 
 // ── Технические работы ─────────────────────────────────────
-let _maintTick = null, _maintAt = null, _maintSkew = 0;
+let _maintTick = null, _maintAt = null, _maintSkew = 0, _maintDurTouched = false, _maintPlanned = 0;
+document.addEventListener('input', e => { if (e.target && e.target.id === 'maint-dur') _maintDurTouched = true; });
+// Длительность из поля, минуты; 0 — поле пустое или неверное.
+function _maintDur() {
+  const v = Math.round(Number((document.getElementById('maint-dur') || {}).value));
+  return Number.isFinite(v) && v >= 5 ? Math.min(v, 1440) : 0;
+}
+async function setMaintenanceDuration() {
+  const durMin = _maintDur();
+  if (!durMin) { toast('Укажите длительность в минутах (от 5)', false); return; }
+  try {
+    const r = await api('/admin/maintenance/duration', { method:'POST', body: JSON.stringify({ durMin }) });
+    const d = await r.json();
+    if (r.ok) toast('Новый срок: ещё ~' + durMin + ' мин');
+    else toast(d.error || 'Ошибка', false);
+  } catch(e) { toast('Ошибка', false); }
+  _maintDurTouched = false;
+  loadMaintenance();
+}
 function _maintFmt(ms) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
@@ -873,7 +899,8 @@ function _maintRenderSoon() {
   if (!el || !_maintAt) return;
   const left = _maintAt - (Date.now() + _maintSkew);
   if (left <= 0) { clearInterval(_maintTick); _maintTick = null; _maintAt = null; setTimeout(loadMaintenance, 1500); return; }
-  el.textContent = '⏳ Техработы начнутся через ' + _maintFmt(left) + ' — у игроков на экране отсчёт';
+  el.textContent = '⏳ Техработы начнутся через ' + _maintFmt(left) + ' — у игроков на экране отсчёт'
+    + (_maintPlanned ? ' · объявлено ~' + _maintPlanned + ' мин' : '');
 }
 async function loadMaintenance() {
   const el = document.getElementById('maint-status');
@@ -884,7 +911,17 @@ async function loadMaintenance() {
   if (!el) return;
   try {
     const d = await (await api('/admin/maintenance')).json();
-    el.textContent = d.on ? '🔴 Включены — вход закрыт для всех, кроме админа' : '🟢 Выключены — сервер доступен всем';
+    const _hm = ms => new Date(ms).toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+    el.textContent = d.on
+      ? '🔴 Включены — вход закрыт для всех, кроме админа'
+        + (d.until ? ' · игрокам показано «примерно до ' + _hm(d.until + Date.now() - (d.now || Date.now())) + '»' : ' · срок не задан')
+      : '🟢 Выключены — сервер доступен всем';
+    const durBtn = document.getElementById('maint-dur-btn');
+    if (durBtn) durBtn.style.display = d.on ? '' : 'none';
+    if (!_maintDurTouched) {
+      const inp = document.getElementById('maint-dur');
+      if (inp && (d.plannedDur || d.durDefault)) inp.value = d.plannedDur || d.durDefault;
+    }
     if (onBtn)  { onBtn.disabled = d.on;    onBtn.style.opacity  = d.on    ? '.5' : '1'; }
     if (offBtn) { offBtn.disabled = !d.on;  offBtn.style.opacity = !d.on  ? '.5' : '1'; }
     const soon = !d.on && d.scheduledAt;
@@ -892,6 +929,7 @@ async function loadMaintenance() {
     if (cancelBtn) cancelBtn.style.display = soon ? '' : 'none';
     if (_maintTick) { clearInterval(_maintTick); _maintTick = null; }
     _maintAt = soon ? d.scheduledAt : null;
+    _maintPlanned = soon ? (d.plannedDur || 0) : 0;
     if (_maintAt) {
       _maintSkew = (d.now || Date.now()) - Date.now();
       _maintRenderSoon();
@@ -901,11 +939,13 @@ async function loadMaintenance() {
 }
 
 async function scheduleMaintenance() {
-  if (!confirm('Запустить отсчёт 10 минут до технических работ? Игроки увидят таймер и объявление в чате, а через 10 минут всех, кроме админа, отключит.')) return;
+  const durMin = _maintDur();
+  if (!durMin) { toast('Укажите, сколько примерно продлятся работы (минуты, от 5)', false); return; }
+  if (!confirm('Запустить отсчёт 10 минут до технических работ? Игроки увидят таймер и объявление в чате (работы примерно на ' + durMin + ' мин), а через 10 минут всех, кроме админа, отключит.')) return;
   try {
-    const r = await api('/admin/maintenance/schedule', { method:'POST' });
+    const r = await api('/admin/maintenance/schedule', { method:'POST', body: JSON.stringify({ durMin }) });
     const d = await r.json();
-    if (r.ok) toast('Отсчёт запущен: техработы через 10 минут');
+    if (r.ok) { toast('Отсчёт запущен: техработы через 10 минут'); _maintDurTouched = false; }
     else toast(d.error || 'Ошибка', false);
   } catch(e) { toast('Ошибка', false); }
   loadMaintenance();
@@ -922,9 +962,11 @@ async function cancelMaintenance() {
 }
 
 async function enableMaintenance() {
-  if (!confirm('Включить технические работы? Все игроки, кроме админа, будут немедленно отключены и не смогут зайти обратно, пока работы не выключены.')) return;
+  const durMin = _maintDur();
+  if (!confirm('Включить технические работы? Все игроки, кроме админа, будут немедленно отключены и не смогут зайти обратно, пока работы не выключены.'
+    + (durMin ? ' Игрокам покажем: примерно ' + durMin + ' мин.' : ''))) return;
   try {
-    const r = await api('/admin/maintenance/on', { method:'POST' });
+    const r = await api('/admin/maintenance/on', { method:'POST', body: JSON.stringify({ durMin }) });
     const d = await r.json();
     if (r.ok) toast('Технические работы включены');
     else toast(d.error || 'Ошибка', false);

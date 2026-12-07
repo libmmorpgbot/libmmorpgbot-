@@ -16608,11 +16608,15 @@ function onMaintenanceSoon(d) {
   clearInterval(_maintSoonTick); _maintSoonTick = null;
   const el = _maintSoonEl();
   if (!_maintSoonAt) { el.style.display = 'none'; return; }
+  // Сколько примерно продлятся — если админ задал длительность.
+  const dur = d && Number(d.dur) > 0 ? Number(d.dur) : 0;
+  const durTxt = dur && typeof _maintFmtDur === 'function'
+    ? ` · ${tVars('maintSoonDur', { dur: _maintFmtDur(dur * 60000) })}` : '';
   const paint = () => {
     const left = Math.max(0, _maintSoonAt - Date.now());
     const sec = Math.ceil(left / 1000);
     const time = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-    el.innerHTML = `<span class="msb-ico">🔧</span><span>${tVars('maintSoonFmt', { time: `<b>${time}</b>` })}</span>`;
+    el.innerHTML = `<span class="msb-ico">🔧</span><span>${tVars('maintSoonFmt', { time: `<b>${time}</b>` })}${durTxt}</span>`;
     el.classList.toggle('urgent', left <= 60000);
     el.style.display = 'flex';
     if (left <= 0) { clearInterval(_maintSoonTick); _maintSoonTick = null; el.innerHTML = `<span class="msb-ico">🔧</span><span>${t('maintSoonNow')}</span>`; }

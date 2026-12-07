@@ -159,12 +159,25 @@ canvas { display:block; width:100%; height:100%; }
   content:''; position:absolute; left:0; right:0; bottom:0; height:46%; pointer-events:none;
   background:linear-gradient(180deg, transparent 0%, rgba(4,8,22,.55) 35%, rgba(4,8,22,.82) 100%);
 }
+.maint-info { position:absolute; left:4%; right:4%; top:66%; z-index:1; }
 .maint-title {
-  position:absolute; left:4%; right:4%; top:66%; z-index:1; text-align:center;
+  text-align:center;
   font-family:var(--font-display),'Philosopher',serif; font-weight:700; text-transform:uppercase;
   font-size:min(9.5vw, 5.2vh); line-height:1.05; letter-spacing:.04em;
   color:#eaf4ff; text-shadow:0 0 18px rgba(120,190,255,.85), 0 3px 0 #0b1b3a, 0 6px 14px rgba(0,0,0,.8);
 }
+/* Со сроком заголовок чуть меньше — в одну строку, чтобы ориентир под ним не
+   доставал до кнопки чата. */
+.maint-info.has-eta { top:64.5%; }
+.maint-info.has-eta .maint-title { font-size:min(7.4vw, 4.1vh); }
+.maint-eta {
+  margin-top:1.2vh; text-align:center;
+  font-size:min(4.4vw, 2.4vh); line-height:1.3; color:#dfe9ff;
+  text-shadow:0 1px 0 #0b1b3a, 0 2px 8px rgba(0,0,0,.9);
+}
+.maint-eta:empty { display:none; }
+.maint-eta b { color:#ffd98a; font-variant-numeric:tabular-nums; }
+.maint-eta small { display:block; font-size:.82em; opacity:.8; }
 .maint-chat {
   position:absolute; left:12%; top:81.5%; width:76%; height:9%; z-index:1;
   display:flex; align-items:center; justify-content:center; gap:4%;
@@ -6213,7 +6226,7 @@ canvas { display:block; width:100%; height:100%; }
 }
 
 /* Отсчёт до техработ (js/ui.js onMaintenanceSoon) — поверх всего, но не ловит касания. */
-#maint-soon-bar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 92px); white-space: nowrap; left: 50%; transform: translateX(-50%);
+#maint-soon-bar { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 92px); white-space: normal; width: max-content; left: 50%; transform: translateX(-50%);
   z-index: 9000; display: none; align-items: center; gap: 6px; max-width: 92vw; padding: 6px 11px; border-radius: 10px;
   background: rgba(40, 24, 6, .95); border: 1px solid #e0a040; color: #ffe2b0; font-size: 12px; font-weight: 700;
   box-shadow: 0 4px 18px rgba(0,0,0,.55); pointer-events: none; text-align: center; line-height: 1.3; }
