@@ -3929,6 +3929,19 @@ let _pixiRetryTimer = null;
 const _PIXI_MAX_RETRIES = 5;
 // Consecutive "no WebGL at all" answers — see _pixiRetry.
 let _pixiNoWebglStreak = 0;
+// Рендерер хоть раз поднимался в этой сессии — значит WebGL на устройстве ЕСТЬ,
+// и «браузер не поддерживает WebGL» про него неправда: контекст пропал на ходу
+// (свернули, GPU перезапустился, нехватка памяти). Такой случай не получает
+// вердикт «нет WebGL» никогда — только попытки восстановить.
+let _pixiEverWorked = false;
+// После того как попытки кончились, мир всё равно пробуем вернуть — редко и
+// тихо, раз в _PIXI_BG_RETRY_MS: GPU может вернуть контекст когда угодно, и
+// ждать для этого сворачивания игры (раньше — единственный путь) незачем.
+let _pixiBgTimer = null;
+const _PIXI_BG_RETRY_MS = 15000;
+// «Нет WebGL» — только после стольких отказов подряд (через выдержки ретраев,
+// ~6 с), а не двух за 0.4 с: на мгновение контекст не выдаёт и исправный телефон.
+const _PIXI_NO_WEBGL_VERDICT = 4;
 // Each give-up is reported ONCE per page. After giving up, the watchdog (every
 // few seconds) and every return from the background call _pixiRetry again,
 // and each of those used to land straight in _pixiGiveUp and send the same
@@ -3956,6 +3969,8 @@ function _pixiRebuild() {
   buildTileCanvas();
   _pixiRetries = 0;
   _pixiNoWebglStreak = 0;
+  _pixiEverWorked = true;
+  if (_pixiBgTimer) { clearInterval(_pixiBgTimer); _pixiBgTimer = null; }
   // The world is back, so the "графика не запустилась" banner is no longer
   // true. Only the renderer's own (src 'gfx'); the watchdog withdraws its own.
   const box = document.getElementById('gfx-dead');
@@ -3980,7 +3995,7 @@ function _pixiRetry(canvasEl, err) {
   // verdict needs two no's in a row, a retry apart; a genuinely disabled
   // WebGL costs one extra 400ms wait, and still produces a single report.
   if (!pixiWebglSupported()) {
-    if (_pixiNoWebglStreak++ >= 1) {
+    if (++_pixiNoWebglStreak >= _PIXI_NO_WEBGL_VERDICT && !_pixiEverWorked) {
       if (!_pixiReported.unsupported && typeof window.__reportClientError === 'function') {
         _pixiReported.unsupported = true;
         window.__reportClientError('pixi-unsupported',
@@ -4080,15 +4095,36 @@ function _pixiGiveUp({ unsupported = false } = {}) {
     window.__reportClientError('pixi-dead',
       `сдались после ${_PIXI_MAX_RETRIES} попыток — ${pixiWebglDiagnosis(canvas)}`);
   }
-  // No button on either: a device with no WebGL will not grow any by
-  // reloading, and the retries have already done the reloading equivalent
-  // five times over. The instruction is the only useful thing left to give.
-  _gfxBanner('gfx', unsupported
+  // Кнопка «Перезапустить» — на обоих: перезагрузка страницы отдаёт браузеру
+  // все старые контексты разом, а это то, чего не умеют ретраи внутри страницы
+  // (лимит живых контекстов — частая причина отказа). А пока игрок не нажал —
+  // тихие попытки раз в 15 с: вернулся контекст — баннер снимется сам.
+  const text = unsupported
     ? 'Этот браузер не поддерживает WebGL, без него игра не рисуется. '
       + 'Откройте игру в Telegram или в Chrome/Safari — и проверьте, что в настройках '
       + 'браузера включено аппаратное ускорение.'
-    : 'Графика не запустилась на этом устройстве. '
-      + 'Закройте и откройте игру заново — если не поможет, перезапустите Telegram.');
+    : _pixiEverWorked
+      ? 'Графика игры пропала — так бывает после сворачивания или нехватки памяти. '
+        + 'Пробуем вернуть её автоматически; если не вернулась — нажмите «Перезапустить».'
+      : 'Графика не запустилась на этом устройстве. '
+        + 'Нажмите «Перезапустить» — если не поможет, перезапустите Telegram.';
+  _gfxBanner('gfx', text, 'Перезапустить', () => location.reload());
+  if (!_pixiBgTimer) {
+    _pixiBgTimer = setInterval(() => {
+      if (document.hidden || _pixiRetryTimer || !canvas) return;
+      // Контекст вернулся другим путём (webglcontextrestored, возврат из фона):
+      // мир снова рисуется — баннер про пропавшую графику больше не правда.
+      if (pixiAlive()) {
+        clearInterval(_pixiBgTimer); _pixiBgTimer = null;
+        const box = document.getElementById('gfx-dead');
+        if (box && box.dataset.src === 'gfx') box.remove();
+        _pixiRetries = 0; _pixiNoWebglStreak = 0;
+        return;
+      }
+      if (!pixiWebglSupported()) return;
+      try { _pixiRebuild(); } catch (e) { /* следующая попытка через 15 с */ }
+    }, _PIXI_BG_RETRY_MS);
+  }
 }
 
 // Checked once a second, not every frame: the question is "has the world drawn
@@ -4407,6 +4443,7 @@ window.addEventListener('load', () => {
   // exactly this: the HUD is a separate 2D canvas and comes up regardless.
   try {
     pixiInit(canvas);
+    _pixiEverWorked = true;
   } catch (err) {
     console.error('[pixiInit] failed, retrying:', err);
     _pixiRetry(canvas, err);
