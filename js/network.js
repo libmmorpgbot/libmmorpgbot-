@@ -5155,6 +5155,11 @@ function netDailyComboGuess(picks) {
 function netMailBonusClaim() {
   if (socket?.connected) socket.emit('mailBonusClaim');
 }
+function netApkBonusClaim() {
+  if (!socket?.connected) return false;
+  socket.emit('apkBonusClaim');
+  return true;
+}
 
 function netGetRating(tab) {
   if (socket?.connected) socket.emit('getRating', { tab });
@@ -6637,6 +6642,16 @@ function _initPetCraftHandlers(s) {
   s.on('mailBonusError', ({ msg }) => {
     if (player && /получен/i.test(msg || '')) player.mailBonus = true;
     if (typeof onMailBonusError === 'function') onMailBonusError(msg);
+  });
+
+  // Мешок за APK (кнопка «APK» под «Морозом»).
+  s.on('apkBonusDone', () => {
+    if (player) player.apkBonus = true;
+    if (typeof onApkBonusDone === 'function') onApkBonusDone();
+  });
+  s.on('apkBonusError', ({ msg } = {}) => {
+    if (player && /получен/i.test(msg || '')) player.apkBonus = true;
+    if (typeof onApkBonusError === 'function') onApkBonusError(msg);
   });
 
   s.on('friendEventData', (data) => {

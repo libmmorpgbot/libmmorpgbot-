@@ -1545,6 +1545,23 @@ module.exports = function registerAdminRoutes(app, deps) {
     return { cleared: drops.length };
   }, 'boss_clear_drops');
 
+  // ── APK для кнопки «APK» под «Морозом» (server/apk.js) ───────────────────
+  // Файл приходит телом запроса как есть (application/octet-stream), без
+  // multipart: админка шлёт выбранный файл одним fetch.
+  const apk = require('../apk');
+  app.get('/admin/apk', guard, (req, res) => res.json({ ...apk.info(), path: apk.PUBLIC_PATH }));
+  app.post('/admin/apk', guard, csrf,
+    require('express').raw({ type: 'application/octet-stream', limit: apk.MAX_BYTES }),
+    async (req, res) => {
+      try {
+        const info = apk.save(req.body);
+        await adminAuth.audit(who(req), 'apk_upload', { meta: { by: who(req), bytes: info.size || 0 } });
+        res.json({ ok: true, ...info, path: apk.PUBLIC_PATH });
+      } catch (e) {
+        res.status(400).json({ error: e.userMessage || 'Не удалось сохранить файл' });
+      }
+    });
+
   // ── maintenance ──────────────────────────────────────────────────────────
   app.get('/admin/maintenance', guard, (req, res) => res.json({
     on: maintenance.isOn(), scheduledAt: maintenance.scheduledAt(), now: Date.now(),

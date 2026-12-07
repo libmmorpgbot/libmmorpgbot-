@@ -229,11 +229,20 @@ function getFrostBtnPos() {
   return bonusOn ? { x: bb.x, y: bb.y + bb.h + 6, w: bb.w, h: bb.h } : bb;
 }
 
-// Бывший слот «Элитный» под «Морозом». Кнопку убрали с экрана, слот
+// «APK» — сразу под «Морозом» (openApkPanel, js/ui.js): скачать APK-версию
+// игры и получить Мешок Либерти. Пока мешок не получен и игра открыта не в
+// самом приложении; иначе слот схлопнут до нулевой высоты.
+function getApkBtnPos() {
+  const fb = getFrostBtnPos();
+  const on = typeof _apkBtnVisible === 'function' && _apkBtnVisible();
+  return on ? { x: fb.x, y: fb.y + fb.h + 6, w: fb.w, h: fb.h } : { x: fb.x, y: fb.y + fb.h, w: fb.w, h: 0 };
+}
+
+// Бывший слот «Элитный» под «Морозом» (и «APK»). Кнопку убрали с экрана, слот
 // схлопнут до нулевой высоты: от него строятся список пати и панель Guild War.
 function getEliteBtnPos() {
-  const fb = getFrostBtnPos();
-  return { x: fb.x, y: fb.y + fb.h, w: fb.w, h: 0 };
+  const ab = getApkBtnPos();
+  return { x: ab.x, y: ab.y + ab.h, w: ab.w, h: 0 };
 }
 
 function getPartyLeaveBtnPos() {
@@ -827,6 +836,16 @@ function _checkFrostBtnTouch(cx, cy) {
   return false;
 }
 
+function _checkApkBtnTouch(cx, cy) {
+  if (typeof _apkBtnVisible !== 'function' || !_apkBtnVisible()) return false;
+  const ab = getApkBtnPos();
+  if (cx >= ab.x && cx <= ab.x + ab.w && cy >= ab.y && cy <= ab.y + ab.h) {
+    if (typeof openApkPanel === 'function') openApkPanel();
+    return true;
+  }
+  return false;
+}
+
 function _checkFriendBtnTouch(cx, cy) {
   if (!_friendBtnVisible()) return false;
   const fb = getFriendBtnPos();
@@ -1014,6 +1033,7 @@ function onTS(e) {
     if (_checkMailBonusBtnTouch(p.x, p.y)) continue;
     if (_checkStarterBonusBtnTouch(p.x, p.y)) continue;
     if (_checkFrostBtnTouch(p.x, p.y)) continue;
+    if (_checkApkBtnTouch(p.x, p.y)) continue;
     if (_checkPartyBtnTouch(p.x, p.y)) continue;
     if (_checkAutoBtnTouch(p.x, p.y, t.identifier)) continue;
     if (_checkAttackBtnTouch(p.x, p.y)) continue;
@@ -1112,6 +1132,7 @@ function onMD(e) {
   if (_checkMailBonusBtnTouch(p.x, p.y)) return;
   if (_checkStarterBonusBtnTouch(p.x, p.y)) return;
   if (_checkFrostBtnTouch(p.x, p.y)) return;
+  if (_checkApkBtnTouch(p.x, p.y)) return;
   if (_checkPartyBtnTouch(p.x, p.y)) return;
   if (_checkAutoBtnTouch(p.x, p.y, 'mouse')) return;
   if (_checkAttackBtnTouch(p.x, p.y)) return;

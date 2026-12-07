@@ -6617,6 +6617,95 @@ function drawFrostButton() {
   ctx.restore();
 }
 
+// ─────────────────────────────────────────────────────────
+//  APK — кнопка под «Морозом»: у игры есть APK-версия, «Скачать» отдаёт
+//  файл (/download/liberty.apk, server/apk.js) и Мешок Либерти, один раз на
+//  аккаунт (apkBonusClaim, server/handlers2/progression.js). См.
+//  getApkBtnPos/_checkApkBtnTouch, js/input.js.
+// ─────────────────────────────────────────────────────────
+const APK_DOWNLOAD_PATH = '/download/liberty.apk';
+// В самом приложении (WebView с меткой LibertyAndroidApp в user agent,
+// android/…/MainActivity.kt) звать скачивать APK незачем.
+function _inAndroidApp() { return /LibertyAndroidApp/.test(navigator.userAgent || ''); }
+function _apkBtnVisible() {
+  return !!player && !!player.type && !player.apkBonus && !_inAndroidApp();
+}
+function drawApkButton() {
+  if (!_apkBtnVisible()) return;
+  const ab = getApkBtnPos();
+  const F = 'system-ui, -apple-system, Arial';
+  const tnow = Date.now();
+  ctx.save();
+  // Золото, как кнопка «Скачать APK» на баннере, с бегущим бликом.
+  const sweep = (Math.sin(tnow / 1300 + 1.3) + 1) / 2;
+  const grad = ctx.createLinearGradient(ab.x, ab.y, ab.x + ab.w, ab.y + ab.h);
+  grad.addColorStop(0, '#2a1d08');
+  grad.addColorStop(Math.max(0, sweep - 0.3), '#4a3410');
+  grad.addColorStop(sweep, '#d9a531');
+  grad.addColorStop(Math.min(1, sweep + 0.3), '#4a3410');
+  grad.addColorStop(1, '#241806');
+  ctx.fillStyle = grad;
+  roundRect(ctx, ab.x, ab.y, ab.w, ab.h, 9); ctx.fill();
+  const pulse = 0.5 + 0.5 * Math.sin(tnow / 400);
+  ctx.strokeStyle = `rgba(255,209,102,${(0.6 + 0.3 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, ab.x, ab.y, ab.w, ab.h, 9); ctx.stroke();
+  ctx.font = `bold ${hudF(11)}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffe7a8';
+  ctx.fillText('📱 ' + t('apkBtnLbl'), ab.x + ab.w / 2, ab.y + ab.h / 2, ab.w - hud(6));
+  ctx.restore();
+}
+function openApkPanel() {
+  const old = document.getElementById('apk-ov');
+  if (old) old.remove();
+  const bag = typeof BOX_DEF !== 'undefined' ? BOX_DEF.find(b => b.id === 'liberty_bag') : null;
+  const bagIco = bag && bag.img ? `<img src="${bag.img}" alt="" width="34" height="34" style="image-rendering:pixelated">` : '🎁';
+  const ov = document.createElement('div');
+  ov.id = 'apk-ov';
+  ov.onclick = () => ov.remove();
+  ov.innerHTML = `<div class="apk-card ov-scroll" onclick="event.stopPropagation()">
+    <button class="apk-x" onclick="document.getElementById('apk-ov').remove()" aria-label="✕">✕</button>
+    <img class="apk-banner" src="/images/apk-banner.jpg" alt="LIBERTY MMORPG — APK">
+    <div class="apk-body">
+      <div class="apk-title">${t('apkTitle')}</div>
+      <div class="apk-desc">${t('apkDesc')}</div>
+      <ul class="apk-list"><li>${t('apkPro1')}</li><li>${t('apkPro2')}</li><li>${t('apkPro3')}</li></ul>
+      <div class="apk-gift">${bagIco}<span>${t('apkGift')}</span></div>
+      <div id="apk-err" class="apk-err" style="display:none"></div>
+      <button id="apk-go" class="apk-go" onclick="_apkDownload()"><span class="apk-droid">🤖</span>${t('apkDownloadBtn')}</button>
+      <div class="apk-note">${t('apkNote')}</div>
+    </div>
+  </div>`;
+  document.getElementById('app').appendChild(ov);
+}
+// Сначала — открыть ссылку (в том же нажатии, иначе браузер и Telegram её
+// заблокируют), потом — попросить мешок.
+function _apkDownload() {
+  const url = location.origin + APK_DOWNLOAD_PATH;
+  const twa = window.Telegram && window.Telegram.WebApp;
+  try {
+    if (twa && twa.initData && typeof twa.openLink === 'function') twa.openLink(url);
+    else { const w = window.open(url, '_blank'); if (!w) location.href = url; }
+  } catch (_) { location.href = url; }
+  const btn = document.getElementById('apk-go');
+  if (btn) { btn.disabled = true; btn.style.opacity = '.6'; }
+  if (!netApkBonusClaim() && btn) { btn.disabled = false; btn.style.opacity = '1'; }
+}
+function onApkBonusDone() {
+  const ov = document.getElementById('apk-ov');
+  if (ov) ov.remove();
+  if (typeof updateInvUI === 'function') updateInvUI();
+  showEventBossBanner('🎁 ' + t('apkGotMsg'), '#ffd166');
+}
+function onApkBonusError(msg) {
+  const btn = document.getElementById('apk-go');
+  if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+  const e = document.getElementById('apk-err');
+  if (e) { e.textContent = msg || t('apkFailMsg'); e.style.display = ''; }
+  else showEventBossBanner('⚠ ' + (msg || t('apkFailMsg')), '#ff8a80');
+  if (player && player.apkBonus) { const ov = document.getElementById('apk-ov'); if (ov) setTimeout(() => ov.remove(), 1800); }
+}
+
 // Снеговик для окна — тот же спрайт, что в мире (images/monsters/Snowman,
 // CC0), увеличенный без сглаживания.
 function _frostSnowmanImg(px) {

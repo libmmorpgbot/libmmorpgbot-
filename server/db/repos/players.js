@@ -561,6 +561,8 @@ function _progress(r) {
     buffs: r.buffs, potionBag: r.potion_bag, codex: r.codex,
     starterBonusClaimed: r.starter_bonus_claimed,
     mailBonusClaimed: r.mail_bonus2_claimed,
+    // До миграции 066 колонки нет — undefined, то есть «не получен».
+    apkBonusClaimed: !!r.apk_bonus_claimed,
   };
 }
 

@@ -203,6 +203,8 @@ app.get('/health/ready', async (_req, res) => {
 // Mounted AFTER the health routes so a page named /health could never shadow
 // them, and before nothing else — there is no catch-all, so an unmatched path
 // is a 404 rather than index.html.
+// /download/liberty.apk — APK-версия игры (кнопка «APK» под «Морозом»).
+require('./apk').mount(app);
 require('./static').mount(app, { floorRooms: world.floorRooms });
 
 // ── what breaks in the BROWSER ──────────────────────────────────────────────
@@ -458,7 +460,7 @@ const HEAVY = new Set([
   'learnSkill', 'upgradeSkill', 'upgradeForeignSkill', 'learnPassive', 'upgradePassive', 'learnAdvSkill',
   'toggleAdvSkill', 'claimQuest', 'completeSpecialQuest', 'claimVipRewards', 'vipSync',
   'seasonRating', 'seasonSync', 'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
-  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'frostShopBuy', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim',
+  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'frostShopBuy', 'starterBonusClaim', 'mailBonusClaim', 'apkBonusClaim', 'seasonBonusClaim',
   'friendEventSync', 'friendEventClaim', 'dailyComboGuess', 'marketShare', 'marketShareLeft',
   'clanCreate', 'clanApply', 'clanApprove', 'clanDecline', 'clanKick', 'clanLeave',
   'clanDisband', 'clanTransferLeader', 'clanSetDescription', 'clanSearch', 'clanRequest',
@@ -547,6 +549,7 @@ for (const [channel, events] of Object.entries({
   itemDisassembleError: ['itemDisassemble', 'itemDisassembleMany'],
   starterBonusError: ['starterBonusClaim'],
   mailBonusError: ['mailBonusClaim'],
+  apkBonusError: ['apkBonusClaim'],
   seasonBonusError: ['seasonBonusClaim'],
   friendEventError: ['friendEventSync', 'friendEventClaim', 'dailyComboGuess'],
   empowerError: ['empower'],

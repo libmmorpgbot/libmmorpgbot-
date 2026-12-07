@@ -82,7 +82,7 @@ const WRITE_ACTIONS = new Set([
   // Rewards and purchases. gramShopBuy is a real-money purchase and had no
   // player-log row at all.
   'pickupWorldDrop',
-  'gramShopBuy', 'buyCpPotion', 'starterBonusClaim', 'mailBonusClaim', 'seasonBonusClaim', 'friendEventClaim', 'dailyComboGuess', 'buyTeleportStone', 'useTeleportStone',
+  'gramShopBuy', 'buyCpPotion', 'starterBonusClaim', 'mailBonusClaim', 'apkBonusClaim', 'seasonBonusClaim', 'friendEventClaim', 'dailyComboGuess', 'buyTeleportStone', 'useTeleportStone',
   'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
   'enterLocation',
   // Запуск оффлайн-фарма. Выдача (offlineFarmClaim) пишется своей строкой в
@@ -976,6 +976,7 @@ class Session {
       bonusSP: p.bonusSP, keptSP: p.keptSP, empowers: p.empowers,
       starterBonus: !!p.starterBonusClaimed,
       mailBonus: !!p.mailBonusClaimed,
+      apkBonus: !!p.apkBonusClaimed,
       newbieEligible,
       // Сколько раз этот аккаунт менял класс. Нужно КЛИЕНТУ: за Liberty
       // меняют только первый раз, и предлагать её на второй значит обещать то,

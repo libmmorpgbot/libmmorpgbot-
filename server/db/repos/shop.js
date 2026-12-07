@@ -396,6 +396,29 @@ async function claimMailBonus(db, playerId) {
   return { granted, seasonTicket: hasTicket };
 }
 
+// ── мешок за APK ────────────────────────────────────────────────────────────
+// Кнопка «APK» под «Морозом»: нажал «Скачать» — Мешок Либерти (liberty_bag),
+// один раз на аккаунт. Флаг — player_progress.apk_bonus_claimed (миграция
+// 066), ставится условным UPDATE до выдачи, как у набора и письма.
+const APK_BONUS_ITEM = 'liberty_bag';
+async function claimApkBonus(db, playerId) {
+  const { hasColumn } = require('../index');
+  if (!await hasColumn('player_progress', 'apk_bonus_claimed')) err('closed', 'Награда временно недоступна');
+  await items.lockPlayer(db, playerId);
+  const list = [{ itemId: APK_BONUS_ITEM, qty: 1, enhance: 0 }];
+  const room = await _roomForAll(db, playerId, list);
+  if (!room.fits) {
+    const { SERVER_INV_MAX } = require('../../anticheat');
+    err('no_room', `Нужно ${room.need} свободное место в инвентаре (занято ${room.used}/${SERVER_INV_MAX})`);
+  }
+  const { rowCount } = await query(db, `
+    UPDATE player_progress SET apk_bonus_claimed = true
+     WHERE player_id = $1 AND NOT apk_bonus_claimed`, [playerId]);
+  if (!rowCount) err('already', 'Мешок за APK уже получен');
+  const granted = await _grantAll(db, playerId, list);
+  return { granted };
+}
+
 // ── бонус сезонного билета ──────────────────────────────────────────────────
 // SEASON_TICKET_BONUS, один раз на аккаунт за сезон, только владельцу билета
 // ЭТОГО сезона и только по кнопке «Забрать» (seasonBonusClaim). Билет
@@ -489,6 +512,6 @@ async function referralsOf(db, playerId) {
 }
 
 module.exports = {
-  buyPackage, limitsOf, claimStarterBonus, claimMailBonus, seasonBonusAvailable, claimSeasonBonus, referralsOf,
+  buyPackage, limitsOf, claimStarterBonus, claimMailBonus, claimApkBonus, seasonBonusAvailable, claimSeasonBonus, referralsOf,
   _packageContents, _roomForAll, ShopError,
 };

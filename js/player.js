@@ -155,6 +155,9 @@ function makePlayer(type) {
     // вычищается из сохранений). Награда за письмом одна на аккаунт, и по
     // этому флагу кнопка «Письмо» уходит с экрана насовсем.
     mailBonus: false,
+    // Мешок Либерти за скачивание APK (apkBonusClaim) получен — кнопка «APK»
+    // под «Морозом» уходит с экрана.
+    apkBonus: false,
     empowers: 0,
     // Кодекс: { [setId]: boolean[] } filled-slot progress per set
     // (server-owned, see registerCodexSetItem/codexSync) and the flat stat
@@ -1945,6 +1948,7 @@ function restoreFromSave(data) {
   player.empowers = data.empowers || 0;
   player.starterBonus = !!data.starterBonus;
   player.mailBonus = !!data.mailBonus;
+  player.apkBonus = !!data.apkBonus;
   // Whether the Набор новичка panel may promise the buff line — see
   // savedView(), server/session.js. Server-decided, not derived on the
   // client: this account's own registration date never reaches the client

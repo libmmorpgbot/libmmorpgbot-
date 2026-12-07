@@ -539,6 +539,19 @@ module.exports = function registerProgression(s, safeOn) {
     s.socket.emit('starterBonusDone', {});
   }));
 
+  // ── мешок за APK (кнопка «APK» под «Морозом», server/apk.js) ─────────────
+  // Пока APK не загружен на сервер, награду не выдаём: «скачать» было бы
+  // нечего, а мешок уже ушёл бы.
+  safeOn('apkBonusClaim', () => s.act('apkBonusClaim', 'apkBonusError', async (t, pid) => {
+    if (!require('../apk').available()) {
+      throw Object.assign(new Error('no_apk'), { userMessage: 'APK скоро будет доступен', code: 'no_apk' });
+    }
+    const r = await shopRepo.claimApkBonus(t, pid);
+    await s.pushItems(t);
+    s.socket.emit('apkBonusDone', {});
+    return r;
+  }, r => r && { предметы: (r.granted || []).map(g => g.itemId) }));
+
   // ── письмо ───────────────────────────────────────────────────────────────
   // Награду выбирает claimMailBonus по сезонному билету из базы; сюда
   // приходит только то, что она выдала. `seasonTicket` в ответе — чтобы

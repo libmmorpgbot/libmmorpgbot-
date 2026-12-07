@@ -277,6 +277,18 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         </div>
       </div>
       <div class="card">
+        <h3>📱 APK-версия игры</h3>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="apk-status">—</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input id="apk-file" type="file" accept=".apk,application/vnd.android.package-archive">
+          <button class="btn" id="apk-upload-btn" onclick="uploadApk()" style="background:#3a7d44">Загрузить APK</button>
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-top:8px">
+          Этот файл скачивают игроки по кнопке «APK» под «Морозом» (ссылка /download/liberty.apk), за скачивание —
+          Мешок Либерти один раз на аккаунт. Пока файл не загружен, мешок не выдаётся. Новая версия просто заменяет старую.
+        </div>
+      </div>
+      <div class="card">
         <h3>🛠️ Технические работы</h3>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="maint-status">—</div>
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
@@ -773,6 +785,7 @@ async function loadDashboard() {
     renderTops(d.tops || { bm:[], lvl:[], gold:[], nexum:[] });
   } catch(e) { console.error(e); }
   loadMaintenance();
+  loadApk();
   loadComboWeek();
   loadPurgeInactive();
   loadEventBoss();
@@ -936,6 +949,32 @@ async function loadMaintenance() {
       _maintTick = setInterval(_maintRenderSoon, 1000);
     }
   } catch(e) { el.textContent = '—'; }
+}
+
+async function loadApk() {
+  const el = document.getElementById('apk-status');
+  if (!el) return;
+  try {
+    const d = await (await api('/admin/apk')).json();
+    if (!d.available) { el.textContent = '⚪ Файл не загружен — кнопка в игре есть, но мешок не выдаётся'; return; }
+    if (d.external) { el.textContent = '🟢 Ссылка ведёт на внешний адрес (APK_URL): ' + d.external; return; }
+    el.textContent = '🟢 Загружен: ' + (d.size / 1048576).toFixed(1) + ' МБ, ' + new Date(d.at).toLocaleString('ru-RU') + ' · ' + location.origin + d.path;
+  } catch(e) { el.textContent = '—'; }
+}
+async function uploadApk() {
+  const inp = document.getElementById('apk-file');
+  const f = inp && inp.files && inp.files[0];
+  if (!f) { toast('Выберите APK-файл', false); return; }
+  const btn = document.getElementById('apk-upload-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Загрузка…'; }
+  try {
+    const r = await api('/admin/apk', { method:'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) toast('APK загружен: ' + (d.size / 1048576).toFixed(1) + ' МБ');
+    else toast(d.error || ('Ошибка ' + r.status), false);
+  } catch(e) { toast('Ошибка загрузки', false); }
+  if (btn) { btn.disabled = false; btn.textContent = 'Загрузить APK'; }
+  loadApk();
 }
 
 async function scheduleMaintenance() {

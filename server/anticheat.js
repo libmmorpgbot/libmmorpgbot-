@@ -409,6 +409,8 @@ function _sanitizeSavedStats(raw) {
   // щедрее, и сохранение, которому позволено обнулить этот ключ, забирало бы
   // её сколько угодно раз.
   delete s.mailBonus;
+  // Мешок за APK — флаг в базе (apk_bonus_claimed), в сохранении ему не место.
+  delete s.apkBonus;
   // "This invited friend has already been counted." Lives on the friend's own
   // record, so without this they could clear it and have their referrer paid
   // the 200 again on the next login.
