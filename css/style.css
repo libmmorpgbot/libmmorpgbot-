@@ -1708,6 +1708,8 @@ canvas { display:block; width:100%; height:100%; }
 .usdt-warn { margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45; color: #f3c27a;
   background: rgba(229,165,70,0.07); border: 1px solid rgba(229,165,70,0.26); display: flex; flex-direction: column; gap: 4px; }
 .usdt-done { font-size: 26px; font-weight: 800; color: #90d653; margin: 6px 0; }
+.usdt-btn-ghost { background: rgba(209,204,197,0.07); color: #d9ccb7; border: 1px solid rgba(209,204,197,0.16); }
+.usdt-done.usdt-wait { font-size: 19px; color: #f5dbae; }
 
 .gram-wallet-card {
   background: rgba(209,204,197,0.035);

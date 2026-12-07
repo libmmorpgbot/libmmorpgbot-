@@ -16,6 +16,7 @@ const tgAdmin = require('./tg-admin');
 const cards = require('./ops-cards');
 const friendCards = require('./friend-cards');
 const snowProofCards = require('./snow-proof-cards');
+const usdtCards = require('./usdt-cards');
 const gram = require('./db/repos/gram');
 const usdt = require('./db/repos/usdt');
 const money = require('./db/repos/money');
@@ -294,7 +295,7 @@ async function pollOps(opts = {}) {
   loop();
 }
 
-async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward, notifySnowProof } = {}) {
+async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward, notifySnowProof, notifyUsdt } = {}) {
   // The admin panel first: its buttons all start `a:` and belong to nobody
   // else. A withdrawal card's do not, so the two cannot be confused.
   if (await tgAdmin.handleCallback(cq)) return;
@@ -305,6 +306,9 @@ async function _onCallback(cq, { notifyPlayer, notifyCredit, notifyFriendReward,
 
   // Заявки на награды «Дружбы» — `fr:` (server/friend-cards.js).
   if (await friendCards.handleCallback(cq, { notify: notifyFriendReward }) !== null) return;
+
+  // Пополнения USDT TRC-20 на ручной проверке — `ud:` (server/usdt-cards.js).
+  if (await usdtCards.handleCallback(cq, { notifyCredit, notifyDecided: notifyUsdt }) !== null) return;
 
   // Еженедельные задания «Мороза»: ссылки на комментарии — `sp:` (server/snow-proof-cards.js).
   if (await snowProofCards.handleCallback(cq, { notify: notifySnowProof }) !== null) return;
@@ -565,9 +569,10 @@ function start(opts = {}) {
     announceCombo();
     timers.push(setInterval(() => announceCombo(), COMBO_ANNOUNCE_EVERY_MS));
     timers.push(setInterval(() => scanDeposits(opts), DEPOSIT_EVERY_MS));
-    timers.push(setInterval(() => scanUsdt(opts), USDT_EVERY_MS));
+    // USDT зачисляется после проверки админом (server/usdt-cards.js), поэтому
+    // сканер сети не запускается — scanUsdt остаётся для будущего автозачисления.
     refreshUsdtPrice();
-    timers.push(setInterval(() => refreshUsdtPrice(), USDT_PRICE_EVERY_MS));
+    timers.push(setInterval(() => { refreshUsdtPrice(); usdt.expireStale().catch(() => {}); }, USDT_PRICE_EVERY_MS));
     pollOps(opts);
   } else {
     console.log('[workers] OPS_LIVE выключен — сканирование депозитов и опрос бота не запущены');

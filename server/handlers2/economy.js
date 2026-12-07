@@ -734,6 +734,17 @@ module.exports = function registerEconomy(s, safeOn, deps) {
     return it;
   }, r => r && { заявка: r.id, сумма: r.amount, курс: r.rate, gram: r.gram }));
 
+  // «Я оплатил» — заявка уходит админам в бот (server/usdt-cards.js). Карточка
+  // отправляется ПОСЛЕ коммита: откат не должен оставить в боте заявку,
+  // которой нет в базе.
+  safeOn('usdtDepositClaim', ({ txHash } = {}) =>
+    s.act('usdtDepositClaim', 'usdtError', async (t, pid) => {
+      const c = await usdt.claim(t, pid, txHash);
+      s.socket.emit('usdtDepositClaimed', { id: c.id, amount: c.usdt, gram: c.gram });
+      return c;
+    }, r => r && { заявка: r.id, сумма: r.usdt, gram: r.gram, хэш: r.txHint ? r.txHint.slice(0, 12) + '…' : undefined })
+      .then(async (c) => { if (c) await require('../usdt-cards').postClaim(c); }));
+
   safeOn('gramWithdrawRequest', ({ amount, address } = {}) =>
     s.act('gramWithdrawRequest', 'gramError', async (t, pid) => {
       const vip = await progression.vipOf(t, pid);

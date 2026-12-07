@@ -636,13 +636,16 @@ async function historyOf(db, playerId, limit = 30) {
   // Зачисленные пополнения USDT (repos/usdt.js) — в ту же ленту.
   if (await hasColumn('usdt_deposits', 'tx_id')) {
     const { rows } = await query(db, `
-      SELECT id, usdt_amount, gram, tx_id, created_at, credited_at FROM usdt_deposits
-       WHERE player_id = $1 AND status = 'confirmed'
-       ORDER BY credited_at DESC LIMIT $2`, [playerId, n]);
+      SELECT id, usdt_amount, rate, gram, status, tx_id, created_at, credited_at FROM usdt_deposits
+       WHERE player_id = $1 AND status IN ('confirmed', 'claimed', 'rejected')
+       ORDER BY created_at DESC LIMIT $2`, [playerId, n]);
     const tron = require('../../tron');
+    // 'claimed' — на проверке у админа: в ленте это «ожидание».
     for (const r of rows) list.push({
-      id: 'usdt-' + r.id, type: 'deposit', amount: Number(r.gram), status: 'confirmed',
-      address: null, memo: null, txHash: r.tx_id, link: tron.explorerLink(r.tx_id),
+      id: 'usdt-' + r.id, type: 'deposit',
+      amount: r.gram != null ? Number(r.gram) : Math.round(Number(r.usdt_amount) * Number(r.rate) * 1e8) / 1e8,
+      status: r.status === 'claimed' ? 'pending' : r.status,
+      address: null, memo: null, txHash: r.tx_id, link: r.tx_id ? tron.explorerLink(r.tx_id) : null,
       usdt: Number(r.usdt_amount), createdAt: r.credited_at || r.created_at, decidedAt: r.credited_at,
     });
     list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));

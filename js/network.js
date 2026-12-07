@@ -4925,6 +4925,7 @@ function netGramDepositIntent() {
 }
 function netUsdtInfo() { _emitWhenAuthed('usdtInfo', {}); }
 function netUsdtDepositRequest(amount) { _emitWhenAuthed('usdtDepositRequest', { amount }); }
+function netUsdtDepositClaim(txHash) { _emitWhenAuthed('usdtDepositClaim', { txHash }); }
 function netGramWithdraw(amount, address) {
   _emitWhenAuthed('gramWithdrawRequest', { amount, address });
 }
@@ -6236,6 +6237,8 @@ function _initGramHandlers(s) {
   // ── USDT TRC-20 (server/db/repos/usdt.js) ──
   s.on('usdtInfo', (info) => { if (typeof onUsdtInfo === 'function') onUsdtInfo(info); });
   s.on('usdtDepositIntent', (d) => { if (typeof onUsdtDepositIntent === 'function') onUsdtDepositIntent(d); });
+  s.on('usdtDepositClaimed', (d) => { if (typeof onUsdtDepositClaimed === 'function') onUsdtDepositClaimed(d || {}); });
+  s.on('usdtDepositDecided', (d) => { if (typeof onUsdtDepositDecided === 'function') onUsdtDepositDecided(d); });
   s.on('usdtError', (e) => { if (typeof onUsdtError === 'function') onUsdtError(e || {}); });
   s.on('gramError', ({ msg }) => {
     // A deposit modal waiting on its code has to hear about this, and the

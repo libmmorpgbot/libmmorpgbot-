@@ -244,6 +244,67 @@ async function _handle(transfer) {
   });
 }
 
+// ── ручная проверка (server/usdt-cards.js) ────────────────────────────────
+// «Я оплатил»: последняя заявка игрока уходит на проверку. Хэш транзакции —
+// по желанию: с ним админу быстрее найти перевод, и один хэш нельзя зачислить
+// дважды (tx_id UNIQUE).
+const MAX_OPEN_CLAIMS = 3;
+async function claim(db, playerId, txHint) {
+  const hint = String(txHint || '').trim().replace(/^0x/i, '');
+  if (hint && !/^[0-9a-fA-F]{64}$/.test(hint)) err('bad_hash', 'Хэш транзакции — 64 символа (0-9, a-f). Можно оставить пустым');
+  const { rows: open } = await query(db, `SELECT count(*)::int AS n FROM usdt_deposits WHERE player_id = $1 AND status = 'claimed'`, [playerId]);
+  if (open[0].n >= MAX_OPEN_CLAIMS) err('too_many', 'Уже есть заявки на проверке — дождитесь решения');
+  if (hint) {
+    const { rows: dup } = await query(db, `SELECT 1 FROM usdt_deposits WHERE tx_id = $1 OR (tx_hint = $1 AND status IN ('claimed', 'confirmed'))`, [hint.toLowerCase()]);
+    if (dup.length) err('dup_hash', 'Эта транзакция уже отправлена на проверку');
+  }
+  const { rows } = await query(db, `SELECT id FROM usdt_deposits
+    WHERE player_id = $1 AND status IN ('pending', 'expired') AND tx_id IS NULL
+      AND created_at > now() - ($2 || ' milliseconds')::interval
+    ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [playerId, String(MATCH_GRACE_MS)]);
+  if (!rows.length) err('no_intent', 'Сначала получите реквизиты и переведите точную сумму');
+  const id = Number(rows[0].id);
+  const { rows: r } = await query(db, `UPDATE usdt_deposits SET status = 'claimed', claimed_at = now(), tx_hint = $2
+    WHERE id = $1 RETURNING id, usdt_amount, rate, created_at`, [id, hint ? hint.toLowerCase() : null]);
+  const { rows: who } = await query(db, 'SELECT username, telegram_id FROM players WHERE id = $1', [playerId]);
+  const c = await getCfg(db);
+  return {
+    id, playerId, username: who[0] && who[0].username, telegramId: who[0] && who[0].telegram_id,
+    usdt: Number(r[0].usdt_amount).toFixed(4), rate: Number(r[0].rate),
+    gram: round(Number(r[0].usdt_amount) * Number(r[0].rate), 8), txHint: hint ? hint.toLowerCase() : null,
+    wallet: c.wallet, createdAt: r[0].created_at,
+  };
+}
+
+// Решение админа. null — заявка уже решена (или не на проверке).
+async function decide(t, id, approve, who) {
+  const { rows } = await query(t, `SELECT id, player_id, usdt_amount, rate, tx_hint FROM usdt_deposits
+    WHERE id = $1 AND status = 'claimed' FOR UPDATE`, [id]);
+  if (!rows.length) return null;
+  const d = rows[0], playerId = Number(d.player_id);
+  if (!approve) {
+    await query(t, `UPDATE usdt_deposits SET status = 'rejected', decided_by = $2, decided_at = now() WHERE id = $1`, [id, who]);
+    return { approved: false, playerId, usdt: Number(d.usdt_amount) };
+  }
+  if (d.tx_hint) {
+    const { rows: dup } = await query(t, 'SELECT id FROM usdt_deposits WHERE tx_id = $1', [d.tx_hint]);
+    if (dup.length) err('dup_hash', `Эта транзакция уже зачислена (заявка #${dup[0].id})`);
+  }
+  const gram = round(Number(d.usdt_amount) * Number(d.rate), 8);
+  await query(t, `UPDATE usdt_deposits SET status = 'confirmed', tx_id = $2, gram = $3::numeric, credited_at = now(),
+    decided_by = $4, decided_at = now() WHERE id = $1`, [id, d.tx_hint || null, gram, who]);
+  const credited = await money.credit(t, playerId, 'gram', gram, {
+    reason: 'deposit', refType: 'usdt_deposit', refId: String(id), idemKey: `deposit:usdt:${id}`,
+  });
+  const referral = await _referral(t, playerId, gram, id);
+  const { rows: w } = await query(t, 'SELECT username, telegram_id FROM players WHERE id = $1', [playerId]);
+  return {
+    approved: true, depositId: id, playerId, telegramId: w[0] && w[0].telegram_id, username: w[0] && w[0].username,
+    usdt: Number(d.usdt_amount), rate: Number(d.rate), amount: gram, balance: credited.balance,
+    txId: d.tx_hint || `usdt-${id}`, referral,
+  };
+}
+
 async function _watermark() {
   const { rows } = await query(null, 'SELECT value FROM kv WHERE key = $1', [WM_KEY]);
   const n = rows.length ? Number(rows[0].value) : 0;
@@ -286,5 +347,5 @@ async function expireStale(db = null) {
     WHERE status = 'expired' AND tx_id IS NULL AND created_at < now() - ($1 || ' milliseconds')::interval`, [String(MATCH_GRACE_MS + 3600000)]);
 }
 
-module.exports = { getCfg, setCfg, publicInfo, fetchTonUsd, refreshPrice, PRICE_STALE_MS, createIntent, scanOnce, expireStale, UsdtError,
+module.exports = { claim, decide, getCfg, setCfg, publicInfo, fetchTonUsd, refreshPrice, PRICE_STALE_MS, createIntent, scanOnce, expireStale, UsdtError,
   INTENT_TTL_MS, MATCH_GRACE_MS };

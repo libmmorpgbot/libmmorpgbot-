@@ -449,7 +449,7 @@ function mountAdmin() {
 const HEAVY = new Set([
   'marketBrowse', 'marketMyListings', 'marketHistory', 'marketList', 'marketBuy', 'marketCancel',
   'gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'gramShopBuy', 'gramShopLimits',
-  'usdtInfo', 'usdtDepositRequest',
+  'usdtInfo', 'usdtDepositRequest', 'usdtDepositClaim',
   'craftGear', 'craftClassGear', 'craftBox', 'craftPet', 'craftBuffPotion', 'craftMatUpgrade', 'craftAdvSkillBook', 'bookExchange',
   'craftRune', 'runeSocket', 'runeUnsocket', 'runeReroll', 'runeRerollAll',
   'helperCraft', 'helperFeed',
@@ -521,7 +521,7 @@ for (const [channel, events] of Object.entries({
   marketError: ['marketBrowse', 'marketMyListings', 'marketHistory', 'marketBuy', 'marketCancel', 'marketShare', 'marketShareLeft'],
   marketListError: ['marketList'],
   gramError: ['gramGetHistory', 'gramDepositRequest', 'gramWithdrawRequest', 'getReferrals'],
-  usdtError: ['usdtInfo', 'usdtDepositRequest'],
+  usdtError: ['usdtInfo', 'usdtDepositRequest', 'usdtDepositClaim'],
   gramShopError: ['claimVipRewards', 'vipSync', 'gramShopBuy', 'gramShopLimits'],
   craftAdvSkillBookError: ['craftAdvSkillBook'],
   bookExchangeError: ['bookExchange'],
@@ -1813,6 +1813,14 @@ async function boot() {
           await sess.pushBalances().catch(() => {});
         }
         sk.emit('friendEventDecided', d);
+      }
+    },
+    // Админ решил пополнение USDT (server/usdt-cards.js): окно у игрока
+    // показывает итог; при отказе — причину проверить перевод.
+    notifyUsdt: async (playerId, d) => {
+      for (const sk of io.sockets.sockets.values()) {
+        if (!sk.data || Number(sk.data.playerId) !== Number(playerId)) continue;
+        sk.emit('usdtDepositDecided', d);
       }
     },
     // Админ решил ссылку задания «Мороза» (server/snow-proof-cards.js).
