@@ -1,9 +1,11 @@
 'use strict';
-// ── Еженедельные задания «Мороза»: ссылка на комментарий — карточки для админов ──
+// ── Еженедельные задания «Мороза»: комментарий — карточки для админов ───────
 // Игрок присылает ссылку на свой комментарий с упоминанием LIBERTY в одной из
 // сетей (X, YouTube, Facebook, Telegram — FROST_TASKS в shared/definitions.js)
-// → repos/frosttasks.js submit записывает заявку на эту неделю, сюда приходит
-// карточка со ссылкой и двумя кнопками — как заявка «Дружбы»
+// и фото (скриншот) этого комментария. Комментарий — под постом по теме
+// Mini Apps, крипты или игр. repos/frosttasks.js submit записывает заявку на
+// эту неделю, сюда приходит фото с подписью (ссылка, условия) и двумя
+// кнопками — как заявка «Дружбы»
 // (server/friend-cards.js). «Принять» — награда задания, один раз за неделю;
 // «Отклонить» — игрок может прислать другую ссылку. После решения карточка
 // переписывается: кнопки уходят, вписываются итог, админ и время.
@@ -24,11 +26,12 @@ function caption(r) {
     `💬 <b>Задание «Мороз»: ${esc(task.name)}</b>`,
     '',
     `👤 Игрок: <b>${esc(r.username || '?')}</b> · id ${r.playerId} · tg <code>${esc(r.telegramId || '')}</code>`,
-    `🔗 Комментарий: ${esc(r.url || '')}`,
+    `🔗 Ссылка: ${esc(r.url || '')}`,
     `📅 Неделя: ${esc(r.period || '')}`,
     `🎁 Награда: <b>${task.reward} снежинок</b>`,
     '',
-    'Проверьте: по ссылке комментарий этого игрока, и в нём упомянута игра LIBERTY.',
+    'Проверьте: на фото и по ссылке — комментарий этого игрока, в нём упомянута игра LIBERTY, '
+      + 'а пост, под которым он оставлен, — про Mini Apps, крипту или игры.',
     `🕐 ${when()}`,
   ].join('\n');
 }
@@ -39,10 +42,13 @@ function buttons(r) {
   return [[{ text: '✅ Принять', callback_data: `sp:ok:${tail}` }, { text: '🚫 Отклонить', callback_data: `sp:no:${tail}` }]];
 }
 
-async function postProof(r) {
+async function postProof(r, photo) {
   try {
-    // Превью ссылки включено: админ видит комментарий, не открывая его.
-    const msg = await ops.send('withdrawals', caption(r), { buttons: buttons(r), disablePreview: false });
+    // С фото — фото с подписью; без него (старые клиенты до выкатки) — текст
+    // с превью ссылки, как раньше.
+    const msg = photo
+      ? await ops.sendPhoto('withdrawals', photo, caption(r), { buttons: buttons(r) })
+      : await ops.send('withdrawals', caption(r), { buttons: buttons(r), disablePreview: false });
     if (!msg) ops.alert('snowProof.card', 'Заявка задания «Мороз» не дошла до админов', `игрок ${r.playerId}`).catch(() => {});
     return msg;
   } catch (err) {
@@ -65,16 +71,19 @@ async function handleCallback(cq, { notify } = {}) {
   try { res = await tx(t => ft.decide(t, playerId, task.id, period, approve, who)); }
   catch (err) { await ops.answerCallback(cq.id, `Ошибка: ${err.userMessage || err.message}`.slice(0, 190), true); return 'error'; }
   const msgId = cq.message && cq.message.message_id;
-  const base = esc(String((cq.message && cq.message.text) || '💬 Задание «Мороз»'));
+  // У карточки с фото текст — подпись (caption), и правится она своим методом.
+  const isPhoto = !!(cq.message && cq.message.photo);
+  const base = esc(String((cq.message && (isPhoto ? cq.message.caption : cq.message.text)) || '💬 Задание «Мороз»'));
+  const rewrite = html => (isPhoto ? ops.editCaption(msgId, html) : ops.editMessage(msgId, html));
   if (!res) {
     await ops.answerCallback(cq.id, 'Заявка уже обработана');
-    if (msgId) await ops.editMessage(msgId, base).catch(() => {});
+    if (msgId) await rewrite(base).catch(() => {});
     return 'noop';
   }
   await ops.answerCallback(cq.id, approve ? `✅ Выдано ${task.reward} снежинок` : '🚫 Отклонено');
   if (msgId) {
     const tail = ['', approve ? '✅ <b>ПРИНЯТО</b>' : '🚫 <b>ОТКЛОНЕНО</b>', `🕐 ${when()}`, `👮 ${esc(who)}`].join('\n');
-    await ops.editMessage(msgId, base + '\n' + tail).catch(() => {});
+    await rewrite(base + '\n' + tail).catch(() => {});
   }
   if (typeof notify === 'function') {
     try { await notify(playerId, { taskId: task.id, approved: approve, qty: approve ? task.reward : 0, pending: res.pending || 0 }); }

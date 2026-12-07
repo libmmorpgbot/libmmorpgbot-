@@ -6263,6 +6263,17 @@ canvas { display:block; width:100%; height:100%; }
 .frp-ft-bar i { display: block; height: 100%; background: linear-gradient(90deg, #5ec8ff, #b8ecff); border-radius: 4px; }
 .frp-ft-note { margin: 4px 0 0 34px; font-size: 11px; color: #8fb4c8; }
 .frp-ft-form .frp-sp-input { margin-top: 6px; }
+/* Фото комментария и «Отправить» — в один ряд под ссылкой. */
+.frp-ft-photo { display: flex; gap: 8px; }
+.frp-ft-photo .frp-codex-btn { flex: 1 1 0; min-width: 0; margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+.frp-ft-attach.has { border-color: #6fd38a; color: #c9f5d4; }
+.frp-ft-attach img { width: 22px; height: 22px; object-fit: cover; border-radius: 4px; flex: none; }
+/* Условия еженедельных заданий. */
+.frp-ft-rules { margin: 8px 0 4px; padding: 8px 10px; border-radius: 9px; background: rgba(120,200,255,.07); border: 1px solid rgba(150,220,255,.18);
+  font-size: 11.5px; color: #b8dcef; line-height: 1.45; }
+.frp-ft-rules b { color: #e4f6ff; }
+.frp-ft-rules ul { margin: 4px 0 0; padding-left: 18px; }
+.frp-ft-rules li { margin: 2px 0; }
 .frp-sp-input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border-radius: 9px;
   border: 1px solid rgba(150,220,255,.3); background: rgba(5,18,28,.8); color: #e4f6ff; font-size: 13px; }
 

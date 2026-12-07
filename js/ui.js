@@ -6876,6 +6876,7 @@ function _srRenderBox() {
 // кнопка «Забрать». Еженедельные — ссылка на комментарий, проверяет админ.
 let _frostTasks = null;      // [{ id, kind, reward, status, url }]
 let _ftBusy = {};            // id → true, пока ждём ответа
+let _ftPhoto = {};           // id → data URL сжатого скриншота комментария
 const _FT_ICO = { tg_msg: '💬', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️', buy_lib: '🎭', buy_gram: '💎', gram10: '🎁' };
 function _ftList() {
   if (_frostTasks) return _frostTasks;
@@ -6902,9 +6903,13 @@ function _ftRowHtml(x) {
     else {
       if (x.status === 'rejected') extra += `<div class="frp-sp-no">🚫 ${t('snowProofRejected')}</div>`;
       const def = FROST_TASKS.find(d => d.id === x.id) || { hosts: [] };
+      const ph = _ftPhoto[x.id];
       extra += `<div class="frp-ft-form"><input id="ft-url-${x.id}" class="frp-sp-input" type="url" inputmode="url" maxlength="${FROST_TASK_URL_MAX}"
-          placeholder="https://${def.hosts[0] || ''}/…" autocomplete="off" onkeydown="if(event.key==='Enter')_ftSend('${x.id}')">
-        <button class="frp-codex-btn" ${busy ? 'disabled' : ''} onclick="_ftSend('${x.id}')">🔗 ${busy ? '…' : t('snowProofSend')}</button></div>`;
+          placeholder="https://${def.hosts[0] || ''}/…" autocomplete="off" onkeydown="if(event.key==='Enter')_ftSend('${x.id}')"></div>
+        <div class="frp-ft-form frp-ft-photo">
+          <button class="frp-codex-btn frp-ft-attach${ph ? ' has' : ''}" ${busy ? 'disabled' : ''} onclick="document.getElementById('ft-file-${x.id}').click()">${ph ? `<img src="${ph}" alt="">✓ ${t('ftPhotoChange')}` : `📎 ${t('ftPhotoAttach')}`}</button>
+          <input id="ft-file-${x.id}" type="file" accept="image/*" style="display:none" onchange="_ftPickPhoto('${x.id}', this)">
+          <button class="frp-codex-btn" ${busy ? 'disabled' : ''} onclick="_ftSend('${x.id}')">📨 ${busy ? '…' : t('ftSendBoth')}</button></div>`;
     }
   }
   return `<div class="frp-ft-row"><div class="frp-ft-top">${ico}${name}${rew}${right}</div>${extra}</div>`;
@@ -6912,7 +6917,11 @@ function _ftRowHtml(x) {
 function _ftHtml(kind) {
   const list = _ftList().filter(x => x.kind === kind);
   const desc = kind === 'daily' ? t('ftDailyDesc') : t('ftWeeklyDesc');
-  return `<div class="frp-sp-desc">${desc}</div>` + list.map(_ftRowHtml).join('');
+  // Условия еженедельных — списком: по ним админ и принимает заявку.
+  const rules = kind === 'weekly'
+    ? `<div class="frp-ft-rules"><b>${t('ftRulesHdr')}</b><ul>${['ftRule1', 'ftRule2', 'ftRule3', 'ftRule4'].map(k => `<li>${t(k)}</li>`).join('')}</ul></div>`
+    : '';
+  return `<div class="frp-sp-desc">${desc}</div>` + rules + list.map(_ftRowHtml).join('');
 }
 function _ftRender() {
   const kept = {};
@@ -6940,8 +6949,36 @@ function _ftSend(id) {
   if (!def || !frostTaskUrlOk(id, url) || url.length > FROST_TASK_URL_MAX) {
     showEventBossBanner('⚠ ' + tVars('ftBadUrl', { hosts: def ? def.hosts.join(', ') : '' }), '#ff8a80'); return;
   }
-  if (!netFrostTaskLink(id, url)) return;
+  if (!_ftPhoto[id]) { showEventBossBanner('⚠ ' + t('ftNeedPhoto'), '#ff8a80'); return; }
+  if (!netFrostTaskLink(id, url, _ftPhoto[id])) return;
   _ftSetBusy(id, true);
+}
+// Скриншот комментария: сжать до JPEG, чтобы пролезть в сокет
+// (FROST_TASK_PHOTO_MAX). Держится до отправки или перезагрузки.
+function _ftPickPhoto(id, input) {
+  const f = input && input.files && input.files[0];
+  if (input) input.value = '';
+  if (!f) return;
+  if (!/^image\//.test(f.type)) { showEventBossBanner('⚠ ' + t('snowProofBadFile'), '#ff8a80'); return; }
+  const img = new Image();
+  const url = URL.createObjectURL(f);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    let side = 1400, q = 0.82, data = '';
+    for (let i = 0; i < 8; i++) {
+      const k = Math.min(1, side / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      data = cv.toDataURL('image/jpeg', q);
+      if ((data.length - 23) * 0.75 <= FROST_TASK_PHOTO_MAX * 0.95) break;
+      side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.06);
+    }
+    _ftPhoto[id] = data;
+    _ftRender();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); showEventBossBanner('⚠ ' + t('snowProofBadFile'), '#ff8a80'); };
+  img.src = url;
 }
 function onFrostTasks(st) {
   if (st && Array.isArray(st.tasks) && st.tasks.length) _frostTasks = st.tasks;
@@ -6955,7 +6992,7 @@ function onFrostTaskDone({ taskId, qty, pending, skin, tasks }) {
   if (typeof _frostRenderMe === 'function') _frostRenderMe();
 }
 function onFrostTaskSent({ taskId, tasks }) {
-  delete _ftBusy[taskId]; onFrostTasks(tasks);
+  delete _ftBusy[taskId]; delete _ftPhoto[taskId]; onFrostTasks(tasks);
   showEventBossBanner('🔗 ' + t('snowProofSentMsg'), '#7fd4ff');
 }
 function onFrostTaskError(msg) {

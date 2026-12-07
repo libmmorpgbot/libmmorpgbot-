@@ -5172,9 +5172,9 @@ function netFrostTaskClaim(id) {
   socket.emit('frostTaskClaim', { id });
   return true;
 }
-function netFrostTaskLink(id, url) {
+function netFrostTaskLink(id, url, image) {
   if (!socket?.connected) return false;
-  socket.emit('frostTaskLink', { id, url });
+  socket.emit('frostTaskLink', { id, url, image });
   return true;
 }
 // Магазин снежинок: купить qty штук товара (у крутки — 1 или 10).

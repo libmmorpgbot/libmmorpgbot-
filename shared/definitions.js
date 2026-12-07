@@ -861,11 +861,16 @@ function snowRushPrize(rank) {
 //   sticker   — показать стикер в игре (handlers2/world.js 'sticker')
 //   show_item — показать вещь в игровом чате (handlers2/social.js 'chat')
 // Еженедельные (неделя — с понедельника МСК, seasonWeekKey): ссылка на свой
-// комментарий с упоминанием LIBERTY в соцсети; проверяет админ кнопкой в
-// Telegram (server/snow-proof-cards.js), принято — награда сразу, отклонено —
-// можно прислать другую ссылку. hosts — допустимые сайты ссылки.
+// комментарий с упоминанием LIBERTY в соцсети И фото (скриншот) этого
+// комментария. Комментарий — под постом по теме: Mini Apps, крипта, игры.
+// Проверяет админ кнопкой в Telegram (server/snow-proof-cards.js): ему
+// приходит фото с подписью и ссылкой. Принято — награда сразу, отклонено —
+// можно прислать заново. hosts — допустимые сайты ссылки.
 const FROST_TG_CHAT = 'libbchat';
 const FROST_TASK_URL_MAX = 300;
+// Фото сжимается на клиенте до JPEG; сокет пропускает пакет до 512 КБ (app.js
+// maxHttpBufferSize), base64 раздувает на треть.
+const FROST_TASK_PHOTO_MAX = 360 * 1024;
 const FROST_TASKS = [
   { id: 'tg_msg',    kind: 'daily',  reward: 3,  name: 'Написать в чат LIBERTY 🗽' },
   // Убрано (retired): не показывается и не выдаётся. Строка остаётся, чтобы
@@ -5949,7 +5954,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
-  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, FROST_TG_CHAT, FROST_TASK_URL_MAX, FROST_TASKS, frostTask, frostTaskUrlOk,
+  SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, FROST_TG_CHAT, FROST_TASK_URL_MAX, FROST_TASK_PHOTO_MAX, FROST_TASKS, frostTask, frostTaskUrlOk,
   SNOWMAN_HP, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS, FROST_SHOP, FROST_SHOP_WEEK_LIMIT, frostShopOffer, FROST_DAILY_PRIZES, frostDailyPrize,
   SEASON_RATING_MIN_POINTS, SEASON_PRIZES, PAST_SEASON, GRAM_USDT_RATE, SEASON_GRAM_USDT_RATE, seasonGramRate, SEASON_PRIZE_AUTO, seasonPrizeGram, PRIZE_SEASONS, prizeSeasonShown, prizeSeasonClaimable,
   MONSTER_HP1, MONSTER_ATK1, MONSTER_ARCHETYPE,
