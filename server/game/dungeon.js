@@ -1055,6 +1055,40 @@ function generateDungeonHub() {
   };
 }
 
+// Раскладка тронного зала — общая у Трона LIBERTY🗽 и зимней локации 40
+// уровня (generateWinterArm). Всё в клетках карты 120×120.
+function _throneGeometry() {
+  const W = 120, H = 120;
+  const deg = d => d * Math.PI / 180;
+  const epic = { x: 60, y: 26, r: 7 };
+  const crownC = { x: 60, y: 30 };
+  const crown = Array.from({ length: 5 }, (_, k) => {
+    const a = deg(-150 + k * (120 / 4));
+    return { x: Math.round(crownC.x + Math.cos(a) * 21), y: Math.round(crownC.y + Math.sin(a) * 21), r: 4 };
+  });
+  const sp = (x, y) => ({ x, y, r: 4.5 });
+  const [L1, R1, L4, R4, L6, R6, CC] = [
+    sp(36, 100), sp(84, 100), sp(16, 66), sp(104, 66), sp(36, 38), sp(84, 38), sp(60, 45)];
+  const bTop = { x: 60, y: 80, r: 5 }, bLeft = { x: 34, y: 57, r: 5 }, bRight = { x: 86, y: 57, r: 5 };
+  const spawnT = { x: 60, y: 111 };
+  const P = q => [q.x, q.y];
+  const roads = [
+    [[60, 116], [60, 100], P(bTop), [60, 57], P(CC), P(epic)],
+    [P(bLeft), [60, 57], P(bRight)],
+    [P(L1), [60, 100], P(R1)],
+    [P(L1), P(L4), P(bLeft), P(L6), P(CC), P(R6), P(bRight), P(R4), P(R1)],
+    ...crown.map(c => [P(epic), P(c)]),
+  ];
+  return {
+    W, H, epic, crown, spawnT, bTop, bLeft, bRight, roads,
+    L1, R1, L4, R4, L6, R6, CC,
+    mobSpots: [L1, R1, L4, R4, L6, R6, CC, ...crown],
+    moat: { x: epic.x, y: epic.y, r0: 9.5, r1: 12 },
+    // Две реки стекают из рва вниз по обе стороны аллеи.
+    rivers: [[[49, 31], [47, 50], [44, 70], [28, 84], [20, 106]], [[71, 31], [73, 50], [76, 70], [92, 84], [100, 106]]],
+  };
+}
+
 // ── Трон LIBERTY🗽 ──────────────────────────────────────────────────────────
 // Заменил коридор 60 уровня, Мир и Бездну (блок THRONE_* в
 // shared/definitions.js). Карта — как у Подземелья: вход внизу, в центре
@@ -1073,38 +1107,16 @@ function generateThrone() {
   // Свободы, и к каждому от трона ведёт свой мост через ров. Ров — кислотный;
   // из него по обе стороны аллеи вниз стекают две кислотные реки. По бокам аллеи
   // — галереи остальных спотов: чем ближе к трону, тем старше монстры.
-  const W = 120, H = 120;
   const armIdx = 4, dir = 'right';
   const fe = FLOOR_ENEMIES[armIdx];
   const N = roomsInArm(armIdx);
   const off = ARM_OFFSETS[armIdx - 1];
-  const deg = d => d * Math.PI / 180;
-  const epic = { x: 60, y: 26, r: 7 };
-  const crownC = { x: 60, y: 30 };
-  const crown = Array.from({ length: 5 }, (_, k) => {
-    const a = deg(-150 + k * (120 / 4));
-    return { x: Math.round(crownC.x + Math.cos(a) * 21), y: Math.round(crownC.y + Math.sin(a) * 21), r: 4 };
-  });
-  const sp = (x, y) => ({ x, y, r: 4.5 });
-  const [L1, R1, L4, R4, L6, R6, CC] = [
-    sp(36, 100), sp(84, 100), sp(16, 66), sp(104, 66), sp(36, 38), sp(84, 38), sp(60, 45)];
-  const mobSpots = [L1, R1, L4, R4, L6, R6, CC, ...crown];
-  const bTop = { x: 60, y: 80, r: 5 }, bLeft = { x: 34, y: 57, r: 5 }, bRight = { x: 86, y: 57, r: 5 };
-  const spawnT = { x: 60, y: 111 };
-  const P = q => [q.x, q.y];
-  const roads = [
-    [[60, 116], [60, 100], P(bTop), [60, 57], P(CC), P(epic)],
-    [P(bLeft), [60, 57], P(bRight)],
-    [P(L1), [60, 100], P(R1)],
-    [P(L1), P(L4), P(bLeft), P(L6), P(CC), P(R6), P(bRight), P(R4), P(R1)],
-    ...crown.map(c => [P(epic), P(c)]),
-  ];
-  const M = _aeOpenMap({ seed: 2026 * 1337 + 7070, w: W, h: H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
-    boss: epic, roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
-    moats: [{ x: epic.x, y: epic.y, r0: 9.5, r1: 12 }],
-    // Две кислотные реки стекают из рва вниз по обе стороны аллеи.
-    rivers: [[[49, 31], [47, 50], [44, 70], [28, 84], [20, 106]], [[71, 31], [73, 50], [76, 70], [92, 84], [100, 106]]],
-    riverR: 1.4 });
+  const G = _throneGeometry();
+  const { epic, spawnT, bTop, bLeft, bRight } = G;
+  const mobSpots = G.mobSpots;
+  const M = _aeOpenMap({ seed: 2026 * 1337 + 7070, w: G.W, h: G.H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
+    boss: epic, roads: G.roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
+    moats: [G.moat], rivers: G.rivers, riverR: 1.4 });
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -1793,8 +1805,8 @@ function generateCoop() {
 //
 // rooms здесь, как и в Мире, — квадраты вокруг спотов: по ним клиент сужает
 // автоприцел до своего спота, подписывает уровень и строит бестиарий.
-const AE_ARM_BIOME = { left: 'forest', top: 'desert', bottom: 'lava', right: 'abyss' };
-const AE_ARM_NAME = { left: 'Лес разбойников', top: 'Пустыня', bottom: 'Лава', right: 'Багровая бездна' };
+const AE_ARM_BIOME = { left: 'forest', top: 'desert', bottom: 'frozen', right: 'abyss' };
+const AE_ARM_NAME = { left: 'Лес разбойников', top: 'Пустыня', bottom: 'Ледяной зал', right: 'Багровая бездна' };
 
 function _aeOpenMap(o) {
   const rng = seededRng(o.seed);
@@ -2037,6 +2049,90 @@ function generateOpenArm(dir, armIdx) {
   };
 }
 
+// Зимний зал — локация 40 уровня (arm 'bottom'), разложенная как Трон
+// LIBERTY🗽 (_throneGeometry): аллея от входа на север, по бокам галереи
+// спотов, наверху за ледяным рвом — площадь босса и корона из пяти спотов.
+// Ров и две реки — лёд. Монстры — прежние этого коридора (FLOOR_ENEMIES[3],
+// уровни 41-59 и босс 60 уровня) с той же половинной силой, arm 'bottom':
+// добыча, задания и сезонные очки остаются такими же. Вместо трёх площадей
+// боссов Трона здесь ещё три спота — всего 15, младшие у входа.
+function generateWinterArm() {
+  const armIdx = 3, dir = 'bottom';
+  const fe = FLOOR_ENEMIES[armIdx];
+  const N = roomsInArm(armIdx);
+  const off = ARM_OFFSETS[armIdx - 1];
+  const G = _throneGeometry();
+  const spots = [G.L1, G.R1, G.bTop, G.L4, G.R4, G.bLeft, G.bRight, G.L6, G.R6, G.CC, ...G.crown];
+  const boss = G.epic, spawnT = G.spawnT;
+  const M = _aeOpenMap({ seed: 2026 * 1337 + 4040, w: G.W, h: G.H, spawn: spawnT, spots,
+    boss, roads: G.roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
+    moats: [G.moat], rivers: G.rivers, riverR: 1.4 });
+  const rng = M.rng;
+  const rooms = [], enemyList = [], spotInfo = [];
+  let eid = 0;
+
+  spots.forEach((sp, k) => {
+    const lo = Math.min(N - 1, 1 + Math.floor(k * (N - 3) / (spots.length - 1)));
+    const hi = Math.min(N - 1, lo + 2);
+    const pool = bandForLocalLevel(fe, lo).pool;
+    const d = _enemyByEid.get(pool[Math.floor(rng() * pool.length)]);
+    rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
+    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
+    if (!d) return;
+    const n = 12 + Math.floor(rng() * 6);
+    const pack = [];
+    M.spotTiles(sp, n).forEach(({ gx, gy }) => {
+      const localLvl = lo + Math.floor(rng() * (hi - lo + 1));
+      const mLvl = off + localLvl;
+      const stats = monsterStatsAtLevel(mLvl, d.eType);
+      const ex = gx * TILE + TILE / 2, ey = gy * TILE + TILE / 2;
+      pack.push({
+        id: `e_${dir}_${eid++}`, ...d, isBoss: false, arm: dir, spot: 'k' + k,
+        rlvl: mLvl,
+        name: monsterNameAtLevel(d.name, localLvl, false, d.fem, N - 1),
+        color: monsterColorAtLevel(d.color, d.endColor, localLvl, false, N - 1),
+        maxHp: Math.floor(stats.hp * 0.5), hp: Math.floor(stats.hp * 0.5),
+        atk: Math.floor(stats.atk * 0.5), def: stats.def, spd: d.spd * 1.5,
+        xp: xpAtLevel(mLvl), gold: goldAtLevel(mLvl),
+        x: ex, y: ey, spawnX: ex, spawnY: ey,
+        atkTimer: 1 + rng(), aggro: false, aggroR: 175 + rng() * 55,
+      });
+    });
+    const ids = pack.map(e => e.id);
+    pack.forEach(e => { e.packMateIds = ids.filter(id => id !== e.id); });
+    enemyList.push(...pack);
+  });
+
+  // Босс коридора — на площади за рвом, с прежними правилами.
+  const bd = _enemyByEid.get(fe.boss);
+  if (bd) {
+    const mLvl = off + N;
+    const stats = monsterStatsAtLevel(mLvl, 'boss');
+    const bx = boss.x * TILE + TILE / 2, by = boss.y * TILE + TILE / 2;
+    rooms.push(M.spotRoom(boss, { isSmall: false, arm: dir, localLvl: N, monsterLvl: mLvl, isBoss: true, isWorldSpot: true, spot: 'boss' }));
+    spotInfo.push({ id: 'boss', name: 'boss', lvl: [mLvl, mLvl], x: bx, y: by, r: boss.r * TILE, boss: true });
+    enemyList.push({
+      id: `e_${dir}_${eid++}`, ...bd, isBoss: true, arm: dir, spot: 'boss',
+      rlvl: mLvl,
+      name: monsterNameAtLevel(bd.name, N, true, bd.fem, N - 1),
+      color: monsterColorAtLevel(bd.color, bd.endColor, N, true, N - 1),
+      maxHp: stats.hp, hp: stats.hp, atk: stats.atk, def: stats.def, spd: bd.spd * 1.5,
+      xp: xpAtLevel(mLvl), gold: goldAtLevel(mLvl),
+      x: bx, y: by, spawnX: bx, spawnY: by,
+      atkTimer: 1 + rng(), aggro: false, aggroR: 175 + rng() * 55,
+    });
+  }
+
+  return {
+    grid: M.grid, rooms, w: M.w, h: M.h,
+    spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
+    returnPad: { x: 60 * TILE + TILE / 2, y: 115 * TILE + TILE / 2 },
+    corridorGates: [],
+    aeMap: { biome: 'frozen', name: AE_ARM_NAME[dir], terrain: M.rle, spots: spotInfo },
+    enemies: enemyList,
+  };
+}
+
 // Фарм-зона на открытой местности: четыре спота по углам, дороги от входа в
 // центре к каждому, возврат на севере, пад в сезонное крыло на юге. Кто и
 // сколько стоит на споте, решает вызывающий (makeEnemy) — виды, уровни и
@@ -2165,7 +2261,7 @@ function generateFarmHighSeason() {
 }
 
 module.exports = {
-  generateHub, generateArm, generateOpenArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
+  generateHub, generateArm, generateOpenArm, generateWinterArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
   generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
   TILE, WALL, FLOOR,
 };
