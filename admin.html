@@ -277,6 +277,24 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         </div>
       </div>
       <div class="card">
+        <h3>💵 Пополнение USDT (TRC-20)</h3>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="usdt-status">—</div>
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:13px">
+          <label for="usdt-rate">Курс: GRAM за 1 USDT</label><input id="usdt-rate" type="number" step="0.0001" min="0" placeholder="например 10">
+          <label for="usdt-wallet">Кошелёк TRC-20</label><input id="usdt-wallet" type="text" placeholder="T…" style="font-family:monospace">
+          <label for="usdt-min">Минимум, USDT</label><input id="usdt-min" type="number" step="1" min="1" placeholder="5">
+          <label for="usdt-on">Включено</label><input id="usdt-on" type="checkbox" style="justify-self:start">
+        </div>
+        <div style="margin-top:10px"><button class="btn" onclick="saveUsdt()" style="background:#26a17b">Сохранить</button></div>
+        <div style="font-size:11px;color:var(--text2);margin-top:8px">
+          Игрок вводит сумму, сервер выдаёт её с уникальными «копейками» (10 → 10.0347) и фиксирует курс в заявке.
+          Пришёл перевод ровно на эту сумму — GRAM начисляются автоматически (+5% пригласившему). Новый курс действует
+          для новых заявок. Перевод, не совпавший ни с одной заявкой, появится ниже и в алертах — зачислите вручную.
+        </div>
+        <div id="usdt-unmatched" style="margin-top:10px;font-size:12px"></div>
+        <div id="usdt-recent" style="margin-top:10px;font-size:12px"></div>
+      </div>
+      <div class="card">
         <h3>📱 APK-версия игры</h3>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="apk-status">—</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -786,6 +804,7 @@ async function loadDashboard() {
   } catch(e) { console.error(e); }
   loadMaintenance();
   loadApk();
+  loadUsdt();
   loadComboWeek();
   loadPurgeInactive();
   loadEventBoss();
@@ -949,6 +968,51 @@ async function loadMaintenance() {
       _maintTick = setInterval(_maintRenderSoon, 1000);
     }
   } catch(e) { el.textContent = '—'; }
+}
+
+function _h(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]); }
+async function loadUsdt() {
+  const st = document.getElementById('usdt-status');
+  if (!st) return;
+  try {
+    const d = await (await api('/admin/usdt')).json();
+    document.getElementById('usdt-rate').value = d.rate || '';
+    document.getElementById('usdt-wallet').value = d.wallet || '';
+    document.getElementById('usdt-min').value = d.min || '';
+    document.getElementById('usdt-on').checked = !!d.on;
+    st.textContent = d.ready
+      ? '🟢 Работает: 1 USDT = ' + d.rate + ' GRAM, минимум ' + d.min + ' USDT'
+      : '⚪ Выключено — ' + (!d.on ? 'выключатель снят' : !(d.rate > 0) ? 'не задан курс' : 'не задан кошелёк') + '. Кнопки у игроков нет.';
+    const un = d.unmatched || [];
+    document.getElementById('usdt-unmatched').innerHTML = un.length
+      ? '<b>⚠️ Без заявки (' + un.length + '):</b>' + un.map(u => '<div style="margin-top:4px">' + Number(u.usdt_amount) + ' USDT от <code>' + _h(u.sender) + '</code> · '
+          + new Date(u.chain_ts).toLocaleString('ru-RU') + ' · <a target="_blank" href="https://tronscan.org/#/transaction/' + encodeURIComponent(u.tx_id) + '">tx</a> '
+          + '<button class="btn" style="padding:2px 8px;font-size:11px" data-tx="' + _h(u.tx_id) + '" onclick="resolveUsdt(this.dataset.tx)">Разобрано</button></div>').join('')
+      : '';
+    const rc = d.recent || [];
+    document.getElementById('usdt-recent').innerHTML = rc.length
+      ? '<b>Последние зачисления:</b>' + rc.map(r => '<div style="margin-top:3px">' + new Date(r.credited_at).toLocaleString('ru-RU') + ' · '
+          + _h(r.username ? '@' + r.username : '#' + r.player_id) + ' · ' + Number(r.usdt_amount) + ' USDT → ' + Number(r.gram) + ' GRAM</div>').join('')
+      : '';
+  } catch(e) { st.textContent = '—'; }
+}
+async function saveUsdt() {
+  const body = {
+    rate: Number(document.getElementById('usdt-rate').value) || undefined,
+    wallet: document.getElementById('usdt-wallet').value.trim(),
+    min: Number(document.getElementById('usdt-min').value) || undefined,
+    on: document.getElementById('usdt-on').checked,
+  };
+  const r = await api('/admin/usdt', { method:'POST', body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) toast('Сохранено'); else toast(d.error || ('Ошибка ' + r.status), false);
+  loadUsdt();
+}
+async function resolveUsdt(txId) {
+  if (!confirm('Отметить перевод как разобранный (зачислен вручную / возвращён)?')) return;
+  const r = await api('/admin/usdt/resolve', { method:'POST', body: JSON.stringify({ txId }) });
+  if (r.ok) toast('Отмечено'); else toast('Ошибка ' + r.status, false);
+  loadUsdt();
 }
 
 async function loadApk() {

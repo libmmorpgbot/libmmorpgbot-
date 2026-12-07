@@ -14745,9 +14745,164 @@ function _openSbpSupport() {
   window.open(url, '_blank', 'noopener');
 }
 
+// ── Пополнение USDT (TRC-20) ───────────────────────────────────────────────
+// Сервер (server/db/repos/usdt.js) выдаёт точную сумму с «копейками» и адрес.
+// Перевод узнаётся по сумме, поэтому она должна прийти ровно такой.
+let _usdtInfo = null, _usdtInfoAt = 0, _usdtIntent = null, _usdtWaitTimer = null, _usdtDeadlineTimer = null;
+function _usdtLogoSvg(sz) {
+  return `<svg viewBox="0 0 32 32" width="${sz}" height="${sz}"><circle cx="16" cy="16" r="16" fill="#26a17b"/><path fill="#fff" d="M17.9 17.4v0c-.1 0-.7.1-2 .1-1 0-1.7 0-2-.1v0c-3.9-.2-6.8-.9-6.8-1.7s2.9-1.5 6.8-1.7v2.7c.3 0 1 .1 2 .1 1.2 0 1.8-.1 2-.1v-2.7c3.9.2 6.8.9 6.8 1.7s-2.9 1.5-6.8 1.7zm0-3.6v-2.4h5.4V7.8H8.7v3.6h5.4v2.4c-4.4.2-7.7 1.1-7.7 2.1s3.3 1.9 7.7 2.1v7.6h3.8V18c4.4-.2 7.7-1.1 7.7-2.1s-3.3-1.9-7.7-2.1z"/></svg>`;
+}
+function onUsdtInfo(info) {
+  _usdtInfo = info || null;
+  _usdtInfoAt = Date.now();
+  const b = document.getElementById('gram-usdt-btn');
+  if (b) b.style.display = _usdtInfo && _usdtInfo.on ? '' : 'none';
+  const sub = document.getElementById('gram-usdt-sub');
+  if (sub && _usdtInfo && _usdtInfo.on) sub.textContent = tVars('usdtRateFmt', { rate: _gramFmtAmount(_usdtInfo.rate) });
+  if (document.getElementById('usdt-modal-wrap') && !_usdtIntent) _usdtRenderForm();
+}
+function openUsdtDepositModal() {
+  closeUsdtModal();
+  _usdtIntent = null;
+  const div = document.createElement('div');
+  div.id = 'usdt-modal-wrap';
+  div.innerHTML = `
+    <div onclick="closeUsdtModal()" style="position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;">
+      <div class="gram-sheet" onclick="event.stopPropagation()">
+        <div class="gram-sheet-hdr">
+          <span class="gram-sheet-ico usdt-sheet-ico">${_usdtLogoSvg(22)}</span>
+          <div class="gram-sheet-title">${t('usdtModalTitle')}</div>
+          <button class="gram-sheet-close" onclick="closeUsdtModal()" aria-label="✕">✕</button>
+        </div>
+        <div id="usdt-body"></div>
+        <div id="usdt-msg" class="gram-msg" style="display:none;margin-top:10px"></div>
+      </div>
+    </div>`;
+  document.body.appendChild(div);
+  _usdtRenderForm();
+  if (typeof netUsdtInfo === 'function') netUsdtInfo();
+}
+function closeUsdtModal() {
+  const w = document.getElementById('usdt-modal-wrap');
+  if (w) w.remove();
+  clearTimeout(_usdtWaitTimer);
+  clearInterval(_usdtDeadlineTimer);
+}
+function _usdtSay(text, type) {
+  const m = document.getElementById('usdt-msg');
+  if (!m) return;
+  if (!text) { m.style.display = 'none'; return; }
+  m.className = 'gram-msg' + (type === 'err' ? ' gram-msg-err' : '');
+  m.textContent = text;
+  m.style.display = '';
+}
+function _usdtRenderForm() {
+  const el = document.getElementById('usdt-body');
+  if (!el) return;
+  const info = _usdtInfo;
+  if (!info) { el.innerHTML = `<div class="gram-hint" style="text-align:center;padding:16px 0">${t('usdtLoading')}</div>`; return; }
+  if (!info.on) { el.innerHTML = `<div class="gram-hint" style="text-align:center;padding:16px 0">${t('usdtClosedMsg')}</div>`; return; }
+  el.innerHTML = `
+    <div class="usdt-rate">${tVars('usdtRateFmt', { rate: _gramFmtAmount(info.rate) })}</div>
+    <div class="gram-hint" style="margin:12px 0 6px">${tVars('usdtAmountHint', { min: info.min })}</div>
+    <input id="usdt-amount" type="number" inputmode="decimal" min="${info.min}" step="1" placeholder="${info.min}" class="gram-input" style="width:100%;box-sizing:border-box" oninput="_usdtEstimate()">
+    <div class="usdt-est" id="usdt-est">&nbsp;</div>
+    <button class="gram-btn gram-btn-green" id="usdt-go" style="width:100%;padding:13px;margin-top:10px" onclick="_usdtRequest()">${t('usdtGetDetailsBtn')}</button>
+    <div class="usdt-note">${t('usdtNetNote')}</div>`;
+}
+function _usdtEstimate() {
+  const inp = document.getElementById('usdt-amount'), est = document.getElementById('usdt-est');
+  if (!inp || !est || !_usdtInfo) return;
+  const n = Number(inp.value);
+  est.innerHTML = n > 0 ? tVars('usdtEstFmt', { gram: _gramFmtAmount(n * _usdtInfo.rate) }) : '&nbsp;';
+}
+function _usdtRequest() {
+  const inp = document.getElementById('usdt-amount');
+  const n = Number(inp && inp.value);
+  if (!_usdtInfo || !(n >= _usdtInfo.min)) { _usdtSay(tVars('usdtMinMsg', { min: _usdtInfo ? _usdtInfo.min : '' }), 'err'); return; }
+  _usdtSay('');
+  const btn = document.getElementById('usdt-go');
+  if (btn) { btn.disabled = true; btn.textContent = t('usdtLoading'); }
+  clearTimeout(_usdtWaitTimer);
+  _usdtWaitTimer = setTimeout(() => onUsdtError({ msg: t('depositCodeTimeoutMsg') }), 15000);
+  netUsdtDepositRequest(n);
+}
+function onUsdtError({ msg } = {}) {
+  clearTimeout(_usdtWaitTimer);
+  const btn = document.getElementById('usdt-go');
+  if (btn) { btn.disabled = false; btn.textContent = t('usdtGetDetailsBtn'); }
+  if (document.getElementById('usdt-modal-wrap')) _usdtSay(msg || t('serviceUnavailableToast'), 'err');
+  else if (typeof _gramMsg === 'function') _gramMsg(msg, 'err');
+}
+function onUsdtDepositIntent(d) {
+  clearTimeout(_usdtWaitTimer);
+  if (!d || !d.amount || !d.address) { onUsdtError({ msg: t('depositCodeErrorMsg') }); return; }
+  _usdtIntent = d;
+  const el = document.getElementById('usdt-body');
+  if (!el) return;
+  _usdtSay('');
+  el.innerHTML = `
+    <div class="usdt-step">${t('usdtSendExact')}</div>
+    <div class="usdt-copy-row" onclick="_usdtCopy('amount', this)">
+      <div class="usdt-copy-val usdt-amt">${_esc(d.amount)} <span>USDT</span></div>
+      <button class="usdt-copy-btn">${t('copyBtn')}</button>
+    </div>
+    <div class="usdt-step">${t('usdtToAddress')}</div>
+    <div class="usdt-copy-row" onclick="_usdtCopy('address', this)">
+      <div class="usdt-copy-val usdt-addr">${_esc(d.address)}</div>
+      <button class="usdt-copy-btn">${t('copyBtn')}</button>
+    </div>
+    <div class="usdt-get">${tVars('usdtYouGetFmt', { gram: _gramFmtAmount(d.gram), rate: _gramFmtAmount(d.rate) })}</div>
+    <div class="usdt-warn">
+      <div>⚠️ ${t('usdtWarnNet')}</div>
+      <div>⚠️ ${t('usdtWarnExact')}</div>
+    </div>
+    <div class="gram-dep-deadline"><span>⏳</span><span id="usdt-deadline"></span></div>
+    <div class="gram-hint" style="margin-top:10px;text-align:center">${t('usdtAutoNote')}</div>
+    <button class="gram-btn" style="width:100%;padding:11px;margin-top:12px" onclick="_usdtIntent=null;_usdtRenderForm()">${t('usdtOtherAmount')}</button>`;
+  clearInterval(_usdtDeadlineTimer);
+  const paint = () => {
+    const dl = document.getElementById('usdt-deadline');
+    if (!dl) { clearInterval(_usdtDeadlineTimer); return; }
+    const left = new Date(d.expiresAt).getTime() - Date.now();
+    if (left <= 0) { dl.textContent = t('usdtExpired'); clearInterval(_usdtDeadlineTimer); return; }
+    const m = Math.floor(left / 60000), sec = Math.floor(left / 1000) % 60;
+    dl.textContent = tVars('usdtValidFmt', { t: `${m}:${String(sec).padStart(2, '0')}` });
+  };
+  paint();
+  _usdtDeadlineTimer = setInterval(paint, 1000);
+}
+function _usdtCopy(what, row) {
+  const v = _usdtIntent && _usdtIntent[what];
+  if (!v) return;
+  const done = () => {
+    const b = row && row.querySelector('.usdt-copy-btn');
+    if (b) { b.textContent = t('copiedLbl'); setTimeout(() => { b.textContent = t('copyBtn'); }, 1800); }
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText(String(v)).then(done).catch(() => {});
+}
+// Пришло зачисление, пока открыто окно USDT, — показываем итог в нём.
+function _usdtOnCredited(d) {
+  const el = document.getElementById('usdt-body');
+  if (!el || !_usdtIntent) return;
+  clearInterval(_usdtDeadlineTimer);
+  _usdtIntent = null;
+  el.innerHTML = `
+    <div style="text-align:center;padding:14px 0 6px">
+      <div style="font-size:40px">✅</div>
+      <div class="usdt-done">+${_gramFmtAmount(d.amount)} GRAM</div>
+      <div class="gram-hint">${t('usdtCreditedMsg')}</div>
+      <button class="gram-btn gram-btn-green" style="width:100%;padding:13px;margin-top:14px" onclick="closeUsdtModal()">OK</button>
+    </div>`;
+}
+
 function updateGramUI() {
   const el = document.getElementById('gram-body');
   if (!el) return;
+  if (!_usdtInfoAt || Date.now() - _usdtInfoAt > 60000) {
+    _usdtInfoAt = Date.now();
+    if (typeof netUsdtInfo === 'function') netUsdtInfo();
+  }
   const balance = window._gramBalance || 0;
 
   const amt = _gramSplitAmount(balance);
@@ -14786,6 +14941,17 @@ function updateGramUI() {
       <span class="gram-sbp-txt">
         <span class="gram-sbp-title">${t('sbpDepositBtn')}</span>
         <span class="gram-sbp-sub">${t('sbpDepositSub')}</span>
+      </span>
+      <span class="gram-sbp-arrow" aria-hidden="true">›</span>
+    </button>
+
+    <!-- Пополнение USDT TRC-20 (openUsdtDepositModal). Видна, только когда
+         админ задал кошелёк и курс — сервер говорит это в usdtInfo. -->
+    <button class="gram-sbp-btn gram-usdt-btn" id="gram-usdt-btn" onclick="openUsdtDepositModal()" style="${_usdtInfo && _usdtInfo.on ? '' : 'display:none'}">
+      <span class="gram-sbp-logo gram-usdt-logo" aria-hidden="true">${_usdtLogoSvg(24)}</span>
+      <span class="gram-sbp-txt">
+        <span class="gram-sbp-title">${t('usdtDepositBtn')}</span>
+        <span class="gram-sbp-sub" id="gram-usdt-sub">${_usdtInfo && _usdtInfo.on ? tVars('usdtRateFmt', { rate: _gramFmtAmount(_usdtInfo.rate) }) : ''}</span>
       </span>
       <span class="gram-sbp-arrow" aria-hidden="true">›</span>
     </button>
@@ -15122,7 +15288,7 @@ function _renderGramHistory() {
       <div class="gram-tx-icon gram-tx-${dir}">${isDeposit ? _gramIconDeposit(15) : _gramIconWithdraw(14)}</div>
       <div class="gram-tx-info">
         <div class="gram-tx-type">${isDeposit ? t('depositTypeLbl') : t('withdrawTypeLbl')}</div>
-        <div class="gram-tx-date">${date}${tx.memo ? ` · ${t('txMemoLbl')} ${_esc(tx.memo)}` : ''}</div>
+        <div class="gram-tx-date">${date}${tx.memo ? ` · ${t('txMemoLbl')} ${_esc(tx.memo)}` : ''}${tx.usdt ? ` · ${_gramFmtAmount(tx.usdt)} USDT` : ''}</div>
       </div>
       <div class="gram-tx-right">
         ${showAmt ? `<div class="gram-tx-amount gram-tx-${dir}">${isDeposit ? '+' : '−'}${_gramFmtAmount(tx.amount)} GRAM</div>` : ''}
@@ -15192,6 +15358,7 @@ const GRAM_CREDIT_TOAST_MS = 8000;
 
 function onGramDepositCredited(data) {
   const d = data || {};
+  if (typeof _usdtOnCredited === 'function') _usdtOnCredited(d);
   const amount = Number(d.amount) || 0;
   // The server sends the authoritative post-credit balance. Trusting it over a
   // local add keeps the card from ever showing a number the server disagrees

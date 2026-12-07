@@ -37,7 +37,7 @@
 // key stays as it is, because it is what holds when that layer is wrong.
 
 const crypto = require('crypto');
-const { query, tx } = require('../index');
+const { query, tx, hasColumn } = require('../index');
 const money = require('./money');
 const ton = require('../../ton');
 
@@ -618,19 +618,37 @@ async function rejectWithdraw(db, txId, adminTgId, reason = null) {
 // explorerLink returns null rather than a URL that opens on "not found".
 async function historyOf(db, playerId, limit = 30) {
   const n = Math.min(limit, 100);
+  let list;
   if (await hasDepositOpsCols()) {
     const { rows } = await query(db, `
       SELECT id, type, amount, status, address, memo, chain_tx_hash, chain_event_id,
              created_at, decided_at
         FROM gram_tx WHERE player_id = $1
        ORDER BY created_at DESC LIMIT $2`, [playerId, n]);
-    return rows.map(_historyRow);
+    list = rows.map(_historyRow);
+  } else {
+    const { rows } = await query(db, `
+      SELECT id, type, amount, status, address, memo, chain_tx_hash, created_at, decided_at
+        FROM gram_tx WHERE player_id = $1
+       ORDER BY created_at DESC LIMIT $2`, [playerId, n]);
+    list = rows.map(_historyRow);
   }
-  const { rows } = await query(db, `
-    SELECT id, type, amount, status, address, memo, chain_tx_hash, created_at, decided_at
-      FROM gram_tx WHERE player_id = $1
-     ORDER BY created_at DESC LIMIT $2`, [playerId, n]);
-  return rows.map(_historyRow);
+  // Зачисленные пополнения USDT (repos/usdt.js) — в ту же ленту.
+  if (await hasColumn('usdt_deposits', 'tx_id')) {
+    const { rows } = await query(db, `
+      SELECT id, usdt_amount, gram, tx_id, created_at, credited_at FROM usdt_deposits
+       WHERE player_id = $1 AND status = 'confirmed'
+       ORDER BY credited_at DESC LIMIT $2`, [playerId, n]);
+    const tron = require('../../tron');
+    for (const r of rows) list.push({
+      id: 'usdt-' + r.id, type: 'deposit', amount: Number(r.gram), status: 'confirmed',
+      address: null, memo: null, txHash: r.tx_id, link: tron.explorerLink(r.tx_id),
+      usdt: Number(r.usdt_amount), createdAt: r.credited_at || r.created_at, decidedAt: r.credited_at,
+    });
+    list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    list = list.slice(0, n);
+  }
+  return list;
 }
 
 function _historyRow(r) {

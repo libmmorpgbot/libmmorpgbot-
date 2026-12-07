@@ -1683,6 +1683,30 @@ canvas { display:block; width:100%; height:100%; }
 .gram-sbp-sub { font-size: 11px; color: #a9a3d9; margin-top: 2px; }
 .gram-sbp-arrow { font-size: 24px; line-height: 1; color: #a9a3d9; }
 
+/* Пополнение USDT TRC-20 (openUsdtDepositModal, js/ui.js). */
+.gram-usdt-btn { background: linear-gradient(135deg, #0f2a22, #164a3a); border-color: rgba(38,161,123,0.45); color: #dff7ee; }
+.gram-usdt-btn .gram-sbp-sub, .gram-usdt-btn .gram-sbp-arrow { color: #8fd9bd; }
+.gram-usdt-logo { background: #0b1f19; }
+.usdt-sheet-ico { background: rgba(38,161,123,0.15); }
+.usdt-rate { text-align: center; font-size: 15px; font-weight: 800; color: #6fe0b5; padding: 10px; border-radius: 12px; background: rgba(38,161,123,0.1); border: 1px solid rgba(38,161,123,0.28); }
+.usdt-est { min-height: 20px; margin-top: 8px; font-size: 14px; color: #f5dbae; text-align: center; }
+.usdt-note { margin-top: 10px; font-size: 11px; color: #968a7a; text-align: center; line-height: 1.4; }
+.usdt-step { font-size: 12px; color: #a99c88; margin: 12px 0 6px; }
+.usdt-copy-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  background: rgba(209,204,197,0.05); border: 1px solid rgba(209,204,197,0.14); }
+.usdt-copy-row:active { background: rgba(38,161,123,0.15); }
+.usdt-copy-val { flex: 1; min-width: 0; color: #f5dbae; word-break: break-all; }
+.usdt-amt { font-size: 22px; font-weight: 800; color: #6fe0b5; }
+.usdt-amt span { font-size: 13px; color: #a99c88; }
+.usdt-addr { font-family: monospace; font-size: 12.5px; }
+.usdt-copy-btn { flex-shrink: 0; border: none; border-radius: 9px; padding: 7px 10px; font-size: 12px; font-weight: 700;
+  background: rgba(38,161,123,0.22); color: #9ff0cf; cursor: pointer; }
+.usdt-get { margin-top: 12px; font-size: 13px; color: #d9ccb7; text-align: center; }
+.usdt-get b { color: #f5dbae; }
+.usdt-warn { margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45; color: #f3c27a;
+  background: rgba(229,165,70,0.07); border: 1px solid rgba(229,165,70,0.26); display: flex; flex-direction: column; gap: 4px; }
+.usdt-done { font-size: 26px; font-weight: 800; color: #90d653; margin: 6px 0; }
+
 .gram-wallet-card {
   background: rgba(209,204,197,0.035);
   border: 1px solid rgba(209,204,197,0.1);

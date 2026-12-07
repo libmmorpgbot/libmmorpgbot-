@@ -4923,6 +4923,8 @@ function netIsLive() {
 function netGramDepositIntent() {
   _emitWhenAuthed('gramDepositRequest', {});
 }
+function netUsdtInfo() { _emitWhenAuthed('usdtInfo', {}); }
+function netUsdtDepositRequest(amount) { _emitWhenAuthed('usdtDepositRequest', { amount }); }
 function netGramWithdraw(amount, address) {
   _emitWhenAuthed('gramWithdrawRequest', { amount, address });
 }
@@ -6231,6 +6233,10 @@ function _initGramHandlers(s) {
       console.warn('[gram] deposit credited with no UI handler:', amount, memo);
     }
   });
+  // ── USDT TRC-20 (server/db/repos/usdt.js) ──
+  s.on('usdtInfo', (info) => { if (typeof onUsdtInfo === 'function') onUsdtInfo(info); });
+  s.on('usdtDepositIntent', (d) => { if (typeof onUsdtDepositIntent === 'function') onUsdtDepositIntent(d); });
+  s.on('usdtError', (e) => { if (typeof onUsdtError === 'function') onUsdtError(e || {}); });
   s.on('gramError', ({ msg }) => {
     // A deposit modal waiting on its code has to hear about this, and the
     // wallet panel's own message strip is behind the modal's backdrop where

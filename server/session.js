@@ -72,7 +72,7 @@ const WRITE_ACTIONS = new Set([
   'useBuffPotion', 'spendUpgrade', 'resetUpgrades', 'empower',
   'learnSkill', 'upgradeSkill', 'upgradeForeignSkill', 'learnPassive', 'upgradePassive', 'learnAdvSkill',
   'claimQuest', 'completeSpecialQuest', 'claimVipRewards',
-  'gramDepositRequest', 'gramWithdrawRequest',
+  'gramDepositRequest', 'gramWithdrawRequest', 'usdtDepositRequest',
   'clanCreate', 'clanApply', 'clanApprove', 'clanDecline', 'clanKick', 'clanLeave',
   'clanDisband', 'clanTransferLeader', 'clanStorageDeposit', 'clanStorageDepositAll', 'clanStorageGive', 'clanStorageClaim',
   'clanStorageCancel', 'clanStorageUnlock', 'clanTreasuryGive', 'clanDonate',

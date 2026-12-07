@@ -17,6 +17,7 @@ const helpers = require('../db/repos/helpers');
 const items = require('../db/repos/items');
 const market = require('../db/repos/market');
 const gram = require('../db/repos/gram');
+const usdt = require('../db/repos/usdt');
 const money = require('../db/repos/money');
 const progression = require('../db/repos/progression');
 const seasonTasks = require('../season-tasks');
@@ -713,6 +714,25 @@ module.exports = function registerEconomy(s, safeOn, deps) {
     // difference between one player looking twice and one player accumulating
     // open intents.
   }, r => r && { memo: r.memo, intentId: r.id, reused: r.reused }));
+
+  // ── USDT TRC-20 ──────────────────────────────────────────────────────────
+  // Курс и минимум — из админки (repos/usdt.js). Сумму игрок называет сам, но
+  // она только «сколько хочу»: сервер добавляет к ней уникальные копейки, и
+  // именно по точной сумме перевод потом узнаётся. Зачисляется то, что пришло.
+  safeOn('usdtInfo', () => s.act('usdtInfo', 'usdtError', async (t) => {
+    s.socket.emit('usdtInfo', await usdt.publicInfo(t));
+  }));
+
+  safeOn('usdtDepositRequest', ({ amount } = {}) => s.act('usdtDepositRequest', 'usdtError', async (t, pid) => {
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n <= 0) throw Object.assign(new Error('amount'), { userMessage: 'Введите сумму USDT' });
+    const it = await usdt.createIntent(t, pid, n);
+    s.socket.emit('usdtDepositIntent', {
+      amount: it.amount, address: it.address, rate: it.rate, gram: it.gram,
+      expiresAt: it.expiresAt, network: 'TRC-20',
+    });
+    return it;
+  }, r => r && { заявка: r.id, сумма: r.amount, курс: r.rate, gram: r.gram }));
 
   safeOn('gramWithdrawRequest', ({ amount, address } = {}) =>
     s.act('gramWithdrawRequest', 'gramError', async (t, pid) => {

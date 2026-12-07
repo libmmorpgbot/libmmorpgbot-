@@ -1562,6 +1562,47 @@ module.exports = function registerAdminRoutes(app, deps) {
       }
     });
 
+  // ── пополнение USDT TRC-20 (server/db/repos/usdt.js) ─────────────────────
+  // Курс (GRAM за 1 USDT), кошелёк TRC-20, минимум и вкл/выкл. Плюс последние
+  // заявки и несопоставленные переводы — их зачисляют руками.
+  const usdtRepo = require('../db/repos/usdt');
+  app.get('/admin/usdt', guard, async (req, res) => {
+    try {
+      const cfg = await usdtRepo.getCfg();
+      let recent = [], unmatched = [];
+      try {
+        recent = (await query(null, `SELECT d.id, d.usdt_amount, d.rate, d.gram, d.status, d.tx_id, d.created_at, d.credited_at,
+            p.username, p.id AS player_id FROM usdt_deposits d JOIN players p ON p.id = d.player_id
+            WHERE d.status = 'confirmed' ORDER BY d.credited_at DESC LIMIT 20`)).rows;
+        unmatched = (await query(null, `SELECT tx_id, usdt_amount, sender, chain_ts FROM usdt_unmatched
+            WHERE resolved_at IS NULL ORDER BY chain_ts DESC LIMIT 20`)).rows;
+      } catch { /* миграция 067 ещё не применена */ }
+      res.json({ ...cfg, recent, unmatched });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+  app.post('/admin/usdt', guard, csrf, async (req, res) => {
+    const b = req.body || {};
+    const patch = {};
+    for (const k of ['rate', 'wallet', 'min', 'on']) if (b[k] !== undefined) patch[k] = b[k];
+    try {
+      const cfg = await usdtRepo.setCfg(patch);
+      await adminAuth.audit(who(req), 'usdt_cfg', { meta: { by: who(req), ...patch } });
+      res.json({ ok: true, ...cfg });
+    } catch (e) {
+      res.status(400).json({ error: e.userMessage || 'Не удалось сохранить' });
+    }
+  });
+
+  // Несопоставленный перевод разобран (зачислен вручную или возвращён).
+  app.post('/admin/usdt/resolve', guard, csrf, async (req, res) => {
+    const txId = String((req.body && req.body.txId) || '');
+    if (!txId) return res.status(400).json({ error: 'Нет txId' });
+    const r = await query(null, `UPDATE usdt_unmatched SET resolved_by = $2, resolved_at = now()
+      WHERE tx_id = $1 AND resolved_at IS NULL`, [txId, String(who(req) || 'admin')]);
+    await adminAuth.audit(who(req), 'usdt_resolve', { meta: { by: who(req), txId } });
+    res.json({ ok: true, updated: r.rowCount });
+  });
+
   // ── maintenance ──────────────────────────────────────────────────────────
   app.get('/admin/maintenance', guard, (req, res) => res.json({
     on: maintenance.isOn(), scheduledAt: maintenance.scheduledAt(), now: Date.now(),
