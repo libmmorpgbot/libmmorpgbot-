@@ -6966,6 +6966,14 @@ function _srRenderBox() {
 let _frostTasks = null;      // [{ id, kind, reward, status, url }]
 let _ftBusy = {};            // id → true, пока ждём ответа
 let _ftPhoto = {};           // id → data URL сжатого скриншота комментария
+let _ftRefAsked = false;     // ссылку на игру (реферальную) уже запросили
+function _ftCopyLink(btn) {
+  const link = window._refLink || '';
+  if (!link || !navigator.clipboard) return;
+  navigator.clipboard.writeText(link).then(() => {
+    if (btn) { const old = btn.textContent; btn.textContent = t('copiedLbl'); setTimeout(() => { btn.textContent = old; }, 2000); }
+  }).catch(() => {});
+}
 const _FT_ICO = { tg_msg: '💬', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️', buy_lib: '🎭', buy_gram: '💎', gram10: '🎁' };
 function _ftList() {
   if (_frostTasks) return _frostTasks;
@@ -7007,8 +7015,18 @@ function _ftHtml(kind) {
   const list = _ftList().filter(x => x.kind === kind);
   const desc = kind === 'daily' ? t('ftDailyDesc') : t('ftWeeklyDesc');
   // Условия еженедельных — списком: по ним админ и принимает заявку.
+  // Ссылка на игру для комментария — своя реферальная (та же, что в
+  // Профиле → Друзья): приходит с getReferrals, запрашиваем, если её ещё нет.
+  let gameLink = '';
+  if (kind === 'weekly') {
+    const link = window._refLink || '';
+    if (!link && typeof netGetReferrals === 'function' && !_ftRefAsked) { _ftRefAsked = true; netGetReferrals(); }
+    gameLink = `<div class="frp-ft-link"><span>${t('ftGameLinkLbl')}</span>
+      <code id="ft-game-link">${link ? _escHtml(link) : t('questLoading')}</code>
+      ${link ? `<button class="frp-ft-copy" onclick="_ftCopyLink(this)">${t('copyBtn')}</button>` : ''}</div>`;
+  }
   const rules = kind === 'weekly'
-    ? `<div class="frp-ft-rules"><b>${t('ftRulesHdr')}</b><ul>${['ftRule1', 'ftRule2', 'ftRule3', 'ftRule4'].map(k => `<li>${t(k)}</li>`).join('')}</ul></div>`
+    ? `<div class="frp-ft-rules"><b>${t('ftRulesHdr')}</b><ul>${['ftRule1', 'ftRule2', 'ftRule3', 'ftRule4'].map(k => `<li>${t(k)}</li>`).join('')}</ul>${gameLink}</div>`
     : '';
   return `<div class="frp-sp-desc">${desc}</div>` + rules + list.map(_ftRowHtml).join('');
 }
@@ -14489,6 +14507,7 @@ function onRefData(data) {
   _refFriendsList = data.friends || [];
   window._refLink = data.refLink || '';
   if (window._profileTab === 'friends') updateFriendsUI();
+  if (document.getElementById('frost-weekly') && typeof _ftRender === 'function') _ftRender();
   if (document.getElementById('friend-ov') && _friendTab === 'friends') _friendRender();
 }
 
