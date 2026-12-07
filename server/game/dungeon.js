@@ -1806,7 +1806,7 @@ function generateCoop() {
 // rooms здесь, как и в Мире, — квадраты вокруг спотов: по ним клиент сужает
 // автоприцел до своего спота, подписывает уровень и строит бестиарий.
 const AE_ARM_BIOME = { left: 'forest', top: 'desert', bottom: 'frozen', right: 'abyss' };
-const AE_ARM_NAME = { left: 'Лес разбойников', top: 'Пустыня', bottom: 'Ледяной зал', right: 'Багровая бездна' };
+const AE_ARM_NAME = { left: 'Лес разбойников', top: 'Пустыня', bottom: 'Зимний лес', right: 'Багровая бездна' };
 
 function _aeOpenMap(o) {
   const rng = seededRng(o.seed);
@@ -2049,24 +2049,30 @@ function generateOpenArm(dir, armIdx) {
   };
 }
 
-// Зимний зал — локация 40 уровня (arm 'bottom'), разложенная как Трон
-// LIBERTY🗽 (_throneGeometry): аллея от входа на север, по бокам галереи
-// спотов, наверху за ледяным рвом — площадь босса и корона из пяти спотов.
-// Ров и две реки — лёд. Монстры — прежние этого коридора (FLOOR_ENEMIES[3],
+// Зимний лес — локация 40 уровня (arm 'bottom'), разложенная как
+// Подземелье (generateDungeonHub): открытая заснеженная поляна, в центре
+// площадь босса, вокруг неё кольцом 12 спотов, к каждому от площади —
+// дорога, вход внизу. Монстры — прежние этого коридора (FLOOR_ENEMIES[3],
 // уровни 41-59 и босс 60 уровня) с той же половинной силой, arm 'bottom':
-// добыча, задания и сезонные очки остаются такими же. Вместо трёх площадей
-// боссов Трона здесь ещё три спота — всего 15, младшие у входа.
+// добыча, задания и сезонные очки остаются такими же. Уровень спотов растёт
+// по кругу от входа.
 function generateWinterArm() {
   const armIdx = 3, dir = 'bottom';
   const fe = FLOOR_ENEMIES[armIdx];
   const N = roomsInArm(armIdx);
   const off = ARM_OFFSETS[armIdx - 1];
-  const G = _throneGeometry();
-  const spots = [G.L1, G.R1, G.bTop, G.L4, G.R4, G.bLeft, G.bRight, G.L6, G.R6, G.CC, ...G.crown];
-  const boss = G.epic, spawnT = G.spawnT;
-  const M = _aeOpenMap({ seed: 2026 * 1337 + 4040, w: G.W, h: G.H, spawn: spawnT, spots,
-    boss, roads: G.roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
-    moats: [G.moat], rivers: G.rivers, riverR: 1.4 });
+  const W = 100, H = 100, C = { x: 50, y: 48 };
+  const SPOTS = 12, R = 34;
+  const spots = [];
+  for (let k = 0; k < SPOTS; k++) {
+    const a = Math.PI / 2 + (k + 0.5) * (Math.PI * 2 / SPOTS);
+    spots.push({ x: Math.round(C.x + Math.cos(a) * R), y: Math.round(C.y + Math.sin(a) * R * 0.95), r: 5 });
+  }
+  const boss = { x: C.x, y: C.y, r: 6 };
+  const spawnT = { x: C.x, y: 93 };
+  const roads = [[[C.x, 97], [C.x, C.y]], ...spots.map(sp => [[C.x, C.y], [sp.x, sp.y]])];
+  const M = _aeOpenMap({ seed: 2026 * 1337 + 4041, w: W, h: H, spawn: spawnT, spots, roads, boss,
+    groves: 46, ponds: 5, rockShare: 0.3, keep: [{ x: C.x, y: 96, r: 2 }] });
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -2079,7 +2085,7 @@ function generateWinterArm() {
     rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
     spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
     if (!d) return;
-    const n = 12 + Math.floor(rng() * 6);
+    const n = 14 + Math.floor(rng() * 6);
     const pack = [];
     M.spotTiles(sp, n).forEach(({ gx, gy }) => {
       const localLvl = lo + Math.floor(rng() * (hi - lo + 1));
@@ -2126,7 +2132,7 @@ function generateWinterArm() {
   return {
     grid: M.grid, rooms, w: M.w, h: M.h,
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
-    returnPad: { x: 60 * TILE + TILE / 2, y: 115 * TILE + TILE / 2 },
+    returnPad: { x: C.x * TILE + TILE / 2, y: 96 * TILE + TILE / 2 },
     corridorGates: [],
     aeMap: { biome: 'frozen', name: AE_ARM_NAME[dir], terrain: M.rle, spots: spotInfo },
     enemies: enemyList,
