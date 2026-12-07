@@ -6476,3 +6476,6 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 .apk-go:active { filter: brightness(.95); transform: translateY(1px); }
 .apk-droid { font-size: 18px; }
 .apk-note { margin-top: 8px; font-size: 11px; color: #8d8170; text-align: center; line-height: 1.4; }
+
+/* Рейтинг мороза: что в него входит (_openFrostPanel, js/ui.js). */
+.frp-rating-note { margin: -4px 0 10px; font-size: 11.5px; line-height: 1.4; color: #8fb8cc; }

@@ -7197,6 +7197,7 @@ function openFrostPanel() {
       </ul>
 
       <div class="elp-sec-hdr frp-hdr">${t('frostRatingHdr')}</div>
+      <div class="frp-rating-note">${t('frostRatingNote')}</div>
       <div id="frost-list"><div class="rating-loading">${t('questLoading')}</div></div>
       </div>
     </div>
@@ -9678,6 +9679,10 @@ function _seasonTasksHTML() {
         <div class="s4-ico">🛒</div>
         <div class="s4-task-body"><span class="s4-task-name">${tVars('seasonMarketBuyFmt', { n: st.marketBuyPointsPerGram || 10 })}</span></div>
       </div>
+      ${st.snowflakePoints > 0 ? `<div class="s4-task perm">
+        <div class="s4-ico">❄️</div>
+        <div class="s4-task-body"><span class="s4-task-name">${tVars('seasonSnowFmt', { n: st.snowflakePoints })}</span></div>
+      </div>` : ''}
       ${st.tournamentWinPoints > 0 ? `<div class="s4-task perm">
         <div class="s4-ico">🏆</div>
         <div class="s4-task-body"><span class="s4-task-name">${tVars('seasonTournamentWinFmt', { n: st.tournamentWinPoints, f: st.tournamentFinalPoints || st.tournamentWinPoints })}</span></div>

@@ -13,9 +13,12 @@ const ITEM = 'snowflake';
 async function ready() { return hasColumn('snow_rush_results', 'kills'); }
 
 // Снежинки игроку внутри транзакции вызывающего. Возвращает { delivered, pending }.
+// Заработанное в активности — ещё и в рейтинг мороза и в очки сезона
+// (repos/frost.js earnedExtra).
 async function grantSnowflakes(db, playerId, qty, source, sourceRef) {
   await query(db, 'INSERT INTO frost_rating (player_id) VALUES ($1) ON CONFLICT DO NOTHING', [playerId]);
   const { rows } = await query(db, 'SELECT pending FROM frost_rating WHERE player_id = $1 FOR UPDATE', [playerId]);
+  await require('./frost').earnedExtra(db, playerId, qty);
   const owed = Number(rows[0].pending) + qty;
   const rowId = owed > 0 ? await items.add(db, playerId, ITEM, { qty: owed, source, sourceRef }) : null;
   const ok = rowId != null;

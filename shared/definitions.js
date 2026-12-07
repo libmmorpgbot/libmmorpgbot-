@@ -738,6 +738,10 @@ function seasonShopPoints(price) {
 // Сезон 4: постоянная награда — только покупка, +10 за каждый GRAM.
 const SEASON_MARKET_BUY_POINTS_PER_GRAM = 10;
 const SEASON_MARKET_SELL_POINTS_PER_GRAM = 0;
+// Снежинки «Мороза» — очки сезона за каждую ЗАРАБОТАННУЮ в активностях:
+// снеговик, событие «Снеговики», задания «Мороза» (repos/frost.js earned).
+// Награда за место в рейтинге мороза и купленные на маркете — не считаются.
+const SEASON_SNOWFLAKE_POINTS = 1;
 function seasonMarketPoints(price, perGram) {
   return Math.max(0, Number(price) || 0) * perGram;
 }
@@ -5948,7 +5952,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_REF_POINTS, SEASON_REF_LEVEL,
   SEASON_EMPOWER_POINTS,
   SEASON_SHOP_POINTS_PER_GRAM, seasonShopPoints,
-  SEASON_MARKET_BUY_POINTS_PER_GRAM, SEASON_MARKET_SELL_POINTS_PER_GRAM, seasonMarketPoints,
+  SEASON_MARKET_BUY_POINTS_PER_GRAM, SEASON_MARKET_SELL_POINTS_PER_GRAM, seasonMarketPoints, SEASON_SNOWFLAKE_POINTS,
   SEASON_TOURNAMENT_WIN_POINTS, SEASON_TOURNAMENT_FINAL_POINTS,
   SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS, SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,

@@ -16,7 +16,7 @@
 
 const { query, tx, hasColumn } = require('../index');
 const items = require('./items');
-const { SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, FROST_SHOP, frostShopOffer, FROST_SHOP_WEEK_LIMIT, seasonWeekKey, seasonDayKey, FROST_DAILY_PRIZES, frostDailyPrize } = require('../../../shared/definitions');
+const { SEASON_SNOWFLAKE_POINTS, SNOWMAN_ICE_HIT, SNOWMAN_ICE_KILL, FROST_SHOP, frostShopOffer, FROST_SHOP_WEEK_LIMIT, seasonWeekKey, seasonDayKey, FROST_DAILY_PRIZES, frostDailyPrize } = require('../../../shared/definitions');
 
 const ITEM = 'snowflake';
 
@@ -27,6 +27,31 @@ async function shopReady() { return hasColumn('frost_shop_buys', 'bought'); }
 
 // Миграция 063 (ежедневная награда рейтинга) применена.
 async function dailyReady() { return hasColumn('frost_daily_prizes', 'delivered'); }
+
+// ── Заработанные снежинки: рейтинг мороза и очки сезона ─────────────────────
+// Каждая снежинка из активности (снеговик, событие «Снеговики», задания «Мороза»)
+// идёт в frost_rating.ice_total — по нему рейтинг — и даёт
+// SEASON_SNOWFLAKE_POINTS очков сезона. Награда за место в рейтинге сюда не
+// попадает (иначе первые места сами себя подпирали бы), купленные на маркете —
+// тоже: это не «заработано».
+// Забег и задания попадают в рейтинг с миграции 069 (колонка rush_tasks —
+// и метка): до неё их сосчитает сам перенос в миграции, после — этот код.
+async function _allSourcesReady() { return hasColumn('frost_rating', 'rush_tasks'); }
+async function seasonForSnow(db, playerId, qty) {
+  const pts = Math.floor(Number(qty) || 0) * SEASON_SNOWFLAKE_POINTS;
+  if (pts > 0) await require('./progression').addSeasonPoints(db, playerId, pts);
+}
+// Забег и задания (repos/snowevents.js grantSnowflakes). Строка frost_rating
+// уже есть и заблокирована вызывающим.
+async function earnedExtra(db, playerId, qty) {
+  const n = Math.floor(Number(qty) || 0);
+  if (n <= 0) return;
+  if (await _allSourcesReady()) {
+    await query(db, `UPDATE frost_rating SET ice_total = ice_total + $2, rush_tasks = rush_tasks + $2, updated_at = now()
+      WHERE player_id = $1`, [playerId, n]);
+  }
+  await seasonForSnow(db, playerId, n);
+}
 
 // Положить `qty` снежинок в рюкзак. true — легли, false — места нет.
 async function _toBag(db, playerId, qty, sourceRef, source = 'snowman') {
@@ -67,6 +92,7 @@ async function award(snowmanId, hitters, killerTg) {
           kills = frost_rating.kills + EXCLUDED.kills,
           updated_at = now()
         RETURNING pending, ice_total`, [pid, ice, killer ? 1 : 0]);
+      await seasonForSnow(t, pid, ice);
       const owed = Number(rows[0].pending) + ice;
       const ok = await _toBag(t, pid, owed, snowmanId);
       await query(t, 'UPDATE frost_rating SET pending = $2 WHERE player_id = $1', [pid, ok ? 0 : owed]);
@@ -253,4 +279,4 @@ async function payDaily(now = Date.now()) {
   });
 }
 
-module.exports = { ready, award, payDaily, deliverPending, top, buy, shopState, FrostError, ITEM };
+module.exports = { earnedExtra, seasonForSnow, ready, award, payDaily, deliverPending, top, buy, shopState, FrostError, ITEM };
