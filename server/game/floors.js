@@ -104,7 +104,7 @@ const FLOOR_REGISTRY = [
 // Оформление событий в биомах «Пепельного края» (js/ashen.js). Геометрия
 // событий не меняется — только то, чем клиент рисует пол и стены.
 const AE_EVENT_BIOME = {
-  arena: 'lair', pvpArena: 'desert', fear: 'lava', coop: 'forest',
+  arena: 'lair', pvpArena: 'desert', race10: 'abyss', fear: 'lava', coop: 'forest',
   farmZone2: 'swamp', farmEliteSeason: 'grave', guildWar: 'fortress', trial: 'forest',
 };
 for (const f of FLOOR_REGISTRY) {

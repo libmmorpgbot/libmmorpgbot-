@@ -3134,11 +3134,9 @@ function _drawStain(c, x, y, radius, color) {
 // palette instead of the normal biome theme, so the location actually looks
 // like the name — see race10.bounds (server/game/dungeon.js), sent to the
 // client as part of dungeonData.
-// Запасная палитра (когда темы зон выключены): тёмно-серый пол и чёрные
-// стены, как у «боксов» в js/zones.js, — стена и пол не должны сливаться.
-const _RACE10_WALL    = '#08080b';
-const _RACE10_FLOOR_A = '#2a2a33';
-const _RACE10_FLOOR_B = '#23232b';
+const _RACE10_WALL    = '#2a0a0a';
+const _RACE10_FLOOR_A = '#210707';
+const _RACE10_FLOOR_B = '#150404';
 function _isRace10Tile(tx, ty) {
   const b = typeof dungeon !== 'undefined' && dungeon && dungeon.race10 && dungeon.race10.bounds;
   return !!b && tx >= b.x0 && tx < b.x1 && ty >= b.y0 && ty < b.y1;
@@ -3374,7 +3372,7 @@ function _buildChunk(cx, cy) {
       // point of the reskin is that it actually looks like the name. Coop is
       // excluded: a red blood blob doesn't fit "dark green with grass" the
       // way it still reads fine on the other, still-stone-toned reskins.
-      const stainChance = inTower ? 0 : 0.06;
+      const stainChance = inTower ? 0.35 : 0.06;
       if (!inCoop && _tileHash(tx, ty, 4) < stainChance) {
         const sx = x + TILE * (0.3 + _tileHash(tx, ty, 5) * 0.4);
         const sy = y + TILE * (0.3 + _tileHash(tx, ty, 6) * 0.4);
