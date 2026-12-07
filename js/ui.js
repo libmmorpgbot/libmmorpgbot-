@@ -10202,6 +10202,7 @@ function _marketMinPriceForRaw(it, qty) {
   if (it.slot === 'skin') return ({ common: 3, uncommon: 6, rare: 10, epic: 30, legendary: 60 }[it.rarity] || MARKET_MIN_PRICE) * n;   // MARKET_MIN_PRICE_SKIN
   if (it.id === 'hero_stone') return 37.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
   if (it.gem) return 0.40 * n;                  // самоцветы Кодекса — MARKET_MIN_PRICE_GEM
+  if (it.id === 'snowflake') return 0.3 * n;    // снежинка — MARKET_MIN_PRICE_SNOWFLAKE, за штуку
   if (it.id === 'key_rare') return 0.006 * n;
   if (it.id && it.id.startsWith('key_')) return 0.003 * n;
   if (it.slot === 'recipe') return 0.01 * n;
