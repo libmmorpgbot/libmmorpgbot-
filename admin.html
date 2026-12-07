@@ -280,13 +280,18 @@ header .online-badge{background:var(--green);color:#000;font-size:11px;font-weig
         <h3>💵 Пополнение USDT (TRC-20)</h3>
         <div style="font-size:12px;color:var(--text2);margin-bottom:10px" id="usdt-status">—</div>
         <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:13px">
-          <label for="usdt-rate">Курс: GRAM за 1 USDT</label><input id="usdt-rate" type="number" step="0.0001" min="0" placeholder="например 10">
+          <label for="usdt-auto">Автокурс по цене TON</label><input id="usdt-auto" type="checkbox" style="justify-self:start" checked>
+          <label for="usdt-discount">Ниже рынка, %</label><input id="usdt-discount" type="number" step="0.5" min="0" max="50" placeholder="12">
+          <label for="usdt-rate">Ручной курс: GRAM за 1 USDT</label><input id="usdt-rate" type="number" step="0.0001" min="0" placeholder="если автокурс выключен">
           <label for="usdt-wallet">Кошелёк TRC-20</label><input id="usdt-wallet" type="text" placeholder="T…" style="font-family:monospace">
           <label for="usdt-min">Минимум, USDT</label><input id="usdt-min" type="number" step="1" min="1" placeholder="5">
           <label for="usdt-on">Включено</label><input id="usdt-on" type="checkbox" style="justify-self:start">
         </div>
-        <div style="margin-top:10px"><button class="btn" onclick="saveUsdt()" style="background:#26a17b">Сохранить</button></div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveUsdt()" style="background:#26a17b">Сохранить</button>
+          <button class="btn" onclick="refreshUsdtPrice()">Обновить цену TON</button></div>
         <div style="font-size:11px;color:var(--text2);margin-top:8px">
+          Автокурс: 1 GRAM = 1 TON, поэтому за 1 USDT — 1 ÷ цена TON в $, минус указанный процент. Цена обновляется
+          каждые 10 мин (TonAPI, запасной — CoinGecko); если её нет больше 3 ч, пополнение закрывается само.
           Игрок вводит сумму, сервер выдаёт её с уникальными «копейками» (10 → 10.0347) и фиксирует курс в заявке.
           Пришёл перевод ровно на эту сумму — GRAM начисляются автоматически (+5% пригласившему). Новый курс действует
           для новых заявок. Перевод, не совпавший ни с одной заявкой, появится ниже и в алертах — зачислите вручную.
@@ -976,13 +981,20 @@ async function loadUsdt() {
   if (!st) return;
   try {
     const d = await (await api('/admin/usdt')).json();
-    document.getElementById('usdt-rate').value = d.rate || '';
+    document.getElementById('usdt-rate').value = d.manualRate || '';
+    document.getElementById('usdt-auto').checked = d.auto !== false;
+    document.getElementById('usdt-discount').value = d.discount;
     document.getElementById('usdt-wallet').value = d.wallet || '';
     document.getElementById('usdt-min').value = d.min || '';
     document.getElementById('usdt-on').checked = !!d.on;
-    st.textContent = d.ready
-      ? '🟢 Работает: 1 USDT = ' + d.rate + ' GRAM, минимум ' + d.min + ' USDT'
-      : '⚪ Выключено — ' + (!d.on ? 'выключатель снят' : !(d.rate > 0) ? 'не задан курс' : 'не задан кошелёк') + '. Кнопки у игроков нет.';
+    const price = d.tonUsd > 0
+      ? 'TON = $' + d.tonUsd + ' (' + (d.priceSrc || '?') + ', ' + new Date(d.priceAt).toLocaleString('ru-RU') + ')' + (d.priceFresh ? '' : ' ⚠️ устарела')
+        + ' · рынок: 1 USDT = ' + d.marketRate + ' GRAM'
+      : 'цена TON ещё не получена';
+    st.innerHTML = (d.ready
+      ? '🟢 Работает: <b>1 USDT = ' + d.rate + ' GRAM</b>' + (d.auto ? ' (автокурс, −' + d.discount + '%)' : ' (ручной)') + ', минимум ' + d.min + ' USDT'
+      : '⚪ Выключено — ' + (!d.on ? 'выключатель снят' : !(d.rate > 0) ? (d.auto ? 'нет свежей цены TON' : 'не задан курс') : 'не задан кошелёк') + '. Кнопки у игроков нет.')
+      + '<br>' + _h(price);
     const un = d.unmatched || [];
     document.getElementById('usdt-unmatched').innerHTML = un.length
       ? '<b>⚠️ Без заявки (' + un.length + '):</b>' + un.map(u => '<div style="margin-top:4px">' + Number(u.usdt_amount) + ' USDT от <code>' + _h(u.sender) + '</code> · '
@@ -998,6 +1010,8 @@ async function loadUsdt() {
 }
 async function saveUsdt() {
   const body = {
+    auto: document.getElementById('usdt-auto').checked,
+    discount: document.getElementById('usdt-discount').value,
     rate: Number(document.getElementById('usdt-rate').value) || undefined,
     wallet: document.getElementById('usdt-wallet').value.trim(),
     min: Number(document.getElementById('usdt-min').value) || undefined,
@@ -1006,6 +1020,12 @@ async function saveUsdt() {
   const r = await api('/admin/usdt', { method:'POST', body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (r.ok) toast('Сохранено'); else toast(d.error || ('Ошибка ' + r.status), false);
+  loadUsdt();
+}
+async function refreshUsdtPrice() {
+  const r = await api('/admin/usdt/refresh-price', { method:'POST', body: '{}' });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) toast('TON = $' + d.price + ' (' + d.src + ')'); else toast(d.error || ('Ошибка ' + r.status), false);
   loadUsdt();
 }
 async function resolveUsdt(txId) {

@@ -1583,7 +1583,7 @@ module.exports = function registerAdminRoutes(app, deps) {
   app.post('/admin/usdt', guard, csrf, async (req, res) => {
     const b = req.body || {};
     const patch = {};
-    for (const k of ['rate', 'wallet', 'min', 'on']) if (b[k] !== undefined) patch[k] = b[k];
+    for (const k of ['rate', 'wallet', 'min', 'on', 'auto', 'discount']) if (b[k] !== undefined) patch[k] = b[k];
     try {
       const cfg = await usdtRepo.setCfg(patch);
       await adminAuth.audit(who(req), 'usdt_cfg', { meta: { by: who(req), ...patch } });
@@ -1593,6 +1593,13 @@ module.exports = function registerAdminRoutes(app, deps) {
     }
   });
 
+  // Обновить цену TON прямо сейчас (иначе — воркер раз в 10 мин).
+  app.post('/admin/usdt/refresh-price', guard, csrf, async (req, res) => {
+    try {
+      const r = await usdtRepo.refreshPrice();
+      res.json({ ok: true, ...r, cfg: await usdtRepo.getCfg() });
+    } catch (e) { res.status(502).json({ error: 'Не удалось получить цену TON: ' + e.message }); }
+  });
   // Несопоставленный перевод разобран (зачислен вручную или возвращён).
   app.post('/admin/usdt/resolve', guard, csrf, async (req, res) => {
     const txId = String((req.body && req.body.txId) || '');

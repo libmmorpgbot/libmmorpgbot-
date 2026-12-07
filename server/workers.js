@@ -40,6 +40,29 @@ let _usdtScanning = false;
 let _usdtFail = 0;
 const _esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
+// Цена TON для автокурса USDT → GRAM (repos/usdt.js). Не обновилась 3 часа —
+// выдача новых заявок закрывается сама; алерт, чтобы это не было тихо.
+const USDT_PRICE_EVERY_MS = Number(process.env.USDT_PRICE_MS || 10 * 60 * 1000);
+let _usdtPriceFail = 0;
+async function refreshUsdtPrice() {
+  try {
+    await usdt.refreshPrice();
+    if (_usdtPriceFail >= 6) await ops.send('alerts', '✅ <b>Цена TON снова обновляется</b> — автокурс USDT работает.').catch(() => {});
+    _usdtPriceFail = 0;
+  } catch (e) {
+    _usdtPriceFail++;
+    console.error('[usdt] price:', e.message);
+    if (_usdtPriceFail === 6 || _usdtPriceFail === 18) {
+      const c = await usdt.getCfg().catch(() => null);
+      if (c && c.auto && c.on) {
+        await ops.alert('usdt.price.stale', `Цена TON не обновляется уже ~${Math.round(_usdtPriceFail * USDT_PRICE_EVERY_MS / 60000)} мин`,
+          'Через 3 часа без цены пополнение USDT закроется само. Можно временно выключить автокурс и задать курс вручную в админке.',
+          { ошибка: e.message.slice(0, 200) }).catch(() => {});
+      }
+    }
+  }
+}
+
 async function scanUsdt({ notifyPlayer } = {}) {
   if (_usdtScanning) return null;
   _usdtScanning = true;
@@ -543,6 +566,8 @@ function start(opts = {}) {
     timers.push(setInterval(() => announceCombo(), COMBO_ANNOUNCE_EVERY_MS));
     timers.push(setInterval(() => scanDeposits(opts), DEPOSIT_EVERY_MS));
     timers.push(setInterval(() => scanUsdt(opts), USDT_EVERY_MS));
+    refreshUsdtPrice();
+    timers.push(setInterval(() => refreshUsdtPrice(), USDT_PRICE_EVERY_MS));
     pollOps(opts);
   } else {
     console.log('[workers] OPS_LIVE выключен — сканирование депозитов и опрос бота не запущены');
@@ -579,4 +604,4 @@ function status() {
   };
 }
 
-module.exports = { start, stop, status, scanDeposits, scanUsdt, reconcile, reconcileItems, maintain, pollOps, paySeasonPrizes, payFrostDaily };
+module.exports = { start, stop, status, scanDeposits, scanUsdt, refreshUsdtPrice, reconcile, reconcileItems, maintain, pollOps, paySeasonPrizes, payFrostDaily };

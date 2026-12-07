@@ -16,8 +16,8 @@
 // (одна транзакция — одна заявка) и idemKey `deposit:usdt:<id>` в ledger
 // (одна заявка — одно начисление).
 //
-// Настройки — kv 'usdt:cfg' (админка, routes/admin2.js): курс (GRAM за 1
-// USDT), адрес TRC-20, минимум, включено ли. Адрес можно задать и env
+// Настройки — kv 'usdt:cfg' (админка, routes/admin2.js): автокурс по цене
+// TON со скидкой или ручной курс, адрес TRC-20, минимум, включено ли. Адрес можно задать и env
 // USDT_TRC20_WALLET.
 
 const crypto = require('crypto');
@@ -41,41 +41,114 @@ const err = (code, msg) => { throw new UsdtError(code, msg); };
 const round = (n, d) => Math.round(Number(n) * 10 ** d) / 10 ** d;
 
 // ── настройки ───────────────────────────────────────────────────────────────
-async function getCfg(db = null) {
-  let c = {};
+// Курс бывает двух видов:
+//   auto (по умолчанию) — по рынку. 1 GRAM = 1 TON, значит за 1 USDT честно
+//     1 / цена TON в $; игроку — на `discount`% меньше (запас на колебания
+//     и комиссии). Цену TON раз в 10 мин обновляет воркер (refreshPrice).
+//   ручной — `rate` из админки, если автокурс выключен.
+// Если автокурс включён, а цена давно не обновлялась (PRICE_STALE_MS), выдача
+// новых заявок закрывается: старая цена при обвале TON — это раздача GRAM.
+const PRICE_KEY = 'usdt:ton_usd';
+const PRICE_STALE_MS = 3 * 3600 * 1000;
+const DISCOUNT_DEFAULT = 12;
+
+async function _kvJson(db, key) {
   try {
-    const { rows } = await query(db, 'SELECT value FROM kv WHERE key = $1', [CFG_KEY]);
-    if (rows.length) c = JSON.parse(rows[0].value) || {};
-  } catch { c = {}; }
+    const { rows } = await query(db, 'SELECT value FROM kv WHERE key = $1', [key]);
+    return rows.length ? (JSON.parse(rows[0].value) || {}) : {};
+  } catch { return {}; }
+}
+async function _kvSet(key, val) {
+  await query(null, `INSERT INTO kv (key, value) VALUES ($1, $2)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [key, JSON.stringify(val)]);
+}
+
+async function getCfg(db = null) {
+  const c = await _kvJson(db, CFG_KEY);
+  const pr = await _kvJson(db, PRICE_KEY);
   const wallet = String(c.wallet || process.env.USDT_TRC20_WALLET || DEFAULT_WALLET).trim();
-  const rate = Number(c.rate) > 0 ? Number(c.rate) : 0;
+  const manualRate = Number(c.rate) > 0 ? Number(c.rate) : 0;
+  const auto = c.auto !== false;
+  const discount = Number.isFinite(Number(c.discount)) && c.discount !== null && c.discount !== '' ? Number(c.discount) : DISCOUNT_DEFAULT;
   const min = Number(c.min) > 0 ? Number(c.min) : 5;
   const on = c.on !== false;
-  return { wallet, rate, min, on, ready: on && rate > 0 && tron.validAddress(wallet) };
+  const tonUsd = Number(pr.price) > 0 ? Number(pr.price) : 0;
+  const priceAt = Number(pr.at) || 0;
+  const priceFresh = tonUsd > 0 && Date.now() - priceAt < PRICE_STALE_MS;
+  const marketRate = tonUsd > 0 ? round(1 / tonUsd, 6) : 0;
+  const rate = auto ? (priceFresh ? round(marketRate * (1 - discount / 100), 4) : 0) : manualRate;
+  return {
+    wallet, rate, manualRate, auto, discount, min, on,
+    tonUsd, priceAt, priceFresh, priceSrc: pr.src || null, marketRate,
+    ready: on && rate > 0 && tron.validAddress(wallet),
+  };
 }
 async function setCfg(patch) {
   const cur = await getCfg();
-  const next = { wallet: cur.wallet, rate: cur.rate, min: cur.min, on: cur.on };
+  const next = { wallet: cur.wallet, rate: cur.manualRate, auto: cur.auto, discount: cur.discount, min: cur.min, on: cur.on };
   if (patch.wallet !== undefined) {
     const w = String(patch.wallet || '').trim();
-    if (w && !tron.validAddress(w)) err('bad_wallet', 'Неверный адрес TRC-20 (начинается с T, 34 символа)');
+    if (w && !tron.validAddress(w)) err('bad_wallet', 'Неверный адрес TRC-20 (проверьте каждый символ)');
     next.wallet = w;
   }
-  if (patch.rate !== undefined) {
+  if (patch.rate !== undefined && patch.rate !== null && patch.rate !== '') {
     const r = Number(patch.rate);
     if (!(r > 0) || r > 1e6) err('bad_rate', 'Курс — число больше нуля');
     next.rate = round(r, 8);
   }
-  if (patch.min !== undefined) {
+  if (patch.auto !== undefined) next.auto = !!patch.auto;
+  if (patch.discount !== undefined && patch.discount !== null && patch.discount !== '') {
+    const d = Number(patch.discount);
+    if (!(d >= 0 && d <= 50)) err('bad_discount', 'Скидка от рынка — от 0 до 50%');
+    next.discount = round(d, 2);
+  }
+  if (patch.min !== undefined && patch.min !== null && patch.min !== '') {
     const m = Number(patch.min);
     if (!(m >= 1) || m > MAX_USDT) err('bad_min', 'Минимум — от 1 USDT');
     next.min = round(m, 2);
   }
   if (patch.on !== undefined) next.on = !!patch.on;
-  await query(null, `INSERT INTO kv (key, value) VALUES ($1, $2)
-    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [CFG_KEY, JSON.stringify(next)]);
+  if (!next.auto && !(next.rate > 0)) err('bad_rate', 'Автокурс выключен — задайте курс вручную');
+  await _kvSet(CFG_KEY, next);
   return getCfg();
 }
+
+// Цена TON в долларах: TonAPI (им уже читаются TON-депозиты), запасной —
+// CoinGecko. Цена вне 0.01–1000 $ — сбой источника, не рынок.
+async function _fetchJson(url, headers = {}) {
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch(url, { headers, signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(tm); }
+}
+const _sane = (p) => Number.isFinite(p) && p > 0.01 && p < 1000;
+async function fetchTonUsd() {
+  const errs = [];
+  try {
+    const base = process.env.TONAPI_BASE || 'https://tonapi.io';
+    const key = process.env.TONAPI_KEY || '';
+    const d = await _fetchJson(`${base}/v2/rates?tokens=ton&currencies=usd`, key ? { Authorization: `Bearer ${key}` } : {});
+    const p = Number(d && d.rates && (d.rates.TON || d.rates.ton) && (d.rates.TON || d.rates.ton).prices && ((d.rates.TON || d.rates.ton).prices.USD || (d.rates.TON || d.rates.ton).prices.usd));
+    if (_sane(p)) return { price: p, src: 'tonapi' };
+    errs.push('tonapi: bad price');
+  } catch (e) { errs.push('tonapi: ' + e.message); }
+  try {
+    const d = await _fetchJson('https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd');
+    const p = Number(d && d['the-open-network'] && d['the-open-network'].usd);
+    if (_sane(p)) return { price: p, src: 'coingecko' };
+    errs.push('coingecko: bad price');
+  } catch (e) { errs.push('coingecko: ' + e.message); }
+  throw new Error(errs.join('; '));
+}
+async function refreshPrice() {
+  const r = await fetchTonUsd();
+  await _kvSet(PRICE_KEY, { price: r.price, src: r.src, at: Date.now() });
+  return r;
+}
+
 // То, что видит игрок: курс и минимум, без адреса — его выдаёт заявка.
 async function publicInfo(db = null) {
   const c = await getCfg(db);
@@ -213,5 +286,5 @@ async function expireStale(db = null) {
     WHERE status = 'expired' AND tx_id IS NULL AND created_at < now() - ($1 || ' milliseconds')::interval`, [String(MATCH_GRACE_MS + 3600000)]);
 }
 
-module.exports = { getCfg, setCfg, publicInfo, createIntent, scanOnce, expireStale, UsdtError,
+module.exports = { getCfg, setCfg, publicInfo, fetchTonUsd, refreshPrice, PRICE_STALE_MS, createIntent, scanOnce, expireStale, UsdtError,
   INTENT_TTL_MS, MATCH_GRACE_MS };
