@@ -5748,10 +5748,11 @@ function enterPowerSave() {
   if (_psOn || !player) return;
   _psOn = true;
   _ps = { start: Date.now(), kills: 0, xp: 0, gold: 0, nexum: 0, gram: 0, deaths: 0, wasDead: state === 'dead',
-    lvl0: player.level || 1, drops: new Map() };
+    lvl0: player.level || 1, drops: new Map(), msgs: [] };
   let ov = document.getElementById('ps-ov');
   if (!ov) { ov = document.createElement('div'); ov.id = 'ps-ov'; document.body.appendChild(ov); }
   ov.innerHTML = `<div class="ps-wrap" id="ps-wrap">
+      <div id="ps-events" class="ps-events"></div>
       <div class="ps-title">🌙 ${t('psTitle')}</div>
       <div id="ps-time" class="ps-time">0${t('psM')}</div>
       <div id="ps-status" class="ps-status"></div>
@@ -5878,8 +5879,73 @@ function psOnReward(d) {
   if (d.normStone) _psAddDrop('norm_stone', d.normStone);
   if (d.blessStone) _psAddDrop('bless_stone', d.blessStone);
 }
+// ── События над заголовком ─────────────────────────────────────────────────
+// Где сейчас снеговик (Мороз), какие события начнутся в ближайшие
+// _PS_EVT_SOON_MS или уже идут, и последние объявления игры (плашка сверху,
+// showEventBossBanner) — сама плашка под чёрным окном не видна.
+const _PS_EVT_SOON_MS = 30 * 60 * 1000;
+const _PS_EVT_LIVE_MAX_MS = 15 * 60 * 1000;
+const _PS_MSG_TTL_MS = 10 * 60 * 1000;
+function _psSchedEvents() {
+  const list = [];
+  const add = (title, days, hours, win) => {
+    if (!Array.isArray(days) || !Array.isArray(hours)) return;
+    list.push({ title, days, hours, win: Math.min(win || 0, _PS_EVT_LIVE_MAX_MS) });
+  };
+  try {
+    add('snowRushTitle', SNOW_RUSH_DAYS_MSK, [SNOW_RUSH_HOUR_MSK], SNOW_RUSH_MS);
+    add('worldBossTab', WORLD_BOSS_DAYS_MSK, WORLD_BOSS_HOURS_MSK, 10 * 60 * 1000);
+    add('race10Tab', RACE10_DAYS_MSK, RACE10_HOURS_MSK, 5 * 60 * 1000);
+    add('a3Tab', ARENA3_DAYS_MSK, ARENA3_HOURS_MSK, ARENA3_WINDOW_MS);
+    add('guildWarTab', GUILD_WAR_DAYS_MSK, GUILD_WAR_HOURS_MSK, GUILD_WAR_WINDOW_MS);
+    add('tournamentTab', TOURNAMENT_DAYS_MSK, TOURNAMENT_HOURS_MSK, TOURNAMENT_WINDOW_MS);
+  } catch (_) { /* расписание не загружено — просто без него */ }
+  return list;
+}
+function psOnBanner(text) {
+  if (!_psOn || !_ps || !text) return;
+  _ps.msgs.unshift({ text: String(text), at: Date.now() });
+  if (_ps.msgs.length > 3) _ps.msgs.length = 3;
+  _psRenderEvents();
+}
+function _psRenderEvents() {
+  const box = document.getElementById('ps-events');
+  if (!box || !_ps) return;
+  const now = Date.now();
+  const lines = [];
+  // Снеговик Мороза — пока жив, с локацией.
+  try {
+    const st = typeof _frostStatus !== 'undefined' ? _frostStatus : null;
+    if (st && st.aliveFloor && typeof _frostLocName === 'function') {
+      lines.push({ cls: 'ps-ev-hot', text: tVars('psSnowmanAt', { loc: _frostLocName(st.aliveFloor) }) });
+    }
+  } catch (_) {}
+  // Расписание: скоро начнётся или уже идёт.
+  if (typeof nextEventStartAt === 'function') {
+    _psSchedEvents().forEach(ev => {
+      const name = t(ev.title);
+      const cur = ev.win > 0 ? nextEventStartAt(ev.days, ev.hours, now - ev.win) : 0;
+      const live = ev.title === 'snowRushTitle' && typeof _snowRush !== 'undefined' && _snowRush
+        ? !!_snowRush.active : (cur && cur <= now);
+      if (live) { lines.push({ cls: 'ps-ev-hot', text: tVars('psEvtLive', { name }) }); return; }
+      const at = nextEventStartAt(ev.days, ev.hours, now);
+      if (at && at - now <= _PS_EVT_SOON_MS) {
+        lines.push({ cls: 'ps-ev-soon', text: tVars('psEvtSoon', { name, m: Math.max(1, Math.ceil((at - now) / 60000)) }) });
+      }
+    });
+  }
+  // Последние объявления — не дублируя уже показанную строку снеговика.
+  _ps.msgs = _ps.msgs.filter(m => now - m.at < _PS_MSG_TTL_MS);
+  _ps.msgs.forEach(m => {
+    const ago = Math.floor((now - m.at) / 60000);
+    lines.push({ cls: 'ps-ev-msg', text: m.text + (ago > 0 ? ` · ${ago}${t('psM')}` : '') });
+  });
+  const html = lines.map(l => `<div class="ps-ev ${l.cls}">${_escHtml(l.text)}</div>`).join('');
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
 function _psRender() {
   if (!_psOn || !_ps) return;
+  _psRenderEvents();
   const dead = state === 'dead';
   if (dead && !_ps.wasDead) _ps.deaths++;
   _ps.wasDead = dead;
@@ -5897,7 +5963,8 @@ function _psRender() {
   const perH = v => _psFmtNum(v / hours);
   if (el('ps-stats')) {
     const c = (ico, v, l, h) => `<div class="ps-cell"><div class="ps-v">${v}</div><div class="ps-l">${ico} ${l}</div><div class="ps-h">${h != null ? `${h} ${t('psPerHour')}` : '&nbsp;'}</div></div>`;
-    el('ps-stats').innerHTML = c('✨', _psFmtNum(_ps.xp), t('psXp'), perH(_ps.xp))
+    el('ps-stats').innerHTML = c('⚔', _psFmtNum(_ps.kills), t('psKills'), perH(_ps.kills))
+      + c('✨', _psFmtNum(_ps.xp), t('psXp'), perH(_ps.xp))
       + c('🪙', _psFmtNum(_ps.gold), t('psGold'), perH(_ps.gold))
       + c('🗽', _psFmtNum(_ps.nexum), 'Liberty', perH(_ps.nexum));
   }
@@ -6544,6 +6611,7 @@ function onSnowmanStatus(st) {
   if (Number.isFinite(st.now)) _frostClockSkew = st.now - Date.now();
   _frostStatus = st;
   _frostRenderTimer();
+  if (_psOn) _psRenderEvents();
 }
 
 function onSnowmanSpawned({ floor }) {
@@ -12769,6 +12837,7 @@ function updateEventBossHpBar() {
 }
 
 function showEventBossBanner(text, color) {
+  if (typeof psOnBanner === 'function') psOnBanner(text);
   clearInterval(_evtBossTick);
   _evtBossTick = null;
   _evtBossSpawnAt = 0;
