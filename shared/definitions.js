@@ -1144,6 +1144,15 @@ const FEAR_MAX_WAVE = 59;
 // Номер этажа Страха — server/game/floors.js берёт его отсюда (FLOOR_IDS.fear),
 // а клиент по нему узнаёт, что стоит в Страхе (лавовый пол, js/game.js).
 const FEAR_FLOOR_ID = 11;
+// Этажи событий, с которых можно выйти кнопкой «Выйти» (HUD, js/ui.js
+// drawEventExitButton; сервер — 'eventLeave', server/handlers2/modes.js).
+// Номера — FLOOR_IDS из server/game/floors.js: guildWar 6, arena 8 (мировой
+// босс), pvpArena 9 (3х3), race10 10 (Кровавая Башня), fear 11 (Страх и
+// Логово), coop 12, farmZone2 13 (Элитная фарм-зона), tournament 16.
+// Выход идёт через returnToHub → forceFloor → modes.leaveInstanceFloor —
+// тот же путь, что у камня телепорта: забег честно снимается, напарника
+// отпускают, в 3х3 и турнире это поражение.
+const EVENT_EXIT_FLOORS = [6, 8, 9, 10, FEAR_FLOOR_ID, 12, 13, 16];
 
 // ── Сотрудничество (Coop) event ──────────────────────────────────────────────
 // A private, 2-player-only co-op climb (server/game/dungeon.js's `coop`
@@ -5927,6 +5936,7 @@ function helperFeedPlan(level, xp, n) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
+  EVENT_EXIT_FLOORS,
   TILE, WALL, FLOOR, ENEMY_AOI_R, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, calcGoldDrop,
   xpAtLevel, goldAtLevel, xpToNext, xpTotalAt,
   EMPOWER_LEVEL, EMPOWER_BONUS_SP, EMPOWER_COST, EMPOWER_MAX, EMPOWER_TIERS,

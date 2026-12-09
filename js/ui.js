@@ -5700,11 +5700,46 @@ function drawPowerSaveButton() {
   const disp = show ? 'flex' : 'none';
   if (b.style.display !== disp) b.style.display = disp;
   if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
-  if (!show) return;
-  const left = st.offsetLeft + 'px', top = (st.offsetTop - st.offsetHeight - 10) + 'px';
+  if (show) {
+    const left = st.offsetLeft + 'px', top = (st.offsetTop - st.offsetHeight - 10) + 'px';
+    if (b.style.left !== left) b.style.left = left;
+    if (b.style.top !== top) b.style.top = top;
+    if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
+  }
+  drawEventExitButton();
+}
+// 🚪 «Выйти» — справа от 🌙, только на этаже события (EVENT_EXIT_FLOORS,
+// shared/definitions.js). Сервер сам решает, можно ли ('eventLeave').
+function _onEventFloor() {
+  return typeof EVENT_EXIT_FLOORS !== 'undefined' && typeof dungeonLvl !== 'undefined'
+    && !!dungeon && EVENT_EXIT_FLOORS.includes(dungeonLvl);
+}
+function drawEventExitButton() {
+  const ps = document.getElementById('ps-btn');
+  let b = document.getElementById('evt-exit-btn');
+  const show = !!ps && ps.style.display !== 'none' && _onEventFloor();
+  if (!show) { if (b && b.style.display !== 'none') b.style.display = 'none'; return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'evt-exit-btn';
+    b.textContent = '🚪 ' + t('evtExitBtn');
+    b.onclick = _askEventExit;
+    ps.parentNode.insertBefore(b, ps);
+  }
+  if (b.style.display !== 'flex') b.style.display = 'flex';
+  const left = ((parseFloat(ps.style.left) || ps.offsetLeft) + ps.offsetWidth + 8) + 'px';
+  const top = ps.style.top || (ps.offsetTop + 'px');
   if (b.style.left !== left) b.style.left = left;
   if (b.style.top !== top) b.style.top = top;
-  if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
+}
+async function _askEventExit() {
+  if (!_onEventFloor()) return;
+  // В 3х3 и турнире уход — поражение; в остальных пропадает прогресс забега.
+  const pvp = dungeonLvl === 9 || dungeonLvl === 16;
+  const ok = typeof gameConfirm === 'function'
+    ? await gameConfirm(t(pvp ? 'evtExitAskPvp' : 'evtExitAsk'), { ok: t('evtExitBtn'), danger: true })
+    : true;
+  if (ok && _onEventFloor() && typeof netEventLeave === 'function') netEventLeave();
 }
 // 👻 Невидимка админа — над 🌙, только у админа (adminState, js/network.js).
 function drawAdminInvisButton() {

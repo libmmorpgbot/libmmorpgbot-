@@ -148,7 +148,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
   // tournament.js's to own — Room.js and this file need them too, so all
   // three live in shared/definitions.
   const { FEAR_MAX_WAVE, TOURNAMENT_MIN_LEVEL, TOURNAMENT_SIZE,
-    BOSS_LAIR_LEVELS, BOSS_LAIR_MIN_LEVEL, BOSS_LAIR_DAILY_KILLS, bossLairUnlocked } = require('../../shared/definitions');
+    BOSS_LAIR_LEVELS, BOSS_LAIR_MIN_LEVEL, BOSS_LAIR_DAILY_KILLS, bossLairUnlocked, EVENT_EXIT_FLOORS } = require('../../shared/definitions');
   const progression = require('../db/repos/progression');
   const { playerParty, safeTimeout } = deps;
   const { _pvpEliminate, _pvpFrozen, _returnToHub } = modes;
@@ -865,6 +865,22 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       if (!g) return;
       const spot = _returnToHub(s.socket.id);
       s.socket.emit('guildBossOut', { reason: 'left', level: g.level, x: spot?.x, y: spot?.y });
+    });
+
+    // «Выйти» на этаже события (кнопка в HUD, drawEventExitButton, js/ui.js).
+    // Только с этажей EVENT_EXIT_FLOORS — с любого другого это был бы
+    // бесплатный камень телепорта (useTeleportStone стоит денег). Уход
+    // посреди забега — не обход правил: returnToHub идёт через forceFloor →
+    // modes.leaveInstanceFloor, ровно как камень телепорта, и снимает забег
+    // (Башня/3х3 — выбыл, турнир — техническое поражение, Сотрудничество и
+    // Элитная зона — напарников отпускают, попытка не возвращается).
+    safeOn('eventLeave', () => {
+      if (!s.authed || !s.room) return;
+      if (!EVENT_EXIT_FLOORS.includes(s.floor)) {
+        return _refuse('eventLeave', { floor: s.floor });
+      }
+      const spot = _returnToHub(s.socket.id);
+      if (spot) s.socket.emit('deathBattleReturned', spot);
     });
 
     // Sent once the player closes the fear result modal — same reasoning as

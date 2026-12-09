@@ -5269,6 +5269,9 @@ function _initReturnHandler(s) {
   });
 }
 
+// «Выйти» с этажа события — server/handlers2/modes.js 'eventLeave'.
+function netEventLeave() { if (socket?.connected) socket.emit('eventLeave'); }
+
 function netArena3Register()   { if (socket?.connected) socket.emit('arena3Register'); }
 function netArena3Unregister() { if (socket?.connected) socket.emit('arena3Unregister'); }
 function netArena3Sync()       { if (socket?.connected) socket.emit('arena3Sync'); }
