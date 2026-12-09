@@ -841,15 +841,16 @@ function _isRangedSingleTargetSkill(cls, key, advActive) {
   return false;
 }
 
-// Return direction toward locked target or nearest enemy; fall back to joystick if active
+// Направление удара/навыка. Порядок: выбранная цель (игрок в ПК или моб) →
+// джойстик → ближайший видимый враг → куда смотрит герой.
+// Раньше джойстик стоял ПЕРВЫМ: при игре «перебежкой» (бежишь от моба и
+// жмёшь навык) удар уходил по направлению бега, то есть в пустоту, хотя
+// цель была выбрана. Урон по направлению считает _skillDirMult — мимо
+// направления он просто никого не задевает. Джойстик теперь решает только
+// когда цели нет. A locked target still out of line of sight is not
+// something to aim at — same reasoning as the auto-attack "prefer locked
+// target" fix in js/game.js.
 function nearestEnemyDir() {
-  const jl = Math.hypot(joy.dx, joy.dy);
-  if (jl > 0.25) return { dx: joy.dx / jl, dy: joy.dy / jl };
-  // A locked target still out of line of sight is not something to aim at —
-  // same reasoning as the auto-attack "prefer locked target" fix in
-  // js/game.js: without this check a stale lock (target walked behind a
-  // wall or far off) kept getting aimed at instead of falling through to
-  // the nearest actually-visible enemy below.
   if ((pvpMode || isWarEnemyId(targetId)) && targetIsPlayer && targetId) {
     const op = otherPlayers.get(targetId);
     if (op && (op.hp || 0) > 0 && op.x != null && hasLOS(player.x, player.y, op.x, op.y)) {
@@ -862,23 +863,29 @@ function nearestEnemyDir() {
     const len = Math.max(1, dist(_lt.x, _lt.y, player.x, player.y));
     return { dx: (_lt.x - player.x) / len, dy: (_lt.y - player.y) / len };
   }
+  const jl = Math.hypot(joy.dx, joy.dy);
+  if (jl > 0.25) return { dx: joy.dx / jl, dy: joy.dy / jl };
   let closest = null, closestD = Infinity;
+  const _leash = _autoCastLeashed();
   serverEnemies.forEach(e => {
     if ((e.hp || 0) <= 0) return;
+    if (_leash && !_inAutoLeash(e.x, e.y, e.size)) return;
     if (!hasLOS(player.x, player.y, e.x, e.y)) return;
     const d = dist(e.x, e.y, player.x, player.y);
     if (d < closestD) { closestD = d; closest = e; }
   });
   if (pvpMode || clanWarEnemies.size) {
-    otherPlayers.forEach((op) => {
+    otherPlayers.forEach((op, id) => {
       if ((op.hp || 0) <= 0 || op.x == null) return;
       if (!pvpMode && !isWarEnemy(op)) return;
+      if (typeof _openWorldAllyUnselectable === 'function' && _openWorldAllyUnselectable(id)) return;
       if (!hasLOS(player.x, player.y, op.x, op.y)) return;
       const d = dist(op.x, op.y, player.x, player.y);
       if (d < closestD) { closestD = d; closest = op; }
     });
   }
-  if (!closest) return { dx: 1, dy: 0 };
+  // Никого — туда, куда смотрит герой (раньше всегда вправо).
+  if (!closest) return _facingVec();
   const len = Math.max(1, closestD);
   return { dx: (closest.x - player.x) / len, dy: (closest.y - player.y) / len };
 }
@@ -1440,7 +1447,7 @@ function _dispatchSkillEffect(cls, sk) {
           pvpTgt.op.stunTimer = stunDur;
           netPvpSkillCC(pvpTgt.id, 'stun', stunDur);
         } else {
-          const tgt = nearestEnemy();
+          const tgt = _lockedEnemy() || nearestEnemy();
           if (tgt) { tgt.stunTimer = stunDur; netSkillStun(tgt.id, stunDur); }
         }
         dmgNum(player.x, player.y - 40, '⚡ Урон молнии!', '#f5c542');

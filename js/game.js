@@ -480,6 +480,17 @@ function _outsideRoom(e, room) {
   const etx = Math.floor(e.x / TILE), ety = Math.floor(e.y / TILE);
   return etx < room.x || etx >= room.x + room.size || ety < room.y || ety >= room.y + room.size;
 }
+// Фильтр комнаты для автоцели. В АВТО с кругом (_autoLeashOn) границу и так
+// задаёт круг, а квадраты «комнат» на открытых картах невидимы и мельче
+// круга: монстры в круге, но в соседнем квадрате, для АВТО не существовали —
+// «вокруг зоны есть монстры, а он к ним не бежит, в одних зонах так, в
+// других нормально» (зависело от того, как нарезаны квадраты на карте).
+// Видимый монстр в круге — цель всегда; за стеной — по-прежнему только
+// своей комнаты, чтобы не упираться в стену, ломясь в соседнюю.
+function _autoRoomBlocked(e, room, los) {
+  if (!_outsideRoom(e, room)) return false;
+  return !(los && _autoLeashOn());
+}
 
 // Ближайший живой монстр внутри круга АВТО (те же отсевы, что у поиска
 // цели в блоке атаки, update()). Видимые — в первую очередь.
@@ -492,8 +503,8 @@ function _autoPickInLeash() {
   serverEnemies.forEach(e => {
     if ((e.hp || 0) <= 0 || _gwTowerUnselectable(e)) return;
     if (!_inAutoLeash(e.x, e.y, e.size)) return;
-    if (_outsideRoom(e, pRoom)) return;
     const los = hasLOS(player.x, player.y, e.x, e.y);
+    if (_autoRoomBlocked(e, pRoom, los)) return;
     if (bestLos && !los) return;
     const dx = e.x - player.x, dy = e.y - player.y, d2 = dx * dx + dy * dy;
     if ((los && !bestLos) || d2 < bestD2) { best = e; bestD2 = d2; bestLos = los; }
@@ -645,7 +656,12 @@ function update(dt, realDt) {
         // boundary, tiny input jitter would otherwise flip facing (and
         // restart the run animation) every frame. The new angle must move
         // clearly past the current sector's edge before facing switches.
-        player.facing = facing8FromDelta(inp.dx, inp.dy, player.facing);
+        // Пока идёт замах по цели — смотрим на цель, а не по ходу бега:
+        // при игре перебежкой удар/выстрел иначе визуально уходил «в воздух».
+        const _pa = player.atkAnimTimer > 0 ? player.pendingAttack : null;
+        const _paEnt = _pa ? (_pa.isPlayer ? otherPlayers.get(_pa.socketId) : serverEnemiesMap.get(_pa.id)) : null;
+        if (_paEnt && _paEnt.x != null) faceTowards(_paEnt.x, _paEnt.y);
+        else player.facing = facing8FromDelta(inp.dx, inp.dy, player.facing);
       } else if (player._skillChase) {
         // A single-target skill (Q/W — see _isRangedSingleTargetSkill,
         // js/player.js) was pressed against a target too far away to cast
@@ -1004,7 +1020,7 @@ function update(dt, realDt) {
     if (!closest) {
       const _pRoom = _getRoomAt(player.x, player.y);
       const _leash = _autoLeashOn();
-      let closestD2 = Infinity;
+      let closestD2 = Infinity, closestLos = false;
       serverEnemies.forEach(e => {
         // Own castle excluded the same reason the ally exclusion just below
         // exists for: the server refuses a hit on it either way ('own_tower',
@@ -1016,10 +1032,15 @@ function update(dt, realDt) {
         if (_leash && !_inAutoLeash(e.x, e.y, e.size)) return;
         // When player is inside a room, only target enemies in that same room
         // (кроме тех, кто уже бьётся рядом — _outsideRoom/_roomExempt).
-        if (_outsideRoom(e, _pRoom)) return;
+        // Видимые — в первую очередь (как _autoPickInLeash). Раньше брался
+        // просто ближайший, даже за стеной: погоня шла к нему по прямой,
+        // упиралась в стену, а видимый монстр чуть дальше стоял нетронутым.
+        const los = hasLOS(player.x, player.y, e.x, e.y);
+        if (_autoRoomBlocked(e, _pRoom, los)) return;
+        if (closestLos && !los) return;
         const dx = e.x - player.x, dy = e.y - player.y;
         const d2 = dx * dx + dy * dy;
-        if (d2 < closestD2) { closestD2 = d2; closest = e; closestIsPlayer = false; }
+        if ((los && !closestLos) || d2 < closestD2) { closestD2 = d2; closest = e; closestIsPlayer = false; closestLos = los; }
       });
       if (pvpMode || clanWarEnemies.size) {
         otherPlayers.forEach((op, id) => {
@@ -1052,7 +1073,7 @@ function update(dt, realDt) {
       const _pRoom = _getRoomAt(player.x, player.y);
       if (_pRoom) {
         const _lt = serverEnemiesMap.get(targetId);
-        if (_lt && (_lt.hp || 0) > 0 && _outsideRoom(_lt, _pRoom)) {
+        if (_lt && (_lt.hp || 0) > 0 && _autoRoomBlocked(_lt, _pRoom, hasLOS(player.x, player.y, _lt.x, _lt.y))) {
           targetId = null; targetIsPlayer = false;
         }
       }
