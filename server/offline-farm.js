@@ -35,7 +35,7 @@ const {
   offlineFarmLocations, offlineFarmLocation, offlineFarmRate,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonTicketPeriodOn,
   FARM_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, GRAM_DROP_CHANCE, GRAM_PER_LEVEL,
-  clanBonusOf, oreDropChance, CRAFT_MATS, NEWBIE_BUFF, seasonDayKey,
+  clanBonusOf, oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, seasonDayKey,
 } = require('../shared/definitions');
 
 // Тот же генератор, что у онлайн-наград (handlers2/world.js): бросок решает,
@@ -244,8 +244,9 @@ function simulate(loc, snap, kills, bonus = {}) {
     if (rand() < 0.30) gold += m.gold;                     // calcGoldDrop
     for (const d of (rollTable([], m) || [])) push(d);
     rollOre(m);
-    // Второй бросок — таблица зоны И руда, как rollOre в онлайне.
-    if (extraRoll > 0 && rand() * 100 < extraRoll) {
+    // Доп. броски — таблица зоны И руда, как в онлайне (extraDropRolls:
+    // полные 100% — гарантированный бросок, остаток — шанс ещё одного).
+    for (let n = extraDropRolls(extraRoll, rand); n > 0; n--) {
       for (const d of (rollTable([], m) || [])) push(d);
       rollOre(m);
     }

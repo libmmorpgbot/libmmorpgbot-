@@ -3208,6 +3208,19 @@ function oreDropChance(monsterLevel) {
   return Number(monsterLevel) >= ORE_MIN_LEVEL ? ORE_DROP_CHANCE : 0;
 }
 
+// Бонус к дропу (VIP + надетое + сезонный билет), в процентах -> сколько
+// ДОПОЛНИТЕЛЬНЫХ бросков по таблице зоны и руде дать за это убийство.
+// Каждые полные 100% — гарантированный бросок, остаток — шанс ещё одного:
+// 350% = 3 броска + 50% на четвёртый. Раньше бонус был шансом ОДНОГО броска,
+// и всё выше 100% молча пропадало (у игрока с 350% руды было столько же,
+// сколько у игрока со 100%).
+function extraDropRolls(pct, rnd = Math.random) {
+  const p = Number(pct);
+  if (!(p > 0)) return 0;
+  const full = Math.floor(p / 100);
+  return full + (rnd() * 100 < p - full * 100 ? 1 : 0);
+}
+
 // Какая руда нужна на руну этой редкости. Своя на каждую — ради легендарной
 // руны надо пройти всю лесенку переплавки.
 const RUNE_ORE_OF = {
@@ -6008,7 +6021,7 @@ if (typeof module !== 'undefined') module.exports = {
   RUNE_QUALITIES, RUNE_QUALITY_COLOR,
   RUNE_QUALITY_NAME, RUNE_QUALITY_WEIGHT, RUNE_STAT_PCT, RUNE_ARMOR_STATS,
   RUNE_WEAPON_STATS, RUNE_STAT_NAME, RUNE_CRAFT_RECIPES,
-  ORE_DROP_CHANCE, ORE_MIN_LEVEL, oreDropChance, RUNE_ORE_OF, RUNE_ORE_COST,
+  ORE_DROP_CHANCE, ORE_MIN_LEVEL, oreDropChance, extraDropRolls, RUNE_ORE_OF, RUNE_ORE_COST,
   runeKindOf, runeRarityOf, runeCatalogId, runeStatPct, runeQualityPool,
   rollRuneQuality, rollRuneStats, rerollRuneLine, runeBonusTotals, runeIconOf,
   runeSocketsOf, runeKindForSlot,

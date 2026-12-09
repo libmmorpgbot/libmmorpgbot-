@@ -46,7 +46,7 @@ const {
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
-  oreDropChance, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
+  oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
   STICKER_DEF, STICKER_COOLDOWN_MS,
   THRONE_ENTRY_CODEX, THRONE_LEGENDARY_DROP_MULT,
 } = require('../../shared/definitions');
@@ -657,8 +657,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
     const extra = bonus + ticket;
     // Во всех зонах, а не только в коридорах: фарм-зоны и подземелье раньше
     // были исключены, и бонус из панели там молча не значил ничего.
-    // Второй бросок идёт по таблице той же зоны (rollTable выше) и по руде.
-    if (extra > 0 && rand() * 100 < extra) {
+    // Доп. броски идут по таблице той же зоны (rollTable выше) и по руде.
+    // Каждые полные 100% бонуса — гарантированный бросок, остаток — шанс
+    // ещё одного (extraDropRolls): 350% — это 3-4 броска, а не один.
+    for (let n = extraDropRolls(extra, rand); n > 0; n--) {
       out.items.push(...throneCut(rollTable([]) || []));
       rollOre();
     }
