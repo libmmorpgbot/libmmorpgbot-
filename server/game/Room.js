@@ -4,7 +4,7 @@ const { TILE, WALL } = require('./dungeon');
 const { floorEntry, FLOOR_IDS } = require('./floors');
 const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, rollEventBossDrops,
         ENEMY_AOI_R, enhanceBonus, passiveBonusTotal, skillCooldownFloorMs, skillMaxHitsPerTarget, pvpDamageMult,
-        PVP_CP_MULT, CP_REGEN_DELAY_MS, CP_REGEN_PCT_PER_SEC,
+        PVP_CP_MULT, lowCpHasteMult, CP_REGEN_DELAY_MS, CP_REGEN_PCT_PER_SEC,
         ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel,
         monsterColorAtLevel, xpAtLevel, goldAtLevel, armIndexForLevel, ARM_OFFSETS, roomsInArm,
         GUILD_WAR_TOWER_HP, PASSIVE_MAX_LEVEL, PASSIVE_COMMON_DEF, ITEM_DEF,
@@ -5014,6 +5014,8 @@ class Room {
     // навычного: два источника ускорения складываются, как и два источника
     // атаки выше.
     if (p._petBuffUntil > now && p._petBuffHaste > 1) as *= p._petBuffHaste;
+    // Танк и Рыцарь Смерти: ЦП ниже половины — удары вдвое чаще.
+    as *= lowCpHasteMult(p.type, p.cp, this._maxCpOf(p));
     return as;
   }
 

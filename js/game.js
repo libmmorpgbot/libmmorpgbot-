@@ -1099,7 +1099,10 @@ function update(dt, realDt) {
         targetId = closestIsPlayer ? closest._socketId : closest.id;
         targetIsPlayer = closestIsPlayer;
       }
-      const _as = player.atkSpeed || player.charDef.atkSpeed;
+      // Танк и Рыцарь Смерти: ЦП ниже половины — замах вдвое чаще (то же
+      // правило, что Room._attackRate на сервере, lowCpHasteMult).
+      const _as = (player.atkSpeed || player.charDef.atkSpeed)
+        * (typeof lowCpHasteMult === 'function' ? lowCpHasteMult(player.type, player.cp, player.maxCp) : 1);
       // Пол — зеркало серверного, и он намеренно КРОШЕЧНЫЙ. Настоящий предел
       // сервер считает от скорости атаки этого же игрока (Room.
       // _attackMinGapMs), то есть ровно от той величины, из которой получен

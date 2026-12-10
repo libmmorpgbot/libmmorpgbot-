@@ -4530,6 +4530,21 @@ const STICKER_COOLDOWN_MS = 2500;
 // CP_REGEN_DELAY_MS по игроку не попадал другой игрок, — CP_REGEN_PCT_PER_SEC
 // от максимума в секунду; после смерти и на входе в PvP-режим — сразу полный.
 const PVP_CP_MULT = 10;
+
+// Танк и Рыцарь Смерти: пока ЦП ниже LOW_CP_HASTE_PCT от максимума, скорость
+// атаки ×LOW_CP_HASTE_MULT. Множитель поверх всего остального (навыки,
+// питомец). Одна функция на сервер (Room._attackRate — он решает, сколько
+// ударов принять) и клиент (js/game.js — темп замаха). cp не число —
+// запас ещё не тронут и полон, как в Room._gainCp.
+const LOW_CP_HASTE_CLASSES = ['lev', 'deathknight'];
+const LOW_CP_HASTE_PCT = 0.5;
+const LOW_CP_HASTE_MULT = 2;
+function lowCpHasteMult(type, cp, maxCp) {
+  if (!LOW_CP_HASTE_CLASSES.includes(type)) return 1;
+  const m = Number(maxCp), c = Number(cp);
+  if (!(m > 0) || !Number.isFinite(c)) return 1;
+  return c < m * LOW_CP_HASTE_PCT ? LOW_CP_HASTE_MULT : 1;
+}
 // ── Замедление обычными ударами Танка и Рыцаря Смерти ─────────────────────
 // Каждый обычный удар — +10% замедления цели (монстра или игрока в PvP), до
 // потолка; каждый удар заново ставит 10 секунд. Монстров замедляет сервер
@@ -6001,7 +6016,7 @@ if (typeof module !== 'undefined') module.exports = {
   PASSIVE_MAX_LEVEL, PASSIVE_CLASS_DEF, PASSIVE_COMMON_DEF,
   SKILL_MAX_LEVEL, SKILL_DMG_MULT, skillScaleMult, skillDamageMult,
   SKILL_DEF_IGNORE, skillDefIgnoreOf, skillBuffSecOf, skillTimeLevel,
-  SKILL_BONUS_TYPE, SKILL_BUFF_ATK_PCT_PER_LVL, SKILL_BUFF_ATK_SEC, skillBonusTypeOf, skillBuffAtkOf, pvpDamageMult, STICKER_DEF, STICKER_LIFE_MS, STICKER_COOLDOWN_MS, PVP_CP_MULT, CP_REGEN_DELAY_MS, CP_REGEN_PCT_PER_SEC, SKILL_CD_SEC, skillCooldownFloorMs, skillMaxHitsPerTarget, SKILL_SPEED_MAX_PCT,
+  SKILL_BONUS_TYPE, SKILL_BUFF_ATK_PCT_PER_LVL, SKILL_BUFF_ATK_SEC, skillBonusTypeOf, skillBuffAtkOf, pvpDamageMult, STICKER_DEF, STICKER_LIFE_MS, STICKER_COOLDOWN_MS, PVP_CP_MULT, LOW_CP_HASTE_CLASSES, LOW_CP_HASTE_PCT, LOW_CP_HASTE_MULT, lowCpHasteMult, CP_REGEN_DELAY_MS, CP_REGEN_PCT_PER_SEC, SKILL_CD_SEC, skillCooldownFloorMs, skillMaxHitsPerTarget, SKILL_SPEED_MAX_PCT,
   RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC, RUNEFIGHTER_REGEN_MULT,
   SKILL_STUDY_COST, SKILL_UPGRADE_COST, SKILL_UPGRADE_CHANCE, ADV_SKILL_STUDY_COST,
   ADV_SKILL_UPGRADE_COST, ADV_SKILL_UPGRADE_CHANCE, slotSkillLevel, SKILL_CD_ADV_LEVEL_FLOOR_SEC, SKILL_CD_FIXED_ADV_SEC,
