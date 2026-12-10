@@ -6215,6 +6215,20 @@ canvas { display:block; width:100%; height:100%; }
   color: #fff; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--rc) 85%, #000); text-shadow: none;
 }
 .skn-btn.disabled, .skn-btn:disabled { opacity: .45; filter: grayscale(.5); }
+.skn-btn small s { opacity: .6; font-weight: 600; margin-right: 2px; }
+.skn-sale-rib {
+  position: absolute; top: 0; right: 0; z-index: 1; font-family: 'Fira Sans Condensed', sans-serif; font-size: 11px; font-weight: 900;
+  color: #fff; padding: 2px 7px 2px 9px; border-bottom-left-radius: 10px; text-shadow: 0 1px 1px rgba(0,0,0,.5);
+  background: linear-gradient(180deg, #ff5a4a, #c4202a); box-shadow: 0 0 10px rgba(255,70,50,.6);
+}
+.skn-sale-bar {
+  margin: 0 0 10px; padding: 6px 10px; border-radius: 10px; text-align: center;
+  font-size: 12px; font-weight: 800; color: #ffe6d0; letter-spacing: .2px;
+  background: linear-gradient(90deg, rgba(160,24,24,.15), rgba(210,50,40,.55), rgba(160,24,24,.15));
+  border: 1px solid rgba(255,110,80,.55); box-shadow: 0 0 14px rgba(255,80,50,.25);
+  animation: sknSalePulse 2.4s ease-in-out infinite;
+}
+@keyframes sknSalePulse { 0%, 100% { box-shadow: 0 0 10px rgba(255,80,50,.2); } 50% { box-shadow: 0 0 20px rgba(255,80,50,.5); } }
 .skn-btn.disabled::after { display: none; }
 
 /* карточки коллекции и оружия */
@@ -6320,7 +6334,7 @@ canvas { display:block; width:100%; height:100%; }
 @keyframes sknPulse { 0%, 100% { box-shadow: 0 0 22px var(--rc), 0 0 6px #fff4c8; } 50% { box-shadow: 0 0 38px var(--rc), 0 0 12px #fff4c8; } }
 @keyframes sknFlash { 0% { opacity: .55; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .skn-rays, .skn-embers, .skn-hero-item.main, .skn-banner-name, .skn-btn.x10::after, .skn-card::before, .skn-res-rays, .skn-res.legendary { animation: none !important; }
+  .skn-rays, .skn-embers, .skn-hero-item.main, .skn-banner-name, .skn-btn.x10::after, .skn-card::before, .skn-res-rays, .skn-res.legendary, .skn-sale-bar { animation: none !important; }
 }
 
 /* ── Разбор: фильтры, выбор пачкой, итог снизу ─────────────────────────── */

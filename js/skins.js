@@ -137,6 +137,12 @@ function _bannerShow(b) {
     return _dayPick(own.length ? own : SKINS.filter(s => s.rarity === r));
   }).filter(Boolean);
 }
+// Сколько осталось до конца акции: «3 д 5 ч» / «5 ч 12 мин».
+function _saleLeft(until) {
+  const m = Math.max(1, Math.floor((until - Date.now()) / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+  return d ? tVars('skinsLeftDH', { d, h }) : tVars('skinsLeftHM', { h, m: mm });
+}
 function _gachaHtml() {
   const bal = { nexum: window._nexumBalance || 0, gram: Number(window._gramBalance) || 0 };
   let html = `<details class="skn-info"><summary>${_escHtml(t('skinsHow'))}</summary>${_escHtml(t('skinsInfo'))}</details>`;
@@ -151,7 +157,8 @@ function _gachaHtml() {
     const show = _bannerShow(b);
     const top = Object.keys(b.odds).slice(-1)[0];
     const can1 = !_skinsBusy && bal[b.currency] >= b.cost;
-    const can10 = !_skinsBusy && bal[b.currency] >= b.cost * 10;
+    const cost10 = gachaCost(b, 10), sale = gachaSaleOf(b, 10);
+    const can10 = !_skinsBusy && bal[b.currency] >= cost10;
     const pv = (it, big) => isW ? _wskinIconHtml(it, big ? 112 : 60)
       : _skinPreviewHtml(it.id, big ? 118 : 66, big ? 166 : 92);
     const side = it => it ? `<div class="skn-hero-item" style="--rc:${_skinColor(it.rarity)}">${pv(it, false)}</div>` : '<div></div>';
@@ -168,6 +175,7 @@ function _gachaHtml() {
         <div class="skn-banner-name">${_escHtml(name)}</div>
       </div>
       <div class="skn-banner-body">
+        ${sale ? `<div class="skn-sale-bar">${_escHtml(tVars('skinsSaleFmt', { p: sale.pct, t: _saleLeft(sale.until) }))}</div>` : ''}
         <div class="skn-odds">${Object.entries(b.odds).map(([r, p]) =>
           `<span class="skn-chip" style="--rc:${_skinColor(r)}"><i></i>${_skinRarName(r)} <b>${p}%</b></span>`).join('')}</div>
         <div class="skn-pity">
@@ -176,7 +184,9 @@ function _gachaHtml() {
         </div>
         <div class="skn-btns">
           <button class="skn-btn${can1 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',1)">${t('skinsRoll1')}<small>${fmt(b.cost)} ${cur}</small></button>
-          <button class="skn-btn x10${can10 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',10)">${t('skinsRoll10')}<small>${fmt(b.cost * 10)} ${cur}</small>
+          <button class="skn-btn x10${can10 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',10)">${t('skinsRoll10')}
+            ${sale ? `<span class="skn-sale-rib">−${sale.pct}%</span>` : ''}
+            <small>${sale ? `<s>${fmt(b.cost * 10)}</s> ` : ''}${fmt(cost10)} ${cur}</small>
             <span class="skn-btn-tag" style="--rc:${_skinColor(b.tenGuarantee)}">${_escHtml(tVars('skinsTenGuarFmt', { r: _skinRarName(b.tenGuarantee) }))}</span></button>
         </div>
       </div>
@@ -241,8 +251,9 @@ function gachaRoll(bannerId, count) {
   const b = GACHA_BANNERS[bannerId];
   if (!b) return;
   const bal = b.currency === 'gram' ? (Number(window._gramBalance) || 0) : (window._nexumBalance || 0);
-  if (bal < b.cost * count) {
-    if (typeof _marketToast === 'function') _marketToast(`Нужно ${(b.cost * count).toLocaleString('ru-RU')} ${b.currency === 'gram' ? 'GRAM' : 'Liberty'}`, 'err');
+  const need = gachaCost(b, count);
+  if (bal < need) {
+    if (typeof _marketToast === 'function') _marketToast(`Нужно ${need.toLocaleString('ru-RU')} ${b.currency === 'gram' ? 'GRAM' : 'Liberty'}`, 'err');
     return;
   }
   _skinsBusy = true;

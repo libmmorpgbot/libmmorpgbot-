@@ -4149,6 +4149,22 @@ const GACHA_BANNERS = {
     pity: { rarity: 'legendary', n: 60 }, tenGuarantee: 'epic' },
 };
 
+// Акции на призыв: скидка pct% на крутку ×count за валюту currency, до
+// момента until (мс UTC, не включительно). Цену считает сервер (repos/skins.js
+// roll) — клиент только показывает. 14 декабря — до конца дня по Москве.
+const GACHA_SALES = [
+  { currency: 'gram', count: 10, pct: 30, until: Date.parse('2026-12-14T21:00:00Z') },
+];
+function gachaSaleOf(banner, n, now = Date.now()) {
+  if (!banner) return null;
+  return GACHA_SALES.find(s => s.currency === banner.currency && s.count === n && now < s.until) || null;
+}
+function gachaCost(banner, n, now = Date.now()) {
+  const full = banner.cost * n;
+  const s = gachaSaleOf(banner, n, now);
+  return s ? Math.ceil(full * (100 - s.pct) / 100) : full;
+}
+
 // ── Звёзды экипировки ───────────────────────────────────────────────────────
 // Две одинаковые вещи (тот же id), обе не ниже +ITEM_STAR_MIN_ENHANCE и с
 // равным числом звёзд, скрещиваются: основная +1 звезда, вторая сгорает.
@@ -6532,7 +6548,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_SETS, codexSetById, codexItemMeetsReq, codexTotalBonus, CODEX_MILESTONES,
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
-  SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
+  SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, GACHA_SALES, gachaSaleOf, gachaCost, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
   WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, WSKIN_STATS, wskinBonusFor, WSKIN_PALETTES, wskinRecolorPx, wskinIconPath, skinVisual, parseSkinVisual,
   SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, skinSkillImg, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,

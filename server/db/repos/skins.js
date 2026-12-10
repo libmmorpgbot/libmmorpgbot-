@@ -14,7 +14,7 @@ const items = require('./items');
 const money = require('./money');
 const progression = require('./progression');
 const {
-  SKINS, skinById, SKIN_RARITIES, SKIN_STAR_MAX, SKIN_DUP_REFUND, GACHA_BANNERS,
+  SKINS, skinById, SKIN_RARITIES, SKIN_STAR_MAX, SKIN_DUP_REFUND, GACHA_BANNERS, gachaCost,
   WSKINS, wskinById, WSKIN_DUP_REFUND, WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME,
 } = require('../../../shared/definitions');
 
@@ -136,7 +136,7 @@ async function roll(db, playerId, bannerId, count, { paidWith = null } = {}) {
 
   await items.lockPlayer(db, playerId);
 
-  const cost = paidWith ? paidWith.cost : banner.cost * n;
+  const cost = paidWith ? paidWith.cost : gachaCost(banner, n);   // с учётом акции (GACHA_SALES)
   const currency = paidWith ? paidWith.currency : banner.currency;
   if (!paidWith) {
     const paid = await money.spend(db, playerId, banner.currency, cost, {

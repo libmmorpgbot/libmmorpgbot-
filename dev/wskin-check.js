@@ -38,6 +38,15 @@ const eq = (a, b, n) => ok(a === b, n, `ожидал ${JSON.stringify(b)}, по�
 function pureChecks() {
   console.log('  ── данные и листы ──');
   ok(WSKIN_MODELS.length > 0 && WSKIN_FX.length > 0, `есть модели (${WSKIN_MODELS.length}) и эффекты (${WSKIN_FX.length})`);
+  {   // акция на ×10 за GRAM
+    const G = GACHA_BANNERS, sale = D.GACHA_SALES.find(x => x.currency === 'gram' && x.count === 10);
+    const before = sale.until - 60000, after = sale.until;
+    ok(D.gachaCost(G.armory, 10, before) === Math.ceil(G.armory.cost * 10 * (100 - sale.pct) / 100)
+      && D.gachaCost(G.gram, 10, before) === D.gachaCost(G.armory, 10, before), 'скидка на ×10 за GRAM в оба GRAM-призыва');
+    ok(D.gachaCost(G.armory, 10, after) === G.armory.cost * 10, 'после конца акции ×10 — полная цена');
+    ok(D.gachaCost(G.armory, 1, before) === G.armory.cost && D.gachaCost(G.liberty, 10, before) === G.liberty.cost * 10
+      && D.gachaCost(G.arsenal, 10, before) === G.arsenal.cost * 10, '×1 и призывы за Liberty — без скидки');
+  }
   const ids = WSKINS.map(w => w.id), names = WSKIN_MODELS.map(m => m.name);
   ok(new Set(ids).size === ids.length, 'id скинов оружия не повторяются', ids.filter((x, i) => ids.indexOf(x) !== i).join(', '));
   ok(new Set(names).size === names.length, 'названия моделей не повторяются', names.filter((x, i) => names.indexOf(x) !== i).join(', '));
@@ -179,6 +188,15 @@ async function dbChecks() {
   const resg = await rg;
   ok(resg.ev === 'gachaResult' && resg.d.results.length === 1 && rk(resg.d.results[0].rarity) >= rk('rare'),
     'GRAM-призыв: rare или выше', JSON.stringify(resg.d).slice(0, 160));
+  // Акция ×10 за GRAM (GACHA_SALES): списывается цена со скидкой, ровно она.
+  const c10 = D.gachaCost(g, 10);
+  await money.credit(null, a.pid, 'gram', c10, { reason: 'seed', idemKey: `${TAG}:g10` });
+  const rg10 = reply(a.sock, 'gachaResult');
+  a.sock.emit('gachaRoll', { banner: 'armory', count: 10 });
+  const resg10 = await rg10;
+  const balG = await money.balancesOf(null, a.pid);
+  ok(resg10.ev === 'gachaResult' && resg10.d.results.length === 10 && Number(balG.gram) === 0,
+    `×10 за GRAM списал ${c10} (${D.gachaSaleOf(g, 10) ? 'акция' : 'без акции'})`, JSON.stringify(balG));
   const first = got[0] && got[0].skinId;
   ok(first && await bagQty(a.pid, first) >= 1, 'выпавшее лежит в сумке');
 
