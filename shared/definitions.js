@@ -39,8 +39,8 @@ const CHAR_DEF = {
   // drawClassIconCtx/drawClassBadgeCtx draw these; the old vector `icon`
   // field is gone — nothing else read it once charselect.js/js/ui.js/
   // server/handlers2/social.js were switched over, see their own comments).
-  lev:         { name:'Танк',         iconImg:'/images/classicon/lev.png',         color:'#9aa3ab', baseHP:260, baseAtk:2, baseDef:14, speed:130, atkRange:58,  atkSpeed:1.000, atkType:'melee' },
-  deathknight: { name:'Рыцарь Смерти',iconImg:'/images/classicon/deathknight.png', color:'#7a5c99', baseHP:200, baseAtk:3, baseDef:10, speed:145, atkRange:58,  atkSpeed:1.197, atkType:'melee' },
+  lev:         { name:'Танк',         iconImg:'/images/classicon/lev.png',         color:'#9aa3ab', baseHP:325, baseAtk:3, baseDef:18, speed:130, atkRange:58,  atkSpeed:1.000, atkType:'melee' },
+  deathknight: { name:'Рыцарь Смерти',iconImg:'/images/classicon/deathknight.png', color:'#7a5c99', baseHP:250, baseAtk:4, baseDef:13, speed:145, atkRange:58,  atkSpeed:1.197, atkType:'melee' },
   ranger:      { name:'Егерь',        iconImg:'/images/classicon/ranger.png',      color:'#5c7a4a', baseHP:140, baseAtk:2, baseDef:5,  speed:175, atkRange:210, atkSpeed:1.593, atkType:'ranged', projColor:'#8fbf5a' },
   mage:        { name:'Маг',          iconImg:'/images/classicon/mage.png',        color:'#5c7fbf', baseHP:110, baseAtk:4, baseDef:3,  speed:155, atkRange:180, atkSpeed:0.837, atkType:'ranged', projColor:'#66aaff' },
   warlock:     { name:'Целитель',     iconImg:'/images/classicon/warlock.png',     color:'#8a3a4a', baseHP:160, baseAtk:2, baseDef:7,  speed:148, atkRange:170, atkSpeed:1.200, atkType:'ranged', projColor:'#a855e0' },
