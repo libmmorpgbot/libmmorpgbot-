@@ -3758,9 +3758,14 @@ function skinPassiveBonus(skinId, stars) {
 //   • эффект (WSKIN_FX) — свечение и частицы на оружии, на любом.
 // Без надетой модели у скина его родное оружие (SKIN_WEAPON), эффект ложится
 // и на него.
-// Выпадают из «Оружейного призыва» (GACHA_BANNERS.arsenal) предметами в
-// сумку, как скины персонажей; «Активировать» кладёт в коллекцию, повтор —
-// возврат Liberty (WSKIN_DUP_REFUND).
+// Выпадают из двух оружейных призывов — за Liberty (GACHA_BANNERS.arsenal)
+// и за GRAM (GACHA_BANNERS.armory), как скины персонажей, — предметами в
+// сумку; «Активировать» кладёт в коллекцию, повтор — +1 звезда (до
+// SKIN_STAR_MAX, каждая +SKIN_STAR_STEP к статам), сверх — возврат Liberty
+// (WSKIN_DUP_REFUND).
+// Статы (WSKIN_STATS) дают НАДЕТЫЕ модель и эффект — сильнейший источник
+// статов среди скинов: каждая редкость выше, чем у скина персонажа (SKIN_STATS).
+// Облик виден только на персонаже в скине, статы — всегда.
 const WSKIN_KIND_OF_CLS = { lev: 'blade', deathknight: 'blade', runefighter: 'blade', assassin: 'blade',
   ranger: 'bow', mage: 'staff', warlock: 'staff' };
 const WSKIN_KIND_NAME = { blade: 'Клинок', bow: 'Лук', staff: 'Посох' };
@@ -3807,24 +3812,26 @@ const WSKIN_MODELS = [
   { id: 'wm_stonebattleaxe', name: 'Каменная секира', rarity: 'rare', kind: 'blade', layer: 'StoneBattleAxe' },
   { id: 'wm_ornamentalkuhkri', name: 'Церемониальный кукри', rarity: 'rare', kind: 'blade', layer: 'OrnamentalKuhkri' },
   // blade · epic
-  { id: 'wm_floatingsword', name: 'Парящий меч', rarity: 'epic', kind: 'blade', layer: 'FloatingSword' },
   { id: 'wm_flambergebroadsword', name: 'Фламберг', rarity: 'epic', kind: 'blade', layer: 'FlambergeBroadsword' },
   { id: 'wm_ornategeneralsword', name: 'Меч полководца', rarity: 'epic', kind: 'blade', layer: 'OrnateGeneralSword' },
   { id: 'wm_mithraspoleaxe', name: 'Алебарда Митры', rarity: 'epic', kind: 'blade', layer: 'MithrasPoleaxe' },
   { id: 'wm_swordofezra', name: 'Меч Эзры', rarity: 'epic', kind: 'blade', layer: 'SwordOfEzra' },
   { id: 'wm_swordofolly', name: 'Меч Олли', rarity: 'epic', kind: 'blade', layer: 'SwordOfOlly' },
   { id: 'wm_trisword', name: 'Трёхклинок', rarity: 'epic', kind: 'blade', layer: 'TriSword' },
-  { id: 'wm_unicornsword', name: 'Меч единорога', rarity: 'epic', kind: 'blade', layer: 'UnicornSword' },
-  { id: 'wm_vampsword', name: 'Вампирский клинок', rarity: 'epic', kind: 'blade', layer: 'VampSword' },
+  // blade · legendary
+  { id: 'wm_floatingsword', name: 'Парящий меч', rarity: 'legendary', kind: 'blade', layer: 'FloatingSword' },
+  { id: 'wm_unicornsword', name: 'Меч единорога', rarity: 'legendary', kind: 'blade', layer: 'UnicornSword' },
+  { id: 'wm_vampsword', name: 'Вампирский клинок', rarity: 'legendary', kind: 'blade', layer: 'VampSword' },
   // bow · common
   { id: 'wm_huntingbow', name: 'Охотничий лук', rarity: 'common', kind: 'bow', layer: 'HuntingBow' },
   // bow · uncommon
   { id: 'wm_bonebow', name: 'Костяной лук', rarity: 'uncommon', kind: 'bow', layer: 'BoneBow' },
-  { id: 'wm_longbow', name: 'Длинный лук', rarity: 'uncommon', kind: 'bow', layer: 'LongBow' },
   // bow · rare
-  { id: 'wm_elfbow', name: 'Эльфийский лук', rarity: 'rare', kind: 'bow', layer: 'ElfBow' },
+  { id: 'wm_longbow', name: 'Длинный лук', rarity: 'rare', kind: 'bow', layer: 'LongBow' },
   // bow · epic
-  { id: 'wm_magicbow', name: 'Зачарованный лук', rarity: 'epic', kind: 'bow', layer: 'MagicBow' },
+  { id: 'wm_elfbow', name: 'Эльфийский лук', rarity: 'epic', kind: 'bow', layer: 'ElfBow' },
+  // bow · legendary
+  { id: 'wm_magicbow', name: 'Зачарованный лук', rarity: 'legendary', kind: 'bow', layer: 'MagicBow' },
   // staff · common
   { id: 'wm_staff', name: 'Посох', rarity: 'common', kind: 'staff', layer: 'Staff' },
   { id: 'wm_daggerwand', name: 'Жезл-кинжал', rarity: 'common', kind: 'staff', layer: 'DaggerWand' },
@@ -3833,11 +3840,11 @@ const WSKIN_MODELS = [
   { id: 'wm_magestaff1', name: 'Посох мага', rarity: 'uncommon', kind: 'staff', layer: 'MageStaff1' },
   // staff · rare
   { id: 'wm_eaglewand', name: 'Орлиный жезл', rarity: 'rare', kind: 'staff', layer: 'EagleWand' },
-  { id: 'wm_rubywand', name: 'Рубиновый жезл', rarity: 'rare', kind: 'staff', layer: 'RubyWand' },
   // staff · epic
+  { id: 'wm_rubywand', name: 'Рубиновый жезл', rarity: 'epic', kind: 'staff', layer: 'RubyWand' },
   { id: 'wm_magestaff2', name: 'Посох архимага', rarity: 'epic', kind: 'staff', layer: 'MageStaff2' },
-  { id: 'wm_firerod', name: 'Огненный жезл', rarity: 'epic', kind: 'staff', layer: 'FireRod' },
-
+  // staff · legendary
+  { id: 'wm_firerod', name: 'Огненный жезл', rarity: 'legendary', kind: 'staff', layer: 'FireRod' },
 ];
 // color — основной цвет свечения, color2 — второй (частицы); fx — вид частиц
 // (js/pixi-world.js _wskinParticle).
@@ -3927,6 +3934,38 @@ const SKIN_WEAPON = {
   sk_wolf: 'LongBow',
 
 };
+// Статы скинов оружия по редкости: модель — больше атаки, эффект — больше
+// защиты и здоровья. Поля те же, что у SKIN_STATS (складываются в skinBonus).
+const WSKIN_STATS = {
+  model: {
+    common:    { atk: 10,  def: 5,   hp: 150 },
+    uncommon:  { atk: 25,  def: 12,  hp: 350 },
+    rare:      { atk: 55,  def: 30,  hp: 700,  atkPct: 0.03, critPower: 0.05 },
+    epic:      { atk: 130, def: 65,  hp: 1400, atkPct: 0.06, critPower: 0.12, xpPct: 0.03 },
+    legendary: { atk: 300, def: 150, hp: 3000, atkPct: 0.12, critPower: 0.30, xpPct: 0.06, dropPct: 0.03 },
+  },
+  fx: {
+    common:    { atk: 5,   def: 10,  hp: 200 },
+    uncommon:  { atk: 12,  def: 25,  hp: 450,  xpPct: 0.02 },
+    rare:      { atk: 30,  def: 55,  hp: 900,  xpPct: 0.04, dropPct: 0.02 },
+    epic:      { atk: 65,  def: 130, hp: 1800, atkPct: 0.03, xpPct: 0.07, dropPct: 0.04 },
+    legendary: { atk: 150, def: 300, hp: 4000, atkPct: 0.06, xpPct: 0.15, dropPct: 0.10, critPower: 0.15 },
+  },
+};
+// Статы одного скина оружия на этой звезде (как skinBonusFor).
+function wskinBonusFor(wskinId, stars) {
+  const w = wskinById(wskinId);
+  const out = { atk: 0, def: 0, hp: 0, atkPct: 0, xpPct: 0, dropPct: 0, critPower: 0 };
+  if (!w) return out;
+  const base = (WSKIN_STATS[w.type] || {})[w.rarity] || {};
+  const st = Math.max(1, Math.min(SKIN_STAR_MAX, Math.floor(Number(stars) || 1)));
+  const m = 1 + (st - 1) * SKIN_STAR_STEP;
+  for (const k of Object.keys(out)) {
+    const v = (base[k] || 0) * m;
+    out[k] = (k === 'atk' || k === 'def' || k === 'hp') ? Math.floor(v) : Math.round(v * 1000) / 1000;
+  }
+  return out;
+}
 const WSKIN_DUP_REFUND = { common: 1000, uncommon: 2000, rare: 4000, epic: 10000, legendary: 25000 };
 for (const w of WSKINS) {
   CRAFT_MATS.push({ id: w.id, name: (w.type === 'fx' ? 'Эффект оружия: ' : 'Оружие: ') + w.name, slot: 'wskin',
@@ -3960,9 +3999,12 @@ const GACHA_BANNERS = {
   gram: { id: 'gram', name: 'Героический призыв', currency: 'gram', cost: 10,
     odds: { rare: 85, epic: 13.5, legendary: 1.5 },
     pity: { rarity: 'legendary', n: 60 }, tenGuarantee: 'epic' },
-  arsenal: { id: 'arsenal', name: 'Оружейный призыв', currency: 'nexum', cost: 8000, pool: 'wskin',
-    odds: { common: 55, uncommon: 30, rare: 11, epic: 3.5, legendary: 0.5 },
-    pity: { rarity: 'epic', n: 50 }, tenGuarantee: 'rare' },
+  arsenal: { id: 'arsenal', name: 'Оружейный призыв', currency: 'nexum', cost: 10000, pool: 'wskin',
+    odds: { common: 75, uncommon: 22, rare: 3 },
+    pity: { rarity: 'rare', n: 40 }, tenGuarantee: 'uncommon' },
+  armory: { id: 'armory', name: 'Героический оружейный призыв', currency: 'gram', cost: 10, pool: 'wskin',
+    odds: { rare: 85, epic: 13.5, legendary: 1.5 },
+    pity: { rarity: 'legendary', n: 60 }, tenGuarantee: 'epic' },
 };
 
 // ── Звёзды экипировки ───────────────────────────────────────────────────────
@@ -6349,7 +6391,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
-  WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, skinVisual, parseSkinVisual,
+  WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, WSKIN_STATS, wskinBonusFor, skinVisual, parseSkinVisual,
   SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, skinSkillImg, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,

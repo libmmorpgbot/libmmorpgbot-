@@ -33,8 +33,10 @@ function _skinPreviewHtml(id, w, h) {
 }
 
 function _skinStatsText(id, stars, mult = 1) {
-  if (typeof skinBonusFor !== 'function') return '';
-  const raw = skinBonusFor(id, stars || 1);
+  const wf = typeof wskinById === 'function' && wskinById(id);
+  const fn = wf ? wskinBonusFor : skinBonusFor;
+  if (typeof fn !== 'function') return '';
+  const raw = fn(id, stars || 1);
   const b = {};
   for (const k of Object.keys(raw)) b[k] = (k === 'atk' || k === 'def' || k === 'hp') ? Math.floor(raw[k] * mult) : raw[k] * mult;
   const p = [];
@@ -125,12 +127,13 @@ function _gachaHtml() {
     const pityLeft = Math.max(1, b.pity.n - (Number(_skinsState.pity[b.id]) || 0));
     // Витрина: по одному скину каждой редкости баннера, старшие — первыми.
     const show = Object.keys(b.odds).slice().reverse()
-      .map(r => (isW ? WSKINS : SKINS).find(s => s.rarity === r)).filter(Boolean);
+      .map(r => isW ? (WSKIN_MODELS.find(m => m.rarity === r && m.kind === WSKIN_KIND_OF_CLS[player && player.type])
+        || WSKINS.find(w => w.rarity === r)) : SKINS.find(s => s.rarity === r)).filter(Boolean);
     const can1 = !_skinsBusy && bal[b.currency] >= b.cost;
     const can10 = !_skinsBusy && bal[b.currency] >= b.cost * 10;
     html += `<div class="skn-banner${isGram ? ' gram' : ''}">
       <div class="skn-banner-hdr">
-        <span class="skn-banner-name">${_escHtml(t(isW ? 'skinsBannerArsenal' : isGram ? 'skinsBannerGram' : 'skinsBannerLiberty'))}</span>
+        <span class="skn-banner-name">${_escHtml(t(isW ? (isGram ? 'skinsBannerArmory' : 'skinsBannerArsenal') : isGram ? 'skinsBannerGram' : 'skinsBannerLiberty'))}</span>
         <span class="skn-banner-cost">${fmt(b.cost)} ${cur}</span>
       </div>
       <div class="skn-showcase">${show.map(s => isW ? _wskinIconHtml(s, 64) : _skinPreviewHtml(s.id, 64, 90)).join('')}</div>
@@ -272,9 +275,8 @@ function onSkinActivated(res) {
   if (typeof Sound !== 'undefined' && Sound.loot) Sound.loot();
   const w = res && res.wskinId && typeof wskinById === 'function' ? wskinById(res.wskinId) : null;
   if (w && typeof _marketToast === 'function') {
-    _marketToast(res.isNew && !res.refund ? tVars('wskinsActNewFmt', { name: w.name })
-      : res.isNew ? tVars('wskinsActNewFmt', { name: w.name }) + ' · +' + res.refund.toLocaleString('ru-RU') + ' Liberty'
-      : tVars('wskinsActRefundFmt', { name: w.name, n: (res.refund || 0).toLocaleString('ru-RU') }), 'ok');
+    _marketToast(res.refund ? tVars('skinsActRefundFmt', { name: w.name, n: res.refund.toLocaleString('ru-RU') })
+      : res.isNew ? tVars('wskinsActNewFmt', { name: w.name }) : tVars('skinsActStarFmt', { name: w.name, n: res.stars }), 'ok');
   }
   const s = res && !w && skinById(res.skinId);
   if (s && typeof _marketToast === 'function') {
@@ -357,7 +359,9 @@ function _weaponsHtml() {
     return `<div class="skn-card${own ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${_skinColor(w.rarity)}">
       <div style="display:flex;justify-content:center;margin:6px 0 4px">${_wskinIconHtml(w, 64)}</div>
       <div class="skn-name">${_escHtml(w.name)}</div>
+      <div class="skn-stars">${wo[w.id] ? _skinStars(wo[w.id].stars || 1) : ''}</div>
       <div class="skn-stars" style="color:${_skinColor(w.rarity)}">${_skinRarName(w.rarity)} · ${_escHtml(_wskinSub(w))}</div>
+      <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1))}</div>
       ${btn}
     </div>`;
   };
@@ -408,6 +412,7 @@ function openWskinItemModal(idx) {
       <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
     </div>
     <div style="display:flex;justify-content:center;margin:4px 0 8px">${_wskinIconHtml(w, 110)}</div>
+    <div style="font-size:12px;color:#9fd8b8;text-align:center;font-weight:700">${_escHtml(_skinStatsText(w.id, 1))}</div>
     <div style="font-size:11px;color:#a3957c;line-height:1.45;margin:8px 0">${_escHtml(t('wskinsInfo'))}<br><br>${_escHtml(t('wskinsItemHint'))}</div>
     <div class="imod-btns">
       <button class="imod-btn imod-equip" onclick="wskinActivate('${w.id}',1)">${t('skinsActivate')}</button>

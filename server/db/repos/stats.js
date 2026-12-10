@@ -43,7 +43,7 @@ const { query, hasColumn } = require('../index');
 const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
-  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult, wskinById, WSKIN_KIND_OF_CLS,
+  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult, wskinById, wskinBonusFor, WSKIN_KIND_OF_CLS,
   skinSkillOf, skinPassiveBonus,
 } = require('../../../shared/definitions');
 
@@ -276,6 +276,20 @@ function compute(row) {
   const _skAct = skinById(row.skin_active);
   const skinId = row.skin_active && row.skin_stars && _skAct && _skAct.cls === charClass ? row.skin_active : null;
   const sk = skinTotalBonus(row.skins_owned || {}, skinId, charClass);
+  // Скины оружия (WSKIN_STATS): надетые модель своего вида и эффект — к той
+  // же сумме skinBonus, по звёздам из коллекции. Облик — только поверх скина,
+  // статы — всегда.
+  const _we = require('./skins').wskinEquipOf(row.gacha_pity || {});
+  const _wm = wskinById(_we.model);
+  const wskinModel = _wm && _wm.kind === WSKIN_KIND_OF_CLS[charClass] ? _we.model : null;
+  for (const id of [wskinModel, _we.fx]) {
+    const st = id && (row.skins_owned || {})[id];
+    if (!st) continue;
+    const b = wskinBonusFor(id, st);
+    for (const k of Object.keys(sk)) {
+      sk[k] = (k === 'atk' || k === 'def' || k === 'hp') ? sk[k] + b[k] : Math.round((sk[k] + b[k]) * 1000) / 1000;
+    }
+  }
   a += sk.atk; d += sk.def; h += sk.hp;
 
   let extraCrit = 0, extraAS = 0, hpPct = 0, skillPct = 0;
@@ -503,11 +517,8 @@ function compute(row) {
     skin: skinId,
     // Надетые скины оружия (видны только поверх скина): модель — лишь
     // своего вида оружия, после смены класса чужая просто не показывается.
-    ...(() => {
-      const e = require('./skins').wskinEquipOf(row.gacha_pity || {});
-      const m = wskinById(e.model);
-      return { wskinModel: m && m.kind === WSKIN_KIND_OF_CLS[charClass] ? e.model : null, wskinFx: e.fx };
-    })(),
+    wskinModel,
+    wskinFx: _we.fx,
     skinStars: skinId ? Number(row.skin_stars) : 0,
     // Сумма бонусов скинов — клиент кладёт её в recompute() как есть.
     skinBonus: sk,

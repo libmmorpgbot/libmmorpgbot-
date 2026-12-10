@@ -64,14 +64,14 @@ module.exports = function registerSkins(s, safeOn, deps) {
   }, r => r && { active: r.active }));
 
   // ── скины оружия ─────────────────────────────────────────────────────────
-  // Активировать из сумки: в коллекцию, повтор — Liberty.
+  // Активировать из сумки: в коллекцию, повтор — звезда, сверх — Liberty.
   safeOn('wskinActivate', ({ wskinId, qty } = {}) => s.act('wskinActivate', 'skinError', async (t, pid) => {
     if (typeof wskinId !== 'string') fail('Неизвестный скин оружия', 'bad_skin');
     const res = await skins.wActivate(t, pid, wskinId, qty);
-    await s.pushItems(t); await s.pushBalances(t);
+    await s.pushItems(t); await s.pushBalances(t); await s.pushStats(t);
     s.socket.emit('skinActivated', { ...res, state: await skins.stateOf(t, pid) });
     return res;
-  }, r => r && { wskinId: r.wskinId, isNew: r.isNew, refund: r.refund, count: r.count }));
+  }, r => r && { wskinId: r.wskinId, isNew: r.isNew, stars: r.stars, refund: r.refund, count: r.count }));
 
   // Надеть / снять модель или эффект (kind: 'model' | 'fx'). pushStats
   // заново собирает облик — и рассылает его этажу (Session.syncSkin).

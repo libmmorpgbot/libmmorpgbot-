@@ -25,7 +25,7 @@ process.env.TG_BOT_TOKEN = process.env.TG_BOT_TOKEN || 'test:token';
 
 const D = require('../shared/definitions');
 const { GACHA_BANNERS, WSKINS, WSKIN_MODELS, WSKIN_FX, WSKIN_KIND_OF_CLS, WSKIN_DUP_REFUND, SKIN_WEAPON, SKINS,
-  wskinById, skinVisual, parseSkinVisual } = D;
+  wskinById, skinVisual, parseSkinVisual, wskinBonusFor, WSKIN_STATS, SKIN_STATS, SKIN_STAR_MAX } = D;
 
 let pass = 0, fail = 0; const failures = [];
 function ok(c, name, detail) {
@@ -38,11 +38,27 @@ const eq = (a, b, n) => ok(a === b, n, `ожидал ${JSON.stringify(b)}, по�
 function pureChecks() {
   console.log('  ── данные и листы ──');
   ok(WSKIN_MODELS.length > 0 && WSKIN_FX.length > 0, `есть модели (${WSKIN_MODELS.length}) и эффекты (${WSKIN_FX.length})`);
-  const b = GACHA_BANNERS.arsenal;
-  ok(b && b.pool === 'wskin', 'есть оружейный призыв');
-  const sum = Object.values(b.odds).reduce((s, x) => s + x, 0);
-  ok(Math.abs(sum - 100) < 1e-9, `шансы призыва в сумме 100 (${sum})`);
-  for (const r of Object.keys(b.odds)) ok(WSKINS.some(w => w.rarity === r), `в пуле есть редкость ${r}`);
+  const wb = Object.values(GACHA_BANNERS).filter(x => x.pool === 'wskin');
+  ok(wb.some(x => x.currency === 'nexum') && wb.some(x => x.currency === 'gram'), 'оружейных призывов два: за Liberty и за GRAM');
+  const kindsAll = [...new Set(Object.values(WSKIN_KIND_OF_CLS))];
+  for (const b of wb) {
+    const sum = Object.values(b.odds).reduce((s, x) => s + x, 0);
+    ok(Math.abs(sum - 100) < 1e-9, `${b.id}: шансы в сумме 100 (${sum})`);
+    // На каждой редкости баннера — модель каждого вида: иначе луку или посоху
+    // на ней выпадала бы чужая модель.
+    const gap = [];
+    for (const r of Object.keys(b.odds)) for (const k of kindsAll) if (!WSKIN_MODELS.some(m => m.rarity === r && m.kind === k)) gap.push(k + ':' + r);
+    ok(!gap.length, `${b.id}: на каждой редкости есть модели всех видов`, gap.join(', '));
+  }
+  // «Лучшие статы»: скин оружия каждой редкости сильнее скина персонажа.
+  const weak = [];
+  for (const type of ['model', 'fx']) for (const r of Object.keys(SKIN_STATS)) {
+    const w = WSKIN_STATS[type][r], c = SKIN_STATS[r];
+    if (w.atk + w.def + w.hp / 10 <= c.atk + c.def + c.hp / 10) weak.push(type + ':' + r);
+  }
+  ok(!weak.length, 'модель и эффект каждой редкости сильнее скина персонажа', weak.join(', '));
+  const lm = WSKIN_MODELS.find(m => m.rarity === 'legendary');
+  ok(wskinBonusFor(lm.id, SKIN_STAR_MAX).atk > wskinBonusFor(lm.id, 1).atk, 'звёзды растят статы скина оружия');
   ok(new Set(WSKINS.map(w => w.id)).size === WSKINS.length, 'id скинов оружия не повторяются');
   ok(WSKINS.every(w => D.CRAFT_MATS.some(m => m.id === w.id && m.slot === 'wskin')), 'каждый скин оружия — предмет wskin');
   const kinds = new Set(Object.values(WSKIN_KIND_OF_CLS));
@@ -134,11 +150,21 @@ async function dbChecks() {
   ok(got.every(r => wskinById(r.skinId) && r.wskin), 'выпали только скины оружия');
   const rk = r => D.SKIN_RARITIES.indexOf(r);
   ok(got.some(r => rk(r.rarity) >= rk(b.tenGuarantee)), `в ×10 есть ${b.tenGuarantee} или выше`);
+  ok(got.every(r => wskinById(r.skinId).type === 'fx' || wskinById(r.skinId).kind === 'blade'), 'модели выпали вида своего класса (клинок)');
+  ok(got.every(r => b.odds[r.rarity] != null), 'редкости — только из шансов баннера');
+
+  const g = GACHA_BANNERS.armory;
+  await money.credit(null, a.pid, 'gram', g.cost, { reason: 'seed', idemKey: `${TAG}:g` });
+  const rg = reply(a.sock, 'gachaResult');
+  a.sock.emit('gachaRoll', { banner: 'armory', count: 1 });
+  const resg = await rg;
+  ok(resg.ev === 'gachaResult' && resg.d.results.length === 1 && rk(resg.d.results[0].rarity) >= rk('rare'),
+    'GRAM-призыв: rare или выше', JSON.stringify(resg.d).slice(0, 160));
   const first = got[0] && got[0].skinId;
   ok(first && await bagQty(a.pid, first) >= 1, 'выпавшее лежит в сумке');
 
   console.log('  ── активация ──');
-  const blade = WSKIN_MODELS.find(m => m.kind === 'blade');
+  const blade = WSKIN_MODELS.find(m => m.kind === 'blade' && m.rarity === 'legendary');
   const bow = WSKIN_MODELS.find(m => m.kind !== 'blade');
   const fx = WSKIN_FX[0];
   const { tx } = require('../server/db');
@@ -150,11 +176,18 @@ async function dbChecks() {
   a.sock.emit('wskinActivate', { wskinId: blade.id, qty: 1 });
   let x = await r;
   ok(x.ev === 'skinActivated' && x.d.isNew && x.d.state.wowned[blade.id], 'первая — в коллекцию', JSON.stringify(x.d).slice(0, 160));
-  const before = await nexum(a.pid);
   r = reply(a.sock, 'skinActivated');
   a.sock.emit('wskinActivate', { wskinId: blade.id, qty: 1 });
   x = await r;
-  eq(x.d && x.d.refund, WSKIN_DUP_REFUND[blade.rarity], 'повтор — возврат Liberty');
+  ok(x.d && x.d.stars === 2 && !x.d.refund && x.d.state.wowned[blade.id].stars === 2, 'повтор — +1 звезда', JSON.stringify(x.d).slice(0, 120));
+  // До максимума и сверх: лишняя копия — возврат Liberty.
+  await tx(async t => { await items.add(t, a.pid, blade.id, { qty: SKIN_STAR_MAX - 1, source: 'test', sourceRef: TAG }); });
+  const before = await nexum(a.pid);
+  r = reply(a.sock, 'skinActivated');
+  a.sock.emit('wskinActivate', { wskinId: blade.id, qty: SKIN_STAR_MAX - 1 });
+  x = await r;
+  eq(x.d && x.d.stars, SKIN_STAR_MAX, 'звёзды до максимума');
+  eq(x.d && x.d.refund, WSKIN_DUP_REFUND[blade.rarity], 'сверх максимума — возврат Liberty');
   eq(await nexum(a.pid), before + WSKIN_DUP_REFUND[blade.rarity], 'возврат зачислен');
   for (const id of [bow.id, fx.id]) {
     r = reply(a.sock, 'skinActivated');
@@ -175,6 +208,9 @@ async function dbChecks() {
   eq(x.d && x.d.wequip && x.d.wequip.model, blade.id, 'модель своего вида надета');
   const xp = await xpP;
   eq(xp && xp.wskinModel, blade.id, 'надетая модель пришла в xpSync');
+  const want = wskinBonusFor(blade.id, SKIN_STAR_MAX);
+  ok(xp && xp.skinBonus && xp.skinBonus.atk >= want.atk && xp.skinBonus.hp >= want.hp,
+    'статы модели (5 ★) — в skinBonus', JSON.stringify(xp && xp.skinBonus));
   r = reply(a.sock, 'skinsState');
   a.sock.emit('wskinEquip', { kind: 'fx', wskinId: fx.id });
   x = await r;
@@ -196,6 +232,8 @@ async function dbChecks() {
   a.sock.emit('wskinEquip', { kind: 'model', wskinId: null });
   x = await r;
   ok(x.d && !x.d.wequip.model && x.d.wequip.fx === fx.id, 'модель снята, эффект остался');
+  const st = await require('../server/db/repos/stats').of(null, a.pid);
+  ok(st && st.skinBonus && st.skinBonus.atk < want.atk && st.skinBonus.atk >= wskinBonusFor(fx.id, 1).atk, 'без модели её статов нет, эффекта — есть', JSON.stringify(st.skinBonus));
   a.sock.disconnect();
   await wait(200);
 }
