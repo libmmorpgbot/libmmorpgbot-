@@ -5706,31 +5706,34 @@ function drawPowerSaveButton() {
     if (b.style.top !== top) b.style.top = top;
     if (typeof drawAdminInvisButton === 'function') drawAdminInvisButton();
   }
-  drawEventExitButton();
 }
-// 🚪 «Выйти» — справа от 🌙, только на этаже события (EVENT_EXIT_FLOORS,
-// shared/definitions.js). Сервер сам решает, можно ли ('eventLeave').
+// 🚪 «Выйти» — под «Морозом» (getEventExitBtnPos, js/input.js), только на
+// этаже события (EVENT_EXIT_FLOORS, shared/definitions.js). Сервер сам
+// решает, можно ли ('eventLeave').
 function _onEventFloor() {
   return typeof EVENT_EXIT_FLOORS !== 'undefined' && typeof dungeonLvl !== 'undefined'
     && !!dungeon && EVENT_EXIT_FLOORS.includes(dungeonLvl);
 }
 function drawEventExitButton() {
-  const ps = document.getElementById('ps-btn');
-  let b = document.getElementById('evt-exit-btn');
-  const show = !!ps && ps.style.display !== 'none' && _onEventFloor();
-  if (!show) { if (b && b.style.display !== 'none') b.style.display = 'none'; return; }
-  if (!b) {
-    b = document.createElement('button');
-    b.id = 'evt-exit-btn';
-    b.textContent = '🚪 ' + t('evtExitBtn');
-    b.onclick = _askEventExit;
-    ps.parentNode.insertBefore(b, ps);
-  }
-  if (b.style.display !== 'flex') b.style.display = 'flex';
-  const left = ((parseFloat(ps.style.left) || ps.offsetLeft) + ps.offsetWidth + 8) + 'px';
-  const top = ps.style.top || (ps.offsetTop + 'px');
-  if (b.style.left !== left) b.style.left = left;
-  if (b.style.top !== top) b.style.top = top;
+  if (!player || !player.type || !_onEventFloor()) return;
+  const eb = getEventExitBtnPos();
+  if (!(eb.h > 0)) return;
+  const F = 'system-ui, -apple-system, Arial';
+  const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 600);
+  ctx.save();
+  // Тёмно-красная плашка — той же формы, что «Мороз» и «APK» над ней.
+  const grad = ctx.createLinearGradient(eb.x, eb.y, eb.x, eb.y + eb.h);
+  grad.addColorStop(0, '#3a1216');
+  grad.addColorStop(1, '#1c080a');
+  ctx.fillStyle = grad;
+  roundRect(ctx, eb.x, eb.y, eb.w, eb.h, 9); ctx.fill();
+  ctx.strokeStyle = `rgba(255,140,140,${(0.45 + 0.25 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, eb.x, eb.y, eb.w, eb.h, 9); ctx.stroke();
+  ctx.font = `bold ${hudF(11)}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd0d0';
+  ctx.fillText('🚪 ' + t('evtExitBtn'), eb.x + eb.w / 2, eb.y + eb.h / 2, eb.w - hud(6));
+  ctx.restore();
 }
 async function _askEventExit() {
   if (!_onEventFloor()) return;

@@ -238,10 +238,19 @@ function getApkBtnPos() {
   return on ? { x: fb.x, y: fb.y + fb.h + 6, w: fb.w, h: fb.h } : { x: fb.x, y: fb.y + fb.h, w: fb.w, h: 0 };
 }
 
-// Бывший слот «Элитный» под «Морозом» (и «APK»). Кнопку убрали с экрана, слот
-// схлопнут до нулевой высоты: от него строятся список пати и панель Guild War.
-function getEliteBtnPos() {
+// «🚪 Выйти» — под «Морозом» (и «APK»), только на этаже события
+// (_onEventFloor, js/ui.js). Вне события слот схлопнут до нулевой высоты.
+function getEventExitBtnPos() {
   const ab = getApkBtnPos();
+  const on = typeof _onEventFloor === 'function' && _onEventFloor();
+  return on ? { x: ab.x, y: ab.y + ab.h + 6, w: ab.w, h: getFrostBtnPos().h } : { x: ab.x, y: ab.y + ab.h, w: ab.w, h: 0 };
+}
+
+// Бывший слот «Элитный» под «Морозом» (и «APK», «Выйти»). Кнопку убрали с
+// экрана, слот схлопнут до нулевой высоты: от него строятся список пати и
+// панель Guild War.
+function getEliteBtnPos() {
+  const ab = getEventExitBtnPos();
   return { x: ab.x, y: ab.y + ab.h, w: ab.w, h: 0 };
 }
 
@@ -836,6 +845,16 @@ function _checkFrostBtnTouch(cx, cy) {
   return false;
 }
 
+function _checkEventExitBtnTouch(cx, cy) {
+  if (typeof _onEventFloor !== 'function' || !_onEventFloor()) return false;
+  const eb = getEventExitBtnPos();
+  if (cx >= eb.x && cx <= eb.x + eb.w && cy >= eb.y && cy <= eb.y + eb.h) {
+    if (typeof _askEventExit === 'function') _askEventExit();
+    return true;
+  }
+  return false;
+}
+
 function _checkApkBtnTouch(cx, cy) {
   if (typeof _apkBtnVisible !== 'function' || !_apkBtnVisible()) return false;
   const ab = getApkBtnPos();
@@ -1034,6 +1053,7 @@ function onTS(e) {
     if (_checkStarterBonusBtnTouch(p.x, p.y)) continue;
     if (_checkFrostBtnTouch(p.x, p.y)) continue;
     if (_checkApkBtnTouch(p.x, p.y)) continue;
+    if (_checkEventExitBtnTouch(p.x, p.y)) continue;
     if (_checkPartyBtnTouch(p.x, p.y)) continue;
     if (_checkAutoBtnTouch(p.x, p.y, t.identifier)) continue;
     if (_checkAttackBtnTouch(p.x, p.y)) continue;
@@ -1133,6 +1153,7 @@ function onMD(e) {
   if (_checkStarterBonusBtnTouch(p.x, p.y)) return;
   if (_checkFrostBtnTouch(p.x, p.y)) return;
   if (_checkApkBtnTouch(p.x, p.y)) return;
+  if (_checkEventExitBtnTouch(p.x, p.y)) return;
   if (_checkPartyBtnTouch(p.x, p.y)) return;
   if (_checkAutoBtnTouch(p.x, p.y, 'mouse')) return;
   if (_checkAttackBtnTouch(p.x, p.y)) return;

@@ -1903,6 +1903,7 @@ function _renderUI() {
   drawStarterBonusButton();
   drawFrostButton();
   if (typeof drawApkButton === 'function') drawApkButton();
+  if (typeof drawEventExitButton === 'function') drawEventExitButton();
   if (typeof drawSnowRushHud === 'function') drawSnowRushHud();
   drawBuffStrip();
   drawPartyButton();
