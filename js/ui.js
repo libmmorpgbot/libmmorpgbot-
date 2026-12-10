@@ -6918,7 +6918,7 @@ const _FROST_SPIN_SKINS = ['sk_mystic', 'sk_king', 'sk_pyro'];
 function _frostShopIcon(o) {
   if (o.gacha) {
     return `<span class="frs-skins">${_FROST_SPIN_SKINS.map((id, i) =>
-      `<img class="frs-skin${i === 1 ? ' mid' : ''}" src="/images/skins/${id}/icon.png?v=2" alt="">`).join('')}</span>`;
+      `<img class="frs-skin${i === 1 ? ' mid' : ''}" src="/images/skins/${id}/icon.png?v=3" alt="">`).join('')}</span>`;
   }
   if (o.item) {
     const d = typeof _anyItemDef === 'function' ? _anyItemDef(o.item) : null;

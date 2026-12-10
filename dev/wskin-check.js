@@ -112,6 +112,8 @@ function pureChecks() {
   }
   missing = WSKIN_FX.filter(f => !fs.existsSync(path.join(root, `fx_${f.id.slice(3)}.png`))).map(f => f.id);
   ok(!missing.length, 'у эффектов есть иконки', missing.join(', '));
+  const noPortrait = SKINS.filter(s => !fs.existsSync(path.join(__dirname, '..', 'images/skins', s.id, 'portrait.png'))).map(s => s.id);
+  ok(!noPortrait.length, `у каждого скина есть портрет (${SKINS.length})`, noPortrait.join(', '));
   const bad = SKINS.filter(s => SKIN_WEAPON[s.id] && !fs.existsSync(path.join(root, SKIN_WEAPON[s.id]))).map(s => s.id);
   ok(!bad.length, 'родное оружие скинов — известные слои', bad.join(', '));
   const v = skinVisual('sk_king', WSKIN_MODELS[0].id, WSKIN_FX[0].id);

@@ -17,19 +17,11 @@ function _skinRarName(r) {
 }
 function _skinColor(r) { return (typeof RARITY_COLOR !== 'undefined' && RARITY_COLOR[r]) || '#aea599'; }
 
-// Превью скина — кадр стойки «вперёд» из его листа, увеличенный и обрезанный
-// по фигуре. Лист — полоса 4 кадров по 128 px; фигура стоит около x=64,
-// макушка ~y=34, ноги ~y=106.
-// Тело скина нарисовано без оружия — родное оружие (SKIN_WEAPON) кладётся
-// вторым фоном поверх, с тем же кадром.
+// Превью скина — портрет images/skins/<id>/portrait.png: персонаж в три
+// четверти, собранный из слоёв пака в родном разрешении (чётче кадра листа
+// 128×128), с родным оружием и контровым светом. Ноги — по низу рамки.
 function _skinPreviewHtml(id, w, h) {
-  const z = h / 80;                       // 80 px листа по высоте — фигура с тенью
-  const bw = 128 * 4 * z, bh = 128 * z;
-  const x = -(64 * z - w / 2), y = -(30 * z);
-  const wl = typeof SKIN_WEAPON !== 'undefined' && SKIN_WEAPON[id];
-  const imgs = (wl ? `url('images/wskins/${wl}/Front - Idle.png?v=1'),` : '') + `url('images/skins/${id}/Front - Idle.png?v=3')`;
-  const sz = `${bw}px ${bh}px`, pos = `${x}px ${y}px`;
-  return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:${imgs};background-size:${wl ? sz + ',' + sz : sz};background-position:${wl ? pos + ',' + pos : pos}"></div>`;
+  return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:url('images/skins/${id}/portrait.png?v=1');background-size:auto 100%;background-position:50% 100%"></div>`;
 }
 
 function _skinStatsText(id, stars, mult = 1) {
