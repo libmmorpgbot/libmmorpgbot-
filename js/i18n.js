@@ -1881,6 +1881,8 @@ Object.assign(I18N_UI, {
   skinsTenGuarFmt: { ru: '×10 — минимум один {r}', en: '×10 — at least one {r}', uk: '×10 — мінімум один {r}', es: '×10 — al menos un {r}', tr: '×10 — en az bir {r}', pt: '×10 — pelo menos um {r}' },
   skinsRoll1: { ru: 'Призыв ×1', en: 'Summon ×1', uk: 'Призов ×1', es: 'Invocar ×1', tr: 'Çağır ×1', pt: 'Invocar ×1' },
   skinsRoll10: { ru: 'Призыв ×10', en: 'Summon ×10', uk: 'Призов ×10', es: 'Invocar ×10', tr: 'Çağır ×10', pt: 'Invocar ×10' },
+  skinsHow: { ru: 'Как это работает', en: 'How it works', uk: 'Як це працює', es: 'Cómo funciona', tr: 'Nasıl çalışır', pt: 'Como funciona' },
+  skinsTopPrize: { ru: 'Главный приз', en: 'Top prize', uk: 'Головний приз', es: 'Premio mayor', tr: 'Büyük ödül', pt: 'Prêmio máximo' },
   skinsNew: { ru: 'НОВЫЙ', en: 'NEW', uk: 'НОВИЙ', es: 'NUEVO', tr: 'YENİ', pt: 'NOVO' },
   skinsRefundFmt: { ru: '+{n} Liberty (макс. звёзды)', en: '+{n} Liberty (max stars)', uk: '+{n} Liberty (макс. зірки)', es: '+{n} Liberty (estrellas máx.)', tr: '+{n} Liberty (maks. yıldız)', pt: '+{n} Liberty (estrelas máx.)' },
   skinsEquip: { ru: 'Надеть', en: 'Equip', uk: 'Вдягнути', es: 'Equipar', tr: 'Giy', pt: 'Equipar' },

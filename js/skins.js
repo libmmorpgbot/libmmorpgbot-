@@ -116,35 +116,69 @@ function _renderSkinsPanel() {
     + `<div class="skn-credit">${_escHtml(t('skinsCredit'))}</div>`;
 }
 
+// Тема баннера: фон сцены и цвет лучей.
+const _BANNER_THEME = { liberty: 'steel', gram: 'royal', arsenal: 'ember', armory: 'abyss' };
+// Главный приз витрины меняется раз в сутки, чтобы баннер «жил».
+function _dayPick(list) {
+  if (!list.length) return null;
+  return list[Math.floor(Date.now() / 86400000) % list.length];
+}
+function _bannerShow(b) {
+  const isW = b.pool === 'wskin';
+  const myCls = player && player.type, myKind = WSKIN_KIND_OF_CLS[myCls];
+  // по одному предмету каждой редкости баннера, старшие — первыми
+  return Object.keys(b.odds).slice().reverse().map(r => {
+    if (isW) {
+      const own = WSKIN_MODELS.filter(m => m.rarity === r && m.kind === myKind);
+      const fresh = own.filter(m => m.layer.startsWith('X'));   // новые формы — на витрину в первую очередь
+      return _dayPick(fresh.length ? fresh : own.length ? own : WSKINS.filter(w => w.rarity === r));
+    }
+    const own = SKINS.filter(s => s.rarity === r && s.cls === myCls);
+    return _dayPick(own.length ? own : SKINS.filter(s => s.rarity === r));
+  }).filter(Boolean);
+}
 function _gachaHtml() {
   const bal = { nexum: window._nexumBalance || 0, gram: Number(window._gramBalance) || 0 };
-  let html = `<div class="skn-info">${_escHtml(t('skinsInfo'))}</div>`;
+  let html = `<details class="skn-info"><summary>${_escHtml(t('skinsHow'))}</summary>${_escHtml(t('skinsInfo'))}</details>`;
   for (const b of Object.values(GACHA_BANNERS)) {
     const isGram = b.currency === 'gram';
     const isW = b.pool === 'wskin';
     const cur = isGram ? 'GRAM' : 'Liberty';
     const fmt = n => Number(n).toLocaleString('ru-RU');
-    const pityLeft = Math.max(1, b.pity.n - (Number(_skinsState.pity[b.id]) || 0));
-    // Витрина: по одному скину каждой редкости баннера, старшие — первыми.
-    const show = Object.keys(b.odds).slice().reverse()
-      .map(r => isW ? (WSKIN_MODELS.find(m => m.rarity === r && m.kind === WSKIN_KIND_OF_CLS[player && player.type])
-        || WSKINS.find(w => w.rarity === r)) : SKINS.find(s => s.rarity === r)).filter(Boolean);
+    const done = Number(_skinsState.pity[b.id]) || 0;
+    const pityLeft = Math.max(1, b.pity.n - done);
+    const pityPct = Math.min(100, Math.round(done / b.pity.n * 100));
+    const show = _bannerShow(b);
+    const top = Object.keys(b.odds).slice(-1)[0];
     const can1 = !_skinsBusy && bal[b.currency] >= b.cost;
     const can10 = !_skinsBusy && bal[b.currency] >= b.cost * 10;
-    html += `<div class="skn-banner${isGram ? ' gram' : ''}">
-      <div class="skn-banner-hdr">
-        <span class="skn-banner-name">${_escHtml(t(isW ? (isGram ? 'skinsBannerArmory' : 'skinsBannerArsenal') : isGram ? 'skinsBannerGram' : 'skinsBannerLiberty'))}</span>
-        <span class="skn-banner-cost">${fmt(b.cost)} ${cur}</span>
+    const pv = (it, big) => isW ? _wskinIconHtml(it, big ? 112 : 60)
+      : _skinPreviewHtml(it.id, big ? 118 : 66, big ? 166 : 92);
+    const side = it => it ? `<div class="skn-hero-item" style="--rc:${_skinColor(it.rarity)}">${pv(it, false)}</div>` : '<div></div>';
+    const name = t(isW ? (isGram ? 'skinsBannerArmory' : 'skinsBannerArsenal') : isGram ? 'skinsBannerGram' : 'skinsBannerLiberty');
+    html += `<div class="skn-banner th-${_BANNER_THEME[b.id] || 'steel'}" style="--tc:${_skinColor(top)}">
+      <div class="skn-hero">
+        <div class="skn-rays"></div><div class="skn-embers"></div>
+        ${side(show[1])}
+        <div class="skn-hero-item main" style="--rc:${_skinColor(show[0] && show[0].rarity)}">${show[0] ? pv(show[0], true) : ''}</div>
+        ${side(show[2])}
+        <div class="skn-hero-tag">${_escHtml(t('skinsTopPrize'))} · <b>${_skinRarName(top)}</b>
+          ${show[0] ? `<span style="color:${_skinColor(show[0].rarity)}">${_escHtml(show[0].name)}</span>` : ''}</div>
+        <div class="skn-hero-cost">${fmt(b.cost)} ${cur}</div>
+        <div class="skn-banner-name">${_escHtml(name)}</div>
       </div>
-      <div class="skn-showcase">${show.map(s => isW ? _wskinIconHtml(s, 64) : _skinPreviewHtml(s.id, 64, 90)).join('')}</div>
-      ${isW ? `<div class="skn-sub">${_escHtml(t('wskinsInfo'))}</div>` : ''}
-      <div class="skn-odds">${t('skinsOdds')}: ${Object.entries(b.odds).map(([r, p]) =>
-        `<span style="color:${_skinColor(r)}">${_skinRarName(r)} <b>${p}%</b></span>`).join('')}</div>
-      <div class="skn-sub">${_escHtml(tVars('skinsPityFmt', { r: _skinRarName(b.pity.rarity), n: pityLeft }))}
-        · ${_escHtml(tVars('skinsTenGuarFmt', { r: _skinRarName(b.tenGuarantee) }))}</div>
-      <div class="skn-btns">
-        <button class="skn-btn${can1 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',1)">${t('skinsRoll1')}<small>${fmt(b.cost)} ${cur}</small></button>
-        <button class="skn-btn${can10 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',10)">${t('skinsRoll10')}<small>${fmt(b.cost * 10)} ${cur}</small></button>
+      <div class="skn-banner-body">
+        <div class="skn-odds">${Object.entries(b.odds).map(([r, p]) =>
+          `<span class="skn-chip" style="--rc:${_skinColor(r)}"><i></i>${_skinRarName(r)} <b>${p}%</b></span>`).join('')}</div>
+        <div class="skn-pity">
+          <div class="skn-pity-lbl"><span>${_escHtml(tVars('skinsPityFmt', { r: _skinRarName(b.pity.rarity), n: pityLeft }))}</span><span>${done}/${b.pity.n}</span></div>
+          <div class="skn-pity-bar" style="--rc:${_skinColor(b.pity.rarity)}"><i style="width:${pityPct}%"></i></div>
+        </div>
+        <div class="skn-btns">
+          <button class="skn-btn${can1 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',1)">${t('skinsRoll1')}<small>${fmt(b.cost)} ${cur}</small></button>
+          <button class="skn-btn x10${can10 ? '' : ' disabled'}" onclick="gachaRoll('${b.id}',10)">${t('skinsRoll10')}<small>${fmt(b.cost * 10)} ${cur}</small>
+            <span class="skn-btn-tag" style="--rc:${_skinColor(b.tenGuarantee)}">${_escHtml(tVars('skinsTenGuarFmt', { r: _skinRarName(b.tenGuarantee) }))}</span></button>
+        </div>
       </div>
     </div>`;
   }
@@ -186,7 +220,7 @@ function _collectionHtml() {
     const btn = actBtn + (!o ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
       : own ? `<button class="${on ? 'on' : ''}" onclick="skinEquip(${on ? 'null' : `'${s.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`
       : `<button disabled style="opacity:.85;color:#9fd8b8;border-color:rgba(80,175,149,.35);background:rgba(80,175,149,.08)">${tVars('skinsHalfFmt', { n: Math.round(half * 100) })}</button>`);
-    html += `<div class="skn-card${o ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${rc}">
+    html += `<div class="skn-card r-${s.rarity}${o ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${rc}">
       <div style="position:absolute;top:5px;left:6px;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;
         background:${own ? 'rgba(255,207,74,.18)' : 'rgba(209,204,197,.08)'};color:${own ? '#ffd98a' : '#9d917f'}">${_escHtml(clsName)}</div>
       ${_skinPreviewHtml(s.id, 80, 112)}
@@ -241,8 +275,11 @@ function onGachaResult(res) {
   document.getElementById('skn-result-ov')?.remove();
   const ov = document.createElement('div');
   ov.id = 'skn-result-ov';
+  const best = res.results.reduce((m, r) => SKIN_RARITIES.indexOf(r.rarity) > SKIN_RARITIES.indexOf(m) ? r.rarity : m, 'common');
+  ov.className = 'best-' + best;
+  ov.style.setProperty('--bc', _skinColor(best));
   ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
-  ov.innerHTML = `<div class="skn-res-grid">${res.results.map((r, i) => {
+  ov.innerHTML = `<div class="skn-res-rays"></div><div class="skn-res-flash"></div><div class="skn-res-grid">${res.results.map((r, i) => {
     const w = r.wskin && typeof wskinById === 'function' ? wskinById(r.skinId) : null;
     const s = w ? null : skinById(r.skinId);
     const rc = _skinColor(r.rarity);
@@ -348,7 +385,7 @@ function _weaponsHtml() {
   const wo = _skinsState.wowned || {};
   const eq = _skinsState.wequip || {};
   const myKind = player && WSKIN_KIND_OF_CLS[player.type];
-  let html = `<div class="skn-info">${_escHtml(t('wskinsInfo'))}</div>`;
+  let html = `<details class="skn-info"><summary>${_escHtml(t('skinsHow'))}</summary>${_escHtml(t('wskinsInfo'))}</details>`;
   if (!_skinsState.active) html += `<div class="skn-sub" style="color:#ffb347">${_escHtml(t('wskinsNeedSkin'))}</div>`;
   const card = (w, on, own, inKind) => {
     const inBag = typeof countMaterial === 'function' ? countMaterial(w.id) : 0;
@@ -356,7 +393,7 @@ function _weaponsHtml() {
     const btn = act + (!own ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
       : !inKind ? `<button disabled style="opacity:.6">${t('wskinsOtherKind')}</button>`
       : `<button class="${on ? 'on' : ''}" onclick="wskinEquip('${w.type}',${on ? 'null' : `'${w.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`);
-    return `<div class="skn-card${own ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${_skinColor(w.rarity)}">
+    return `<div class="skn-card r-${w.rarity}${own ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${_skinColor(w.rarity)}">
       <div style="display:flex;justify-content:center;margin:6px 0 4px">${_wskinIconHtml(w, 64)}</div>
       <div class="skn-name">${_escHtml(w.name)}</div>
       <div class="skn-stars">${wo[w.id] ? _skinStars(wo[w.id].stars || 1) : ''}</div>
@@ -374,10 +411,10 @@ function _weaponsHtml() {
   // Модели: своего вида — первыми, внутри — что есть, потом по редкости.
   const models = WSKIN_MODELS.slice().sort((a, b) => ((b.kind === myKind) - (a.kind === myKind))
     || (wo[b.id] ? 1 : 0) - (wo[a.id] ? 1 : 0) || rk(b.rarity) - rk(a.rarity));
-  html += `<div class="skn-sub" style="margin-top:8px;font-weight:800">${_escHtml(t('wskinsModels'))} · ${_escHtml(tVars('wskinsKindFmt', { k: WSKIN_KIND_NAME[myKind] || '?' }))}</div>`;
+  html += `<div class="skn-sect">${_escHtml(t('wskinsModels'))} · ${_escHtml(tVars('wskinsKindFmt', { k: WSKIN_KIND_NAME[myKind] || '?' }))}</div>`;
   html += `<div class="skn-grid">${noneCard(t('wskinsNative'), !eq.model, 'model')}${models.map(w => card(w, eq.model === w.id, !!wo[w.id], w.kind === myKind)).join('')}</div>`;
   const fxs = WSKIN_FX.slice().sort((a, b) => (wo[b.id] ? 1 : 0) - (wo[a.id] ? 1 : 0) || rk(b.rarity) - rk(a.rarity));
-  html += `<div class="skn-sub" style="margin-top:12px;font-weight:800">${_escHtml(t('wskinsFx'))}</div>`;
+  html += `<div class="skn-sect">${_escHtml(t('wskinsFx'))}</div>`;
   html += `<div class="skn-grid">${noneCard(t('wskinsNoFx'), !eq.fx, 'fx')}${fxs.map(w => card(w, eq.fx === w.id, !!wo[w.id], true)).join('')}</div>`;
   return html;
 }
