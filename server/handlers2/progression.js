@@ -489,6 +489,16 @@ module.exports = function registerProgression(s, safeOn) {
     return res;
   }, r => r && { count: r.disassembled, liberty: r.liberty }));
 
+  // Легендарные книги -> по BOOK_DISASSEMBLE_OUT случайных обычных
+  // (progression.disassembleBooks). Стопка — по id и количеству.
+  safeOn('bookDisassemble', ({ id, qty } = {}) => s.act('bookDisassemble', 'itemDisassembleError', async (t, pid) => {
+    if (typeof id !== 'string' || !id) fail('Не выбрана книга', 'bad_book');
+    const res = await progression.disassembleBooks(t, pid, id, qty);
+    await s.pushItems(t);
+    s.socket.emit('bookDisassembled', res);
+    return res;
+  }, r => r && { count: r.disassembled }));
+
   // ── the GRAM shop ────────────────────────────────────────────────────────
   safeOn('gramShopBuy', ({ pkgId, petId } = {}) => s.act('gramShopBuy', 'gramShopError', async (t, pid) => {
     if (typeof pkgId !== 'string' || !pkgId) fail('Набор не выбран', 'bad_package');

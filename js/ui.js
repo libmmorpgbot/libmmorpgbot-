@@ -8372,8 +8372,13 @@ function updateDisassembleUI() {
   // Выбор того, чего больше нет в сумке, — снимается.
   const alive = new Set(all.map(r => r.it.rowId));
   for (const id of [..._disSel]) if (!alive.has(id)) _disSel.delete(id);
-  const counts = { all: all.length, gear: 0, pet: 0, rune: 0 };
+  const counts = { all: all.length, gear: 0, pet: 0, rune: 0, book: 0 };
   all.forEach(r => counts[_disKindOf(r.it)]++);
+  const books = _disBookRows();
+  counts.book = books.reduce((n, b) => n + b.qty, 0);
+  // Вкладка «Книги» — своя: книги лежат стопками, не выбираются галочкой и
+  // платят не Либерти, а обычными книгами (netBookDisassemble).
+  if (_disKind === 'book') { _disRenderBooks(body, books, counts); return; }
   const shown = all.filter(r => _disKind === 'all' || _disKindOf(r.it) === _disKind);
   const RORDER = ['uncommon', 'rare', 'epic', 'legendary'];
   shown.sort((x, y) => RORDER.indexOf(x.it.rarity) - RORDER.indexOf(y.it.rarity)
@@ -8423,7 +8428,7 @@ function updateDisassembleUI() {
         </div>
         <div class="imod-enh-chance">${t('seasonBurnNote')}</div>
       </details>
-      <div class="dis-tabs">${tab('all', t('disassembleAllLbl'))}${tab('gear', t('disassembleGearLbl'))}${tab('pet', t('disassemblePetLbl'))}${tab('rune', t('disassembleRuneLbl'))}</div>
+      <div class="dis-tabs">${tab('all', t('disassembleAllLbl'))}${tab('gear', t('disassembleGearLbl'))}${tab('pet', t('disassemblePetLbl'))}${tab('rune', t('disassembleRuneLbl'))}${tab('book', t('disassembleBookLbl'))}</div>
       ${shown.length ? `<div class="dis-rars">
         <button class="dis-rar${allOn ? ' on' : ''}" style="--rc:#d8cfbe" onclick="_disToggleAll()">${allOn ? t('disassembleNoneLbl') : t('disassembleSelAllLbl')}</button>${rarBtns}</div>` : ''}
       <div class="dis-list">${rows || `<div class="db-phase">${t('disassembleEmptyLbl')}</div>`}</div>
@@ -8434,6 +8439,45 @@ function updateDisassembleUI() {
     </div>`;
 }
 function _disSetKind(k) { _disKind = k; updateDisassembleUI(); }
+// Легендарные книги в сумке, по стопке на вид.
+function _disBookRows() {
+  if (typeof isLegendaryBook !== 'function') return [];
+  const m = new Map();
+  (player.inventory || []).forEach(it => {
+    if (!it || !isLegendaryBook(it.id)) return;
+    const cur = m.get(it.id);
+    if (cur) cur.qty += (it.qty || 1);
+    else m.set(it.id, { it, qty: it.qty || 1 });
+  });
+  return [...m.values()].sort((a, b) => String(a.it.name).localeCompare(String(b.it.name)));
+}
+function _disRenderBooks(body, books, counts) {
+  const tab = (k, lbl) => `<button class="dis-tab${_disKind === k ? ' on' : ''}" onclick="_disSetKind('${k}')">${lbl} <span>${counts[k]}</span></button>`;
+  const rows = books.map(({ it, qty }) => `<div class="dis-row">
+      <span class="dis-chk"></span>
+      <div style="display:flex;align-items:center;justify-content:center">${_itemIcon(it, 26)}</div>
+      <span class="dis-name" style="color:${RARITY_COLOR.legendary || '#e69419'}">${_esc(it.name)} <span style="color:#968a7a">×${qty}</span></span>
+      <span class="dis-val" style="display:flex;gap:4px">
+        <button class="dis-go" onclick="event.stopPropagation();_disBook('${_escAttr(it.id)}',1)">${t('disBookOneBtn')}</button>
+        ${qty > 1 ? `<button class="dis-go" onclick="event.stopPropagation();_disBook('${_escAttr(it.id)}',${qty})">${tVars('disBookAllBtn', { n: qty })}</button>` : ''}
+      </span>
+    </div>`).join('');
+  body.innerHTML = `
+    <div class="dis-wrap">
+      <div class="imod-enh-chance" style="margin:4px 0 8px">${t('disBookRuleLbl')}</div>
+      <div class="dis-tabs">${tab('all', t('disassembleAllLbl'))}${tab('gear', t('disassembleGearLbl'))}${tab('pet', t('disassemblePetLbl'))}${tab('rune', t('disassembleRuneLbl'))}${tab('book', t('disassembleBookLbl'))}</div>
+      <div class="dis-list">${rows || `<div class="db-phase">${t('disassembleEmptyLbl')}</div>`}</div>
+    </div>`;
+}
+async function _disBook(id, qty) {
+  const row = _disBookRows().find(b => b.it.id === id);
+  if (!row) return;
+  const max = typeof DISASSEMBLE_BATCH_MAX !== 'undefined' ? DISASSEMBLE_BATCH_MAX : 100;
+  const n = Math.max(1, Math.min(qty, row.qty, max));
+  const per = typeof BOOK_DISASSEMBLE_OUT !== 'undefined' ? BOOK_DISASSEMBLE_OUT : 2;
+  if (!await gameConfirm(tVars('disBookConfirmFmt', { name: row.it.name, n, m: n * per }), { danger: true, ok: t('disassembleOneBtn') })) return;
+  if (typeof netBookDisassemble === 'function') netBookDisassemble(id, n);
+}
 function _disToggle(rowId) { if (_disSel.has(rowId)) _disSel.delete(rowId); else _disSel.add(rowId); updateDisassembleUI(); }
 function _disShown() { return _disRows().filter(r => _disKind === 'all' || _disKindOf(r.it) === _disKind); }
 function _disToggleRarity(r) {

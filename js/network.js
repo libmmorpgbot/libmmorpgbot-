@@ -3084,6 +3084,13 @@ function netConnect(onReady) {
     if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
   });
 
+  // Разбор легендарных книг — что выпало (server progression.disassembleBooks).
+  socket.on('bookDisassembled', ({ disassembled, got } = {}) => {
+    if (!player || !Array.isArray(got)) return;
+    const list = got.map(g => `${g.name}${g.qty > 1 ? ' ×' + g.qty : ''}`).join(', ');
+    if (typeof _marketToast === 'function') _marketToast(tVars('disBookDoneFmt', { n: disassembled || 1, list }), 'ok');
+  });
+
   socket.on('itemDisassembleError', ({ msg } = {}) => {
     if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
   });
@@ -6157,6 +6164,7 @@ function netSeasonShopBuy(offerId) { if (socket?.connected) socket.emit('seasonS
 // (possibly much more valuable) item.
 function netItemDisassemble(idx, id, enhance) { if (socket?.connected) socket.emit('itemDisassemble', { idx, id, enhance }); }
 function netItemDisassembleMany(rowIds) { if (socket?.connected) socket.emit('itemDisassembleMany', { rowIds }); }
+function netBookDisassemble(id, qty) { if (socket?.connected) socket.emit('bookDisassemble', { id, qty }); }
 
 // ── every address the server sends is normalised HERE ───────────────────────
 // The rule for the whole wallet: an address is converted to the `UQ…`/`EQ…`

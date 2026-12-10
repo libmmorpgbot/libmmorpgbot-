@@ -28,6 +28,7 @@ const {
   SEASON_EVENT_POINTS, SEASON_EVENT_WIN_POINTS,
   SEASON_PRIZES, PAST_SEASON, seasonPrizeGram, SEASON_NUMBER, SEASON_PRIZE_AUTO, SEASON_TOURNAMENT_FINAL_POINTS, SEASON_ENHANCE_POINTS, SEASON_ADV_BOOK_POINTS,
   SEASON_BOOK_BURN_POINTS, SEASON_EMPOWER_POINTS, disassembleRangeOf,
+  BOOK_DISASSEMBLE_OUT, isLegendaryBook, bookDisassemblePool, DISASSEMBLE_BATCH_MAX,
   SEASON_SHOP_POINTS_PER_GRAM, SEASON_MARKET_BUY_POINTS_PER_GRAM, SEASON_MARKET_SELL_POINTS_PER_GRAM, SEASON_SNOWFLAKE_POINTS,
   SEASON_TOURNAMENT_WIN_POINTS, SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS,
   SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
@@ -845,6 +846,35 @@ async function disassembleMany(db, playerId, rowIds) {
   return { disassembled: count, liberty, skipped };
 }
 
+// Разбор легендарных книг: `qty` книг одного вида -> по BOOK_DISASSEMBLE_OUT
+// случайных обычных книг за каждую. Всё в одной транзакции: не влезло в
+// сумку — откат целиком, легендарные книги остаются на месте.
+async function disassembleBooks(db, playerId, itemId, qty) {
+  if (!isLegendaryBook(itemId)) err('cannot_disassemble', 'Эту книгу нельзя разобрать');
+  const pool = bookDisassemblePool();
+  if (!pool.length) err('cannot_disassemble', 'Разбор книг недоступен');
+  await items.lockPlayer(db, playerId);
+  const have = await items.countMatching(db, playerId, { itemIds: [itemId] });
+  if (!have) err('not_found', 'Книга не найдена — список обновлён');
+  const n = Math.max(1, Math.min(Math.floor(Number(qty)) || 1, have, DISASSEMBLE_BATCH_MAX));
+  if (!await items.removeQty(db, playerId, itemId, n, { reason: 'disassemble', refType: 'disassemble', refId: 'book' })) {
+    err('not_found', 'Книга не найдена — список обновлён');
+  }
+  const got = new Map();
+  for (let i = 0; i < n * BOOK_DISASSEMBLE_OUT; i++) {
+    const b = pool[crypto.randomInt(pool.length)];
+    got.set(b.id, (got.get(b.id) || 0) + 1);
+  }
+  const out = [];
+  for (const [id, cnt] of got) {
+    const row = await items.add(db, playerId, id, { qty: cnt, source: 'disassemble_book', sourceRef: itemId });
+    if (!row) err('inventory_full', 'Сумка полна — освободите место');
+    const def = pool.find(b => b.id === id);
+    out.push({ id, name: def ? def.name : id, qty: cnt });
+  }
+  return { disassembled: n, got: out };
+}
+
 // Books are stackable, so they are addressed by id and count rather than by
 // row, and they pay a flat rate whichever book it is.
 async function burnBooks(db, playerId, itemId, qty) {
@@ -1010,7 +1040,7 @@ async function recordBossLairKill(db, playerId, level) {
 
 module.exports = {
   bossLairMax, recordBossLairKill,
-  disassembleItem, disassembleMany, burnBooks, seasonState, buySeasonShop, seasonShopOf,
+  disassembleItem, disassembleMany, disassembleBooks, burnBooks, seasonState, buySeasonShop, seasonShopOf,
   claimSpecialQuest, claimedSpecialQuests,
   bumpQuest, questState, questOnKill, questOnEvent, questOnEnhance, claimQuest,
   addVipSpend, creditGachaVip, claimVip, vipOf, grantSeasonTicket,

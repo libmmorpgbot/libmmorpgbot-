@@ -705,6 +705,20 @@ function disassembleRangeOf(it) {
 // Сколько предметов можно разобрать одним нажатием «Разобрать выбранные».
 const DISASSEMBLE_BATCH_MAX = 100;
 
+// Разбор легендарной книги (книги продвинутых навыков, book_adv_*): книга
+// уничтожается, взамен BOOK_DISASSEMBLE_OUT случайных обычных книг — из
+// всех книг навыков и пассивок, любого класса, каждая брошена отдельно
+// (могут выпасть и две одинаковые). Считает сервер (repos/progression.js,
+// disassembleBooks), панель разбора только показывает.
+const BOOK_DISASSEMBLE_OUT = 2;
+function isLegendaryBook(id) {
+  const d = CRAFT_MATS.find(m => m.id === id);
+  return !!d && !!d.advSkillKey && d.rarity === 'legendary';
+}
+function bookDisassemblePool() {
+  return CRAFT_MATS.filter(m => (m.skillKey || m.passiveId) && !m.advSkillKey && m.rarity !== 'legendary');
+}
+
 // ── Приведи друга ─────────────────────────────────────────────────────────
 // Bringing in a player who then reaches SEASON_REF_LEVEL. Paid to the
 // REFERRER, once per invited friend ever — the claim flips a flag on the
@@ -6162,7 +6176,7 @@ if (typeof module !== 'undefined') module.exports = {
   DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES, DUNGEON_SCROLL_CHANCE,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_MELEE_DEF_MULT, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, DUNGEON_BOSS_SLAM, dungeonBossNextSpawnAt,
   THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
-  CLASS_GEAR_SALVAGE_RECIPES, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
+  CLASS_GEAR_SALVAGE_RECIPES, BOOK_DISASSEMBLE_OUT, isLegendaryBook, bookDisassemblePool, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
   CLASS_CHANGE_FIRST_NEXUM, CLASS_CHANGE_GRAM,
   craftResultEnhance,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
