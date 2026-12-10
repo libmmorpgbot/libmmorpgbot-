@@ -20,11 +20,16 @@ function _skinColor(r) { return (typeof RARITY_COLOR !== 'undefined' && RARITY_C
 // Превью скина — кадр стойки «вперёд» из его листа, увеличенный и обрезанный
 // по фигуре. Лист — полоса 4 кадров по 128 px; фигура стоит около x=64,
 // макушка ~y=34, ноги ~y=106.
+// Тело скина нарисовано без оружия — родное оружие (SKIN_WEAPON) кладётся
+// вторым фоном поверх, с тем же кадром.
 function _skinPreviewHtml(id, w, h) {
   const z = h / 80;                       // 80 px листа по высоте — фигура с тенью
   const bw = 128 * 4 * z, bh = 128 * z;
   const x = -(64 * z - w / 2), y = -(30 * z);
-  return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:url('images/skins/${id}/Front - Idle.png?v=2');background-size:${bw}px ${bh}px;background-position:${x}px ${y}px"></div>`;
+  const wl = typeof SKIN_WEAPON !== 'undefined' && SKIN_WEAPON[id];
+  const imgs = (wl ? `url('images/wskins/${wl}/Front - Idle.png?v=1'),` : '') + `url('images/skins/${id}/Front - Idle.png?v=3')`;
+  const sz = `${bw}px ${bh}px`, pos = `${x}px ${y}px`;
+  return `<div class="skn-pv" style="width:${w}px;height:${h}px;background-image:${imgs};background-size:${wl ? sz + ',' + sz : sz};background-position:${wl ? pos + ',' + pos : pos}"></div>`;
 }
 
 function _skinStatsText(id, stars, mult = 1) {
@@ -105,7 +110,7 @@ function _renderSkinsPanel() {
   if (!el) return;
   if (!_skinsState) { el.innerHTML = `<div class="rating-loading">${t('questLoading')}</div>`; return; }
   if (!_skinsState.enabled) { el.innerHTML = `<div class="rating-empty">${t('skinsOff')}</div>`; return; }
-  el.innerHTML = (_skinsTab === 'gacha' ? _gachaHtml() : _collectionHtml())
+  el.innerHTML = (_skinsTab === 'gacha' ? _gachaHtml() : _skinsTab === 'weapons' ? _weaponsHtml() : _collectionHtml())
     + `<div class="skn-credit">${_escHtml(t('skinsCredit'))}</div>`;
 }
 
@@ -114,20 +119,22 @@ function _gachaHtml() {
   let html = `<div class="skn-info">${_escHtml(t('skinsInfo'))}</div>`;
   for (const b of Object.values(GACHA_BANNERS)) {
     const isGram = b.currency === 'gram';
+    const isW = b.pool === 'wskin';
     const cur = isGram ? 'GRAM' : 'Liberty';
     const fmt = n => Number(n).toLocaleString('ru-RU');
     const pityLeft = Math.max(1, b.pity.n - (Number(_skinsState.pity[b.id]) || 0));
     // Витрина: по одному скину каждой редкости баннера, старшие — первыми.
     const show = Object.keys(b.odds).slice().reverse()
-      .map(r => SKINS.find(s => s.rarity === r)).filter(Boolean);
+      .map(r => (isW ? WSKINS : SKINS).find(s => s.rarity === r)).filter(Boolean);
     const can1 = !_skinsBusy && bal[b.currency] >= b.cost;
     const can10 = !_skinsBusy && bal[b.currency] >= b.cost * 10;
     html += `<div class="skn-banner${isGram ? ' gram' : ''}">
       <div class="skn-banner-hdr">
-        <span class="skn-banner-name">${_escHtml(t(isGram ? 'skinsBannerGram' : 'skinsBannerLiberty'))}</span>
+        <span class="skn-banner-name">${_escHtml(t(isW ? 'skinsBannerArsenal' : isGram ? 'skinsBannerGram' : 'skinsBannerLiberty'))}</span>
         <span class="skn-banner-cost">${fmt(b.cost)} ${cur}</span>
       </div>
-      <div class="skn-showcase">${show.map(s => _skinPreviewHtml(s.id, 64, 90)).join('')}</div>
+      <div class="skn-showcase">${show.map(s => isW ? _wskinIconHtml(s, 64) : _skinPreviewHtml(s.id, 64, 90)).join('')}</div>
+      ${isW ? `<div class="skn-sub">${_escHtml(t('wskinsInfo'))}</div>` : ''}
       <div class="skn-odds">${t('skinsOdds')}: ${Object.entries(b.odds).map(([r, p]) =>
         `<span style="color:${_skinColor(r)}">${_skinRarName(r)} <b>${p}%</b></span>`).join('')}</div>
       <div class="skn-sub">${_escHtml(tVars('skinsPityFmt', { r: _skinRarName(b.pity.rarity), n: pityLeft }))}
@@ -233,13 +240,14 @@ function onGachaResult(res) {
   ov.id = 'skn-result-ov';
   ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
   ov.innerHTML = `<div class="skn-res-grid">${res.results.map((r, i) => {
-    const s = skinById(r.skinId);
+    const w = r.wskin && typeof wskinById === 'function' ? wskinById(r.skinId) : null;
+    const s = w ? null : skinById(r.skinId);
     const rc = _skinColor(r.rarity);
     return `<div class="skn-res ${r.rarity}" style="--rc:${rc};animation-delay:${i * 0.12}s">
       ${r.isNew ? `<span class="skn-res-badge">${t('skinsNew')}</span>` : ''}
-      ${_skinPreviewHtml(r.skinId, 84, 118)}
-      <div class="skn-name" style="min-height:0">${_escHtml(s ? s.name : r.skinId)}</div>
-      <div class="skn-res-ref" style="color:#cfc4ad">${_escHtml(s ? _skinClsName(s.cls) : '')}</div>
+      ${w ? `<div style="height:118px;display:flex;align-items:center;justify-content:center">${_wskinIconHtml(w, 84)}</div>` : _skinPreviewHtml(r.skinId, 84, 118)}
+      <div class="skn-name" style="min-height:0">${_escHtml(w ? w.name : s ? s.name : r.skinId)}</div>
+      <div class="skn-res-ref" style="color:#cfc4ad">${_escHtml(w ? _wskinSub(w) : s ? _skinClsName(s.cls) : '')}</div>
     </div>`;
   }).join('')}</div>
   <div style="color:#cfc4ad;font-size:12px;margin-top:12px;text-align:center">${_escHtml(t('skinsToBag'))}</div>
@@ -262,7 +270,13 @@ function onSkinActivated(res) {
   _skinActBusy = false;
   if (res && res.state) _skinsState = res.state;
   if (typeof Sound !== 'undefined' && Sound.loot) Sound.loot();
-  const s = res && skinById(res.skinId);
+  const w = res && res.wskinId && typeof wskinById === 'function' ? wskinById(res.wskinId) : null;
+  if (w && typeof _marketToast === 'function') {
+    _marketToast(res.isNew && !res.refund ? tVars('wskinsActNewFmt', { name: w.name })
+      : res.isNew ? tVars('wskinsActNewFmt', { name: w.name }) + ' · +' + res.refund.toLocaleString('ru-RU') + ' Liberty'
+      : tVars('wskinsActRefundFmt', { name: w.name, n: (res.refund || 0).toLocaleString('ru-RU') }), 'ok');
+  }
+  const s = res && !w && skinById(res.skinId);
   if (s && typeof _marketToast === 'function') {
     _marketToast(res.refund ? tVars('skinsActRefundFmt', { name: s.name, n: res.refund.toLocaleString('ru-RU') })
       : res.isNew ? tVars('skinsActNewFmt', { name: s.name }) : tVars('skinsActStarFmt', { name: s.name, n: res.stars }), 'ok');
@@ -300,6 +314,104 @@ function openSkinItemModal(idx) {
     <div class="imod-btns">
       <button class="imod-btn imod-equip" onclick="skinActivate('${s.id}',1)">${t('skinsActivate')}</button>
       ${qty > 1 ? `<button class="imod-btn" style="background:linear-gradient(135deg,#3a2c0c,#6b4e14);color:#ffd46a" onclick="skinActivate('${s.id}',${qty})">${tVars('skinsActivateAllFmt', { n: qty })}</button>` : ''}
+    </div>
+    ${typeof _chatShareBtnHtml === 'function' ? _chatShareBtnHtml(it) : ''}
+    <div style="font-size:10px;color:#72685a;text-align:center;margin-top:8px">${_escHtml(t('skinsItemMarketHint'))}</div>
+  </div>`;
+  document.getElementById('app').appendChild(ov);
+  if (!_skinsState && typeof netSkinsSync === 'function') netSkinsSync();
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  СКИНЫ ОРУЖИЯ — вкладка «Оружие», предмет в сумке
+// ═══════════════════════════════════════════════════════════════════════════
+// Модель и эффект надеваются порознь (netWskinEquip); видны только поверх
+// скина персонажа (weaponLayerKeyOf, js/sprites.js). Всё решает сервер
+// (repos/skins.js wEquip / wActivate).
+let _wskinBusy = false;
+function _wskinImg(w) {
+  return w.type === 'fx' ? `images/wskins/fx_${w.id.slice(3)}.png?v=1` : `images/wskins/${w.layer}/icon.png?v=1`;
+}
+function _wskinIconHtml(w, size) {
+  const rc = _skinColor(w.rarity);
+  const glow = w.type === 'fx' ? `box-shadow:0 0 ${Math.round(size / 5)}px ${w.color}, inset 0 0 ${Math.round(size / 6)}px ${w.color}55;` : '';
+  return `<div class="wsk-ico" style="width:${size}px;height:${size}px;border-color:${rc};${glow}">
+    <img src="${_wskinImg(w)}" alt="" style="width:${Math.round(size * 0.86)}px;height:${Math.round(size * 0.86)}px"></div>`;
+}
+function _wskinSub(w) {
+  return w.type === 'fx' ? t('wskinsFx') : (WSKIN_KIND_NAME[w.kind] || '');
+}
+function _weaponsHtml() {
+  const wo = _skinsState.wowned || {};
+  const eq = _skinsState.wequip || {};
+  const myKind = player && WSKIN_KIND_OF_CLS[player.type];
+  let html = `<div class="skn-info">${_escHtml(t('wskinsInfo'))}</div>`;
+  if (!_skinsState.active) html += `<div class="skn-sub" style="color:#ffb347">${_escHtml(t('wskinsNeedSkin'))}</div>`;
+  const card = (w, on, own, inKind) => {
+    const inBag = typeof countMaterial === 'function' ? countMaterial(w.id) : 0;
+    const act = inBag ? `<button style="margin-bottom:4px;background:rgba(255,207,74,.15);border-color:rgba(255,207,74,.5)" onclick="wskinActivate('${w.id}')">${tVars('skinsActivateFmt', { n: inBag })}</button>` : '';
+    const btn = act + (!own ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
+      : !inKind ? `<button disabled style="opacity:.6">${t('wskinsOtherKind')}</button>`
+      : `<button class="${on ? 'on' : ''}" onclick="wskinEquip('${w.type}',${on ? 'null' : `'${w.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`);
+    return `<div class="skn-card${own ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${_skinColor(w.rarity)}">
+      <div style="display:flex;justify-content:center;margin:6px 0 4px">${_wskinIconHtml(w, 64)}</div>
+      <div class="skn-name">${_escHtml(w.name)}</div>
+      <div class="skn-stars" style="color:${_skinColor(w.rarity)}">${_skinRarName(w.rarity)} · ${_escHtml(_wskinSub(w))}</div>
+      ${btn}
+    </div>`;
+  };
+  const noneCard = (label, on, kind) => `<div class="skn-card${on ? ' active' : ''}" style="--rc:#aea599">
+      <div style="height:70px;display:flex;align-items:center;justify-content:center;font-size:28px">${kind === 'fx' ? '○' : '🗡'}</div>
+      <div class="skn-name">${_escHtml(label)}</div><div class="skn-stars"></div>
+      <button class="${on ? 'on' : ''}" ${on ? 'disabled' : ''} onclick="wskinEquip('${kind}',null)">${on ? t('skinsEquipped') : t('skinsEquip')}</button>
+    </div>`;
+  const rk = r => SKIN_RARITIES.indexOf(r);
+  // Модели: своего вида — первыми, внутри — что есть, потом по редкости.
+  const models = WSKIN_MODELS.slice().sort((a, b) => ((b.kind === myKind) - (a.kind === myKind))
+    || (wo[b.id] ? 1 : 0) - (wo[a.id] ? 1 : 0) || rk(b.rarity) - rk(a.rarity));
+  html += `<div class="skn-sub" style="margin-top:8px;font-weight:800">${_escHtml(t('wskinsModels'))} · ${_escHtml(tVars('wskinsKindFmt', { k: WSKIN_KIND_NAME[myKind] || '?' }))}</div>`;
+  html += `<div class="skn-grid">${noneCard(t('wskinsNative'), !eq.model, 'model')}${models.map(w => card(w, eq.model === w.id, !!wo[w.id], w.kind === myKind)).join('')}</div>`;
+  const fxs = WSKIN_FX.slice().sort((a, b) => (wo[b.id] ? 1 : 0) - (wo[a.id] ? 1 : 0) || rk(b.rarity) - rk(a.rarity));
+  html += `<div class="skn-sub" style="margin-top:12px;font-weight:800">${_escHtml(t('wskinsFx'))}</div>`;
+  html += `<div class="skn-grid">${noneCard(t('wskinsNoFx'), !eq.fx, 'fx')}${fxs.map(w => card(w, eq.fx === w.id, !!wo[w.id], true)).join('')}</div>`;
+  return html;
+}
+function wskinEquip(kind, id) {
+  if (_skinsBusy) return;
+  _skinsBusy = true;
+  if (typeof netWskinEquip === 'function') netWskinEquip(kind, id);
+}
+function wskinActivate(id, qty) {
+  if (_skinActBusy) return;
+  _skinActBusy = true;
+  if (typeof netWskinActivate === 'function') netWskinActivate(id, qty || 1);
+}
+function openWskinItemModal(idx) {
+  const it = player && player.inventory[idx];
+  const w = it && typeof wskinById === 'function' ? wskinById(it.wskinId || it.id) : null;
+  if (!w) return;
+  if (typeof closeInvItemModal === 'function') closeInvItemModal();
+  const rc = _skinColor(w.rarity);
+  const qty = it.qty || 1;
+  const ov = document.createElement('div');
+  ov.id = 'inv-item-modal-ov';
+  ov.className = 'imod-overlay';
+  ov.onclick = closeInvItemModal;
+  ov.innerHTML = `<div class="imod-box" onclick="event.stopPropagation()" style="max-width:340px">
+    <div class="imod-hdr">
+      <span class="imod-big-icon">${_itemIcon(it, 52)}</span>
+      <div class="imod-title-block">
+        <div class="imod-name" style="color:${rc}">${_escHtml(w.name)}${qty > 1 ? ` <span style="color:#cfc0ad">×${qty}</span>` : ''}</div>
+        <div class="imod-sub"><span style="color:${rc}">${_skinRarName(w.rarity)}</span> · ${_escHtml(_wskinSub(w))}</div>
+      </div>
+      <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
+    </div>
+    <div style="display:flex;justify-content:center;margin:4px 0 8px">${_wskinIconHtml(w, 110)}</div>
+    <div style="font-size:11px;color:#a3957c;line-height:1.45;margin:8px 0">${_escHtml(t('wskinsInfo'))}<br><br>${_escHtml(t('wskinsItemHint'))}</div>
+    <div class="imod-btns">
+      <button class="imod-btn imod-equip" onclick="wskinActivate('${w.id}',1)">${t('skinsActivate')}</button>
+      ${qty > 1 ? `<button class="imod-btn" style="background:linear-gradient(135deg,#3a2c0c,#6b4e14);color:#ffd46a" onclick="wskinActivate('${w.id}',${qty})">${tVars('skinsActivateAllFmt', { n: qty })}</button>` : ''}
     </div>
     ${typeof _chatShareBtnHtml === 'function' ? _chatShareBtnHtml(it) : ''}
     <div style="font-size:10px;color:#72685a;text-align:center;margin-top:8px">${_escHtml(t('skinsItemMarketHint'))}</div>

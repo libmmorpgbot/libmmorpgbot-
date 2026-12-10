@@ -962,18 +962,23 @@ function netConnect(onReady) {
   // Хранятся отдельно от записи игрока: снимок приходит при входе на этаж,
   // иногда раньше, чем сами игроки (их записи создаёт поток позиций), — и
   // переносятся в запись, как только она появится (см. players.forEach ниже).
+  // Облик приходит одной строкой со скинами оружия («sk_x+wm_y|wf_z»,
+  // skinVisual) — в записи игрока раскладывается на skin / wskinModel / wskinFx.
   socket.on('playerSkins', ({ skins } = {}) => {
     window._otherSkins = new Map();
     (skins || []).forEach(({ id, skin }) => { if (skin) window._otherSkins.set(id, skin); });
-    otherPlayers.forEach((op, id) => { op.skin = window._otherSkins.get(id) || null; });
+    otherPlayers.forEach((op, id) => _applyOtherVisual(op, window._otherSkins.get(id) || null));
   });
   socket.on('playerSkin', ({ id, skin } = {}) => {
     if (!window._otherSkins) window._otherSkins = new Map();
     if (skin) window._otherSkins.set(id, skin); else window._otherSkins.delete(id);
     const op = otherPlayers.get(id);
-    if (op) op.skin = skin || null;
+    if (op) _applyOtherVisual(op, skin || null);
   });
-  socket.on('selfSkin', ({ skin, skinStars, skinBonus } = {}) => _applySelfSkin(skin, skinStars, skinBonus));
+  socket.on('selfSkin', ({ skin, skinStars, skinBonus, wskinModel, wskinFx } = {}) => {
+    _applySelfSkin(skin, skinStars, skinBonus);
+    _applySelfWskin(wskinModel, wskinFx);
+  });
   socket.on('itemStarResult', res => { if (typeof onItemStarResult === 'function') onItemStarResult(res); });
   socket.on('itemStarError', ({ msg } = {}) => { if (typeof onItemStarError === 'function') onItemStarError(msg); });
   socket.on('skinsState', st => { if (typeof onSkinsState === 'function') onSkinsState(st); });
@@ -1562,10 +1567,11 @@ function netConnect(onReady) {
       players.forEach(p => {
         if (p.id === myId) return;
         if (!otherPlayers.has(p.id)) {
-          otherPlayers.set(p.id, { ...p, skin: (window._otherSkins && window._otherSkins.get(p.id)) || null,
+          otherPlayers.set(p.id, { ...p, skin: null,
             targetX: p.x, targetY: p.y,
             _buf: [{ x: p.x, y: p.y, t }],
             animFrame: 0, animTimer: 0, moving: !!p.moving });
+          _applyOtherVisual(otherPlayers.get(p.id), (window._otherSkins && window._otherSkins.get(p.id)) || null);
           // Sheets load when first drawn — see loadSpriteSheet (js/sprites.js).
           // Loading the whole class here (25 sheets) for everyone who walked
           // into view, drawn or not, is what filled the memory in crowds.
@@ -2594,6 +2600,7 @@ function netConnect(onReady) {
     // only sometimes and silently keep a stale non-null value the rest of
     // the time. See the same split server-side, Room.js's setPlayerStats.
     if ('skin' in st) _applySelfSkin(st.skin, st.skinStars, st.skinBonus);
+    if ('wskinModel' in st || 'wskinFx' in st) _applySelfWskin(st.wskinModel, st.wskinFx);
     if ('codexRankPct' in st) {
       const _crp = Number(st.codexRankPct) || 0;
       if (_crp !== (player.codexRankPct || 0)) {
@@ -5058,6 +5065,17 @@ function netCraftGear(itemId) {
 // boost — шаги звёздными осколками к шансу безопасной заточки (0 — без них).
 // Свой скин: облик меняется только когда его листы готовы — иначе персонаж
 // на миг пропал бы с экрана. Бонус скина (recompute) — сразу.
+function _applyOtherVisual(op, visual) {
+  const v = typeof parseSkinVisual === 'function' ? parseSkinVisual(visual) : { skin: visual, model: null, fx: null };
+  op.skin = v.skin;
+  op.wskinModel = v.model;
+  op.wskinFx = v.fx;
+}
+function _applySelfWskin(model, fx) {
+  if (!player) return;
+  player.wskinModel = model || null;
+  player.wskinFx = fx || null;
+}
 function _applySelfSkin(skin, stars, bonus) {
   if (!player) return;
   const sk = skin || null;
@@ -5086,6 +5104,8 @@ function netSkinActivate(skinId, qty) { if (socket?.connected) socket.emit('skin
 function netSkinsSync() { if (socket?.connected) socket.emit('skinsSync'); }
 function netGachaRoll(banner, count) { if (socket?.connected) socket.emit('gachaRoll', { banner, count }); }
 function netSkinEquip(skinId) { if (socket?.connected) socket.emit('skinEquip', { skinId: skinId || null }); }
+function netWskinActivate(wskinId, qty) { if (socket?.connected) socket.emit('wskinActivate', { wskinId, qty }); }
+function netWskinEquip(kind, wskinId) { if (socket?.connected) socket.emit('wskinEquip', { kind, wskinId: wskinId || null }); }
 
 function netEnhanceItem(id, enhance, stoneType, slot, rowId, boost) {
   if (socket?.connected) {

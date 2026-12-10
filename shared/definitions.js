@@ -3742,9 +3742,217 @@ function skinPassiveBonus(skinId, stars) {
   if (sp && Object.hasOwn(totals, sp.def.stat)) totals[sp.def.stat] += sp.def.perLevel * sp.level;
   return totals;
 }
+// ═══════════════════════════════════════════════════════════════════════════
+//  СКИНЫ ОРУЖИЯ
+// ═══════════════════════════════════════════════════════════════════════════
+// Только внешний вид, статов не дают. Видны лишь на персонаже в скине: облик
+// скина собран из пака SKYZ0R, и оружие в нём — отдельный слой
+// (images/skins/<id>/ — тело без оружия, images/wskins/<layer>/ — оружие).
+// Классовые облики (без скина) нарисованы с оружием в одном спрайте, их не
+// трогаем.
+//
+// Две половины, надеваются порознь:
+//   • модель (WSKIN_MODELS) — само оружие вместо родного оружия скина. kind —
+//     чем бьёт класс (WSKIN_KIND_OF_CLS): клинок, лук, посох; модель чужого
+//     вида не надеть.
+//   • эффект (WSKIN_FX) — свечение и частицы на оружии, на любом.
+// Без надетой модели у скина его родное оружие (SKIN_WEAPON), эффект ложится
+// и на него.
+// Выпадают из «Оружейного призыва» (GACHA_BANNERS.arsenal) предметами в
+// сумку, как скины персонажей; «Активировать» кладёт в коллекцию, повтор —
+// возврат Liberty (WSKIN_DUP_REFUND).
+const WSKIN_KIND_OF_CLS = { lev: 'blade', deathknight: 'blade', runefighter: 'blade', assassin: 'blade',
+  ranger: 'bow', mage: 'staff', warlock: 'staff' };
+const WSKIN_KIND_NAME = { blade: 'Клинок', bow: 'Лук', staff: 'Посох' };
+// layer — папка слоя в паке и в images/wskins/.
+const WSKIN_MODELS = [
+  // blade · common
+  { id: 'wm_axe', name: 'Топор', rarity: 'common', kind: 'blade', layer: 'Axe' },
+  { id: 'wm_shortsword', name: 'Короткий меч', rarity: 'common', kind: 'blade', layer: 'ShortSword' },
+  { id: 'wm_swordbasic', name: 'Простой меч', rarity: 'common', kind: 'blade', layer: 'SwordBasic' },
+  { id: 'wm_dagger', name: 'Кинжал', rarity: 'common', kind: 'blade', layer: 'Dagger' },
+  { id: 'wm_mace', name: 'Булава', rarity: 'common', kind: 'blade', layer: 'Mace' },
+  { id: 'wm_machete', name: 'Мачете', rarity: 'common', kind: 'blade', layer: 'Machete' },
+  { id: 'wm_pickaxe', name: 'Кирка', rarity: 'common', kind: 'blade', layer: 'PickAxe' },
+  { id: 'wm_smithyhamr', name: 'Кузнечный молот', rarity: 'common', kind: 'blade', layer: 'SmithyHamr' },
+  { id: 'wm_stonedagger', name: 'Каменный кинжал', rarity: 'common', kind: 'blade', layer: 'StoneDagger' },
+  { id: 'wm_boneclub', name: 'Костяная дубина', rarity: 'common', kind: 'blade', layer: 'BoneClub' },
+  { id: 'wm_onehandedaxe', name: 'Одноручный топор', rarity: 'common', kind: 'blade', layer: 'OneHandedAxe' },
+  { id: 'wm_spear', name: 'Копьё', rarity: 'common', kind: 'blade', layer: 'Spear' },
+  { id: 'wm_hamraxe', name: 'Топор-молот', rarity: 'common', kind: 'blade', layer: 'HamrAxe' },
+  // blade · uncommon
+  { id: 'wm_bastardsword', name: 'Полуторный меч', rarity: 'uncommon', kind: 'blade', layer: 'BastardSword' },
+  { id: 'wm_broadsword', name: 'Палаш', rarity: 'uncommon', kind: 'blade', layer: 'BroadSword' },
+  { id: 'wm_cutlass', name: 'Абордажная сабля', rarity: 'uncommon', kind: 'blade', layer: 'Cutlass' },
+  { id: 'wm_footmansmace', name: 'Пехотная булава', rarity: 'uncommon', kind: 'blade', layer: 'FootmansMace' },
+  { id: 'wm_morningstar', name: 'Моргенштерн', rarity: 'uncommon', kind: 'blade', layer: 'MorningStar' },
+  { id: 'wm_scimitar', name: 'Скимитар', rarity: 'uncommon', kind: 'blade', layer: 'Scimitar' },
+  { id: 'wm_serratedscimitar', name: 'Зубчатый скимитар', rarity: 'uncommon', kind: 'blade', layer: 'SerratedScimitar' },
+  { id: 'wm_waraxe', name: 'Боевой топор', rarity: 'uncommon', kind: 'blade', layer: 'WarAxe' },
+  { id: 'wm_stonemalibar', name: 'Каменный малибар', rarity: 'uncommon', kind: 'blade', layer: 'StoneMalibar' },
+  { id: 'wm_chainmace', name: 'Кистень', rarity: 'uncommon', kind: 'blade', layer: 'ChainMace' },
+  { id: 'wm_battleaxe', name: 'Секира', rarity: 'uncommon', kind: 'blade', layer: 'BattleAxe' },
+  { id: 'wm_pikeaxe', name: 'Бердыш', rarity: 'uncommon', kind: 'blade', layer: 'PikeAxe' },
+  { id: 'wm_curvedhandrazor', name: 'Серп-бритва', rarity: 'uncommon', kind: 'blade', layer: 'CurvedHandRazor' },
+  // blade · rare
+  { id: 'wm_broadsword2', name: 'Рыцарский палаш', rarity: 'rare', kind: 'blade', layer: 'BroadSword2' },
+  { id: 'wm_elfsword', name: 'Эльфийский меч', rarity: 'rare', kind: 'blade', layer: 'ElfSword' },
+  { id: 'wm_finewaraxe', name: 'Гравированный топор', rarity: 'rare', kind: 'blade', layer: 'FineWarAxe' },
+  { id: 'wm_flangedbattlemace', name: 'Шестопёр', rarity: 'rare', kind: 'blade', layer: 'FlangedBattleMace' },
+  { id: 'wm_kris', name: 'Крис', rarity: 'rare', kind: 'blade', layer: 'Kris' },
+  { id: 'wm_serratedbroadsword', name: 'Пилообразный палаш', rarity: 'rare', kind: 'blade', layer: 'SerratedBroadSword' },
+  { id: 'wm_studdedwarhammer', name: 'Боевой молот', rarity: 'rare', kind: 'blade', layer: 'StuddedWarhammer' },
+  { id: 'wm_swordofeustace', name: 'Меч Евстафия', rarity: 'rare', kind: 'blade', layer: 'SwordOfEustace' },
+  { id: 'wm_swordofjiboo', name: 'Меч Джибу', rarity: 'rare', kind: 'blade', layer: 'SwordOfJiboo' },
+  { id: 'wm_stonebattleaxe', name: 'Каменная секира', rarity: 'rare', kind: 'blade', layer: 'StoneBattleAxe' },
+  { id: 'wm_ornamentalkuhkri', name: 'Церемониальный кукри', rarity: 'rare', kind: 'blade', layer: 'OrnamentalKuhkri' },
+  // blade · epic
+  { id: 'wm_floatingsword', name: 'Парящий меч', rarity: 'epic', kind: 'blade', layer: 'FloatingSword' },
+  { id: 'wm_flambergebroadsword', name: 'Фламберг', rarity: 'epic', kind: 'blade', layer: 'FlambergeBroadsword' },
+  { id: 'wm_ornategeneralsword', name: 'Меч полководца', rarity: 'epic', kind: 'blade', layer: 'OrnateGeneralSword' },
+  { id: 'wm_mithraspoleaxe', name: 'Алебарда Митры', rarity: 'epic', kind: 'blade', layer: 'MithrasPoleaxe' },
+  { id: 'wm_swordofezra', name: 'Меч Эзры', rarity: 'epic', kind: 'blade', layer: 'SwordOfEzra' },
+  { id: 'wm_swordofolly', name: 'Меч Олли', rarity: 'epic', kind: 'blade', layer: 'SwordOfOlly' },
+  { id: 'wm_trisword', name: 'Трёхклинок', rarity: 'epic', kind: 'blade', layer: 'TriSword' },
+  { id: 'wm_unicornsword', name: 'Меч единорога', rarity: 'epic', kind: 'blade', layer: 'UnicornSword' },
+  { id: 'wm_vampsword', name: 'Вампирский клинок', rarity: 'epic', kind: 'blade', layer: 'VampSword' },
+  // bow · common
+  { id: 'wm_huntingbow', name: 'Охотничий лук', rarity: 'common', kind: 'bow', layer: 'HuntingBow' },
+  // bow · uncommon
+  { id: 'wm_bonebow', name: 'Костяной лук', rarity: 'uncommon', kind: 'bow', layer: 'BoneBow' },
+  { id: 'wm_longbow', name: 'Длинный лук', rarity: 'uncommon', kind: 'bow', layer: 'LongBow' },
+  // bow · rare
+  { id: 'wm_elfbow', name: 'Эльфийский лук', rarity: 'rare', kind: 'bow', layer: 'ElfBow' },
+  // bow · epic
+  { id: 'wm_magicbow', name: 'Зачарованный лук', rarity: 'epic', kind: 'bow', layer: 'MagicBow' },
+  // staff · common
+  { id: 'wm_staff', name: 'Посох', rarity: 'common', kind: 'staff', layer: 'Staff' },
+  { id: 'wm_daggerwand', name: 'Жезл-кинжал', rarity: 'common', kind: 'staff', layer: 'DaggerWand' },
+  // staff · uncommon
+  { id: 'wm_spikewand', name: 'Шипастый жезл', rarity: 'uncommon', kind: 'staff', layer: 'SpikeWand' },
+  { id: 'wm_magestaff1', name: 'Посох мага', rarity: 'uncommon', kind: 'staff', layer: 'MageStaff1' },
+  // staff · rare
+  { id: 'wm_eaglewand', name: 'Орлиный жезл', rarity: 'rare', kind: 'staff', layer: 'EagleWand' },
+  { id: 'wm_rubywand', name: 'Рубиновый жезл', rarity: 'rare', kind: 'staff', layer: 'RubyWand' },
+  // staff · epic
+  { id: 'wm_magestaff2', name: 'Посох архимага', rarity: 'epic', kind: 'staff', layer: 'MageStaff2' },
+  { id: 'wm_firerod', name: 'Огненный жезл', rarity: 'epic', kind: 'staff', layer: 'FireRod' },
+
+];
+// color — основной цвет свечения, color2 — второй (частицы); fx — вид частиц
+// (js/pixi-world.js _wskinParticle).
+const WSKIN_FX = [
+  { id: 'wf_acid',  name: 'Кислота',  rarity: 'uncommon',  color: '#8dff3a', color2: '#3f9a18', fx: 'drip' },
+  { id: 'wf_ember', name: 'Тление',   rarity: 'uncommon',  color: '#ff8a3a', color2: '#c2410c', fx: 'ember' },
+  { id: 'wf_fire',  name: 'Пламя',    rarity: 'rare',      color: '#ffb02e', color2: '#ff3b10', fx: 'fire' },
+  { id: 'wf_frost', name: 'Мороз',    rarity: 'rare',      color: '#9ff0ff', color2: '#3aa8ff', fx: 'frost' },
+  { id: 'wf_storm', name: 'Гроза',    rarity: 'epic',      color: '#dcefff', color2: '#6a8cff', fx: 'storm' },
+  { id: 'wf_blood', name: 'Кровь',    rarity: 'epic',      color: '#ff3048', color2: '#8a0018', fx: 'blood' },
+  { id: 'wf_void',  name: 'Бездна',   rarity: 'legendary', color: '#c27dff', color2: '#5b1aa0', fx: 'void' },
+  { id: 'wf_gold',  name: 'Золото',   rarity: 'legendary', color: '#ffd76a', color2: '#ffb000', fx: 'gold' },
+  { id: 'wf_prism', name: 'Призма',   rarity: 'legendary', color: '#ff6ad5', color2: '#6ad5ff', fx: 'prism' },
+];
+for (const m of WSKIN_MODELS) m.type = 'model';
+for (const f of WSKIN_FX) f.type = 'fx';
+const WSKINS = [...WSKIN_MODELS, ...WSKIN_FX];
+const _WSKINS_BY_ID = new Map(WSKINS.map(w => [w.id, w]));
+function wskinById(id) { return (id && _WSKINS_BY_ID.get(id)) || null; }
+// Родное оружие каждого скина — слой из пака (заполняет сборка листов).
+const SKIN_WEAPON = {
+  sk_ahoul: 'SerratedBroadSword',
+  sk_apprentice: 'DaggerWand',
+  sk_archmage: 'EagleWand',
+  sk_bastion: 'HamrAxe',
+  sk_blackplate: 'SerratedBroadSword',
+  sk_chain: 'BroadSword2',
+  sk_darkarcher: 'LongBow',
+  sk_darkknight: 'BroadSword',
+  sk_darklord: 'TriSword',
+  sk_darkmage: 'Kris',
+  sk_darkmerc: 'BroadSword',
+  sk_druid: 'MageStaff2',
+  sk_eleythia: 'UnicornSword',
+  sk_elf: 'ElfBow',
+  sk_fireshaman: 'MageStaff2',
+  sk_floatblade: 'FloatingSword',
+  sk_forestlord: 'MagicBow',
+  sk_gold: 'BastardSword',
+  sk_gravedigger: 'ShortSword',
+  sk_guard: 'FootmansMace',
+  sk_healer: 'MageStaff1',
+  sk_highpriest: 'MageStaff1',
+  sk_hunter: 'ElfBow',
+  sk_king: 'OrnateGeneralSword',
+  sk_leather: 'SwordBasic',
+  sk_lich: 'DaggerWand',
+  sk_lifeshaman: 'Staff',
+  sk_militia: 'OneHandedAxe',
+  sk_mithras: 'LongBow',
+  sk_monk: 'Staff',
+  sk_mystic: 'MageStaff2',
+  sk_nightblade: 'CurvedHandRazor',
+  sk_noble: 'RubyWand',
+  sk_nomad: 'OrnamentalKuhkri',
+  sk_northman: 'Scimitar',
+  sk_novice: 'Staff',
+  sk_paladin: 'SwordOfEzra',
+  sk_peasant: 'Dagger',
+  sk_pickpocket: 'Kris',
+  sk_plated: 'FineWarAxe',
+  sk_poisonlord: 'StoneDagger',
+  sk_pyro: 'FireRod',
+  sk_redmage: 'RubyWand',
+  sk_royal: 'ElfSword',
+  sk_ruby: 'FlambergeBroadsword',
+  sk_ruin: 'MageStaff1',
+  sk_runeguard: 'SwordOfJiboo',
+  sk_runelord: 'UnicornSword',
+  sk_runestudent: 'ShortSword',
+  sk_sailor: 'Kris',
+  sk_sapphire: 'EagleWand',
+  sk_scaled: 'SerratedScimitar',
+  sk_scribe: 'EagleWand',
+  sk_shadowmage: 'SpikeWand',
+  sk_silver: 'BastardSword',
+  sk_silverelf: 'MagicBow',
+  sk_skelmage: 'MageStaff1',
+  sk_sorcerer: 'RubyWand',
+  sk_stormshaman: 'ElfBow',
+  sk_thiefking: 'OrnamentalKuhkri',
+  sk_tracker: 'ElfBow',
+  sk_vampire: 'VampSword',
+  sk_wanderer: 'ElfBow',
+  sk_warlord: 'SwordOfOlly',
+  sk_whitemage: 'MageStaff1',
+  sk_wolf: 'LongBow',
+
+};
+const WSKIN_DUP_REFUND = { common: 1000, uncommon: 2000, rare: 4000, epic: 10000, legendary: 25000 };
+for (const w of WSKINS) {
+  CRAFT_MATS.push({ id: w.id, name: (w.type === 'fx' ? 'Эффект оружия: ' : 'Оружие: ') + w.name, slot: 'wskin',
+    rarity: w.rarity, img: w.type === 'fx' ? `/images/wskins/fx_${w.id.slice(3)}.png` : `/images/wskins/${w.layer}/icon.png`,
+    wskinId: w.id, smooth: true });
+}
+// Что видно на персонаже: скин и, через «+», надетые модель и эффект
+// («sk_king+wm_broadsword|wf_fire»). Одной строкой — её уже разносит путь
+// облика скина (Session.syncSkin → 'playerSkin' / 'playerSkins').
+function skinVisual(skinId, model, fx) {
+  if (!skinId) return null;
+  return (model || fx) ? `${skinId}+${model || ''}|${fx || ''}` : skinId;
+}
+function parseSkinVisual(v) {
+  const s = typeof v === 'string' ? v : '';
+  const i = s.indexOf('+');
+  if (i < 0) return { skin: s || null, model: null, fx: null };
+  const [m, f] = s.slice(i + 1).split('|');
+  const model = wskinById(m), fx = wskinById(f);
+  return { skin: s.slice(0, i) || null, model: model && model.type === 'model' ? m : null, fx: fx && fx.type === 'fx' ? f : null };
+}
+
 // Баннеры. odds — проценты по редкостям (сумма 100). pity — гарант: на
 // pity.n-й крутке без выпадения pity.rarity (или выше) она выпадает точно.
 // Крутка ×10 стоит ×10 и гарантирует хотя бы одну tenGuarantee или выше.
+// pool: 'wskin' — баннер скинов оружия (WSKINS), иначе скины персонажей.
 const GACHA_BANNERS = {
   liberty: { id: 'liberty', name: 'Обычный призыв', currency: 'nexum', cost: 10000,
     odds: { common: 75, uncommon: 22, rare: 3 },
@@ -3752,6 +3960,9 @@ const GACHA_BANNERS = {
   gram: { id: 'gram', name: 'Героический призыв', currency: 'gram', cost: 10,
     odds: { rare: 85, epic: 13.5, legendary: 1.5 },
     pity: { rarity: 'legendary', n: 60 }, tenGuarantee: 'epic' },
+  arsenal: { id: 'arsenal', name: 'Оружейный призыв', currency: 'nexum', cost: 8000, pool: 'wskin',
+    odds: { common: 55, uncommon: 30, rare: 11, epic: 3.5, legendary: 0.5 },
+    pity: { rarity: 'epic', n: 50 }, tenGuarantee: 'rare' },
 };
 
 // ── Звёзды экипировки ───────────────────────────────────────────────────────
@@ -3771,7 +3982,7 @@ function itemStarMult(stars) {
 
 // Items that stack into one inventory slot by id, tracked with a qty
 // counter (mirrors _isStackable in player.js)
-function isStackableItem(it) { return it.slot === 'material' || it.slot === 'recipe' || it.slot === 'buff_potion' || it.slot === 'box' || it.slot === 'skin'; }
+function isStackableItem(it) { return it.slot === 'material' || it.slot === 'recipe' || it.slot === 'buff_potion' || it.slot === 'box' || it.slot === 'skin' || it.slot === 'wskin'; }
 
 // Look up an item's canonical catalog definition by id (mirrors the server's
 // own _catalogBase in server/index.js). Used to rebuild inventory/equipment
@@ -6138,6 +6349,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
+  WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, skinVisual, parseSkinVisual,
   SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, skinSkillImg, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,

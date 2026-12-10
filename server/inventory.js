@@ -140,7 +140,7 @@ function _marketMinPriceRaw(item) {
   if (item.id === 'norm_stone') return MARKET_MIN_PRICE_STONE * qty;
   if (item.id === 'bless_stone') return MARKET_MIN_PRICE_BLESS_STONE * qty;
   if (item.id === 'hero_stone') return MARKET_MIN_PRICE_HERO_STONE * qty;
-  if (item.slot === 'skin') return (MARKET_MIN_PRICE_SKIN[item.rarity] || MARKET_MIN_PRICE) * qty;
+  if (item.slot === 'skin' || item.slot === 'wskin') return (MARKET_MIN_PRICE_SKIN[item.rarity] || MARKET_MIN_PRICE) * qty;
   if (item.id === 'key_rare') return MARKET_MIN_PRICE_KEY_RARE * qty;
   if (item.id && item.id.startsWith('key_')) return MARKET_MIN_PRICE_KEY_UNCOMMON * qty;
   if (item.slot === 'recipe') return MARKET_MIN_PRICE_RECIPE * qty;

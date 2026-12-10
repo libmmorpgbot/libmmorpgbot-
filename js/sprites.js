@@ -36,10 +36,10 @@ function _skinAnims(id, cls) {
   const anims = {};
   for (const [fk, fn] of _FACINGS) {
     for (const [ak, an, n, fps, loop] of acts) {
-      anims[`${fk}-${ak}`] = { src: `images/skins/${id}/${fn} - ${an}.png?v=2`, cols: n, rows: 1, n, fps, loop };
+      anims[`${fk}-${ak}`] = { src: `images/skins/${id}/${fn} - ${an}.png?v=3`, cols: n, rows: 1, n, fps, loop };
     }
   }
-  anims['die'] = { src: `images/skins/${id}/Dying.png?v=2`, cols: 8, rows: 1, n: 8, fps: 10, loop: false };
+  anims['die'] = { src: `images/skins/${id}/Dying.png?v=3`, cols: 8, rows: 1, n: 8, fps: 10, loop: false };
   return anims;
 }
 // Ключ листов, которыми рисуется персонаж: скин, если он надет и известен,
@@ -185,6 +185,57 @@ if (typeof SKINS !== 'undefined') {
   // runStride — замерено по Right - Running скинов (опорная нога 10.3–11 px
   // листа за кадр), см. runAnimFps.
   for (const s of SKINS) SPRITE_DEF[s.id] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, runStride: 10.5, anims: _skinAnims(s.id, s.cls) };
+}
+
+// ── оружие скина — отдельный слой ───────────────────────────────────────────
+// Тело скина (images/skins/<id>/) нарисовано без оружия; оружие —
+// images/wskins/<layer>/, те же стороны и кадры, рисуется поверх тела
+// (js/pixi-world.js _wlDraw). Листы оружия названы по анимации пака: Attack
+// (удар клинком), Bow (выстрел), Cast (каст); что из них «атака» и «каст»
+// у скина — по классу, как в _skinAnims. Слой — родное оружие скина
+// (SKIN_WEAPON) или надетая модель (WSKIN_MODELS).
+const _WL_ATK = { ranger: 'Bow', mage: 'Cast', warlock: 'Cast' };
+const _WL_CAST = { lev: 'Attack', assassin: 'Attack', ranger: 'Bow', mage: 'Cast', warlock: 'Cast' };
+function _wlAnims(layer, cls) {
+  const N = { Attack: 10, Bow: 9, Cast: 9 };
+  const atk = _WL_ATK[cls] || 'Attack', cast = _WL_CAST[cls] || 'Cast';
+  const atkN = N[atk], castN = N[cast];
+  const acts = [['idle', 'Idle', 4, 6, true], ['run', 'Running', 10, 15, true], ['attack', atk, atkN, 14, false],
+    ['skillq', cast, castN, 14, false], ['skillw', cast, castN, 14, false], ['skille', cast, castN, 14, false], ['skillr', cast, castN, 14, false]];
+  const anims = {};
+  for (const [fk, fn] of _FACINGS) {
+    for (const [ak, an, n, fps, loop] of acts) {
+      anims[`${fk}-${ak}`] = { src: `images/wskins/${layer}/${fn} - ${an}.png?v=1`, cols: n, rows: 1, n, fps, loop, tips: `${fn} - ${an}` };
+    }
+  }
+  anims['die'] = { src: `images/wskins/${layer}/Dying.png?v=1`, cols: 8, rows: 1, n: 8, fps: 10, loop: false, tips: 'Dying' };
+  return anims;
+}
+// Ключ листов слоя оружия для игрока в скине (или null — без скина, или у
+// скина нет оружия). Определение заводится при первом спросе.
+function weaponLayerKeyOf(p, skinKey) {
+  if (!p || !skinKey || !SPRITE_DEF[skinKey] || !SPRITE_DEF[skinKey].skin) return null;
+  const sk = typeof skinById === 'function' ? skinById(skinKey) : null;
+  if (!sk) return null;
+  const m = p.wskinModel && typeof wskinById === 'function' ? wskinById(p.wskinModel) : null;
+  const layer = (m && m.layer) || (typeof SKIN_WEAPON !== 'undefined' && SKIN_WEAPON[skinKey]) || null;
+  if (!layer) return null;
+  const key = 'wl:' + layer + ':' + sk.cls;
+  if (!SPRITE_DEF[key]) SPRITE_DEF[key] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, wlayer: layer, anims: _wlAnims(layer, sk.cls) };
+  return key;
+}
+// Острие оружия по кадрам (для частиц эффекта): images/wskins/<layer>/tips.json,
+// { "<Facing> - <Anim>": [[x, y], …] } в пикселях кадра 128×128.
+const _wlTips = {};
+function weaponTipsOf(layer) {
+  if (!layer) return null;
+  const t = _wlTips[layer];
+  if (t) return t === 'loading' ? null : t;
+  _wlTips[layer] = 'loading';
+  if (typeof fetch !== 'function') return null;
+  fetch(`images/wskins/${layer}/tips.json?v=1`).then(r => r.json())
+    .then(j => { _wlTips[layer] = j || {}; }).catch(() => { _wlTips[layer] = {}; });
+  return null;
 }
 
 const PET_SPRITE_DEF = {

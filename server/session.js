@@ -801,6 +801,8 @@ class Session {
         codexRankPct: st.codexRankPct || 0,
         // Надетый скин: облик своего персонажа и бонус в recompute().
         skin: st.skin || null, skinStars: st.skinStars || 0, skinBonus: st.skinBonus || null,
+        // Надетые модель и эффект оружия (поверх скина).
+        wskinModel: st.wskinModel || null, wskinFx: st.wskinFx || null,
       });
       // The ROOM's copy waits for the commit too, and that is not tidiness. It
       // is what decides damage: an empower whose transaction is rolled back
@@ -824,13 +826,14 @@ class Session {
     if (!st) return null;
     this._roomStats = st;
     if (room) room.setPlayerStats(this.socket.id, st);
-    if (room) this.syncSkin(st.skin || null, room);
+    if (room) this.syncSkin(require('../shared/definitions').skinVisual(st.skin || null, st.wskinModel, st.wskinFx), room);
     return st;
   }
 
   // Скин виден всем на этаже — как питомец (syncPet): рассылка только при
   // смене. Новая запись в комнате рождается без скина, так что вход на этаж
-  // с надетым скином тоже его разошлёт.
+  // с надетым скином тоже его разошлёт. skinId — облик целиком, со скинами
+  // оружия (skinVisual, shared/definitions.js).
   syncSkin(skinId, room = this.room) {
     if (!room || typeof room.setPlayerSkin !== 'function') return;
     if (!room.setPlayerSkin(this.socket.id, skinId)) return;

@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+'use strict';
+// wskin-check — скины оружия: оружейный призыв, активация, надеть/снять.
+//
+//   DATABASE_URL=... node dev/wskin-check.js
+//
+// Что должно держаться:
+//   1. «Оружейный призыв» выдаёт в сумку только скины оружия (WSKINS);
+//   2. активация кладёт в коллекцию, повтор — возврат Liberty;
+//   3. модель чужого вида оружия не надеть, своего — надевается; эффект —
+//      любой; надетое приходит в skinsState и в xpSync (облик для комнаты);
+//   4. крутка после надевания надетое не стирает (оба живут в gacha_pity),
+//      а клиенту гарант уходит без служебного ключа;
+//   5. у каждой модели и у родного оружия каждого скина есть листы слоя.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const io = require('socket.io-client');
+
+const PORT = Number(process.env.WSKIN_CHECK_PORT || 3163);
+process.env.PORT = String(PORT);
+process.env.OPS_LIVE = '0';
+process.env.NODE_ENV = 'test';
+process.env.TG_BOT_TOKEN = process.env.TG_BOT_TOKEN || 'test:token';
+
+const D = require('../shared/definitions');
+const { GACHA_BANNERS, WSKINS, WSKIN_MODELS, WSKIN_FX, WSKIN_KIND_OF_CLS, WSKIN_DUP_REFUND, SKIN_WEAPON, SKINS,
+  wskinById, skinVisual, parseSkinVisual } = D;
+
+let pass = 0, fail = 0; const failures = [];
+function ok(c, name, detail) {
+  if (c) { pass++; console.log(`  \x1b[32mPASS\x1b[0m  ${name}`); }
+  else { fail++; failures.push(name); console.log(`  \x1b[31mFAIL\x1b[0m  ${name}${detail ? ` — ${detail}` : ''}`); }
+}
+const eq = (a, b, n) => ok(a === b, n, `ожидал ${JSON.stringify(b)}, получил ${JSON.stringify(a)}`);
+
+// ── без базы: данные и листы ─────────────────────────────────────────────────
+function pureChecks() {
+  console.log('  ── данные и листы ──');
+  ok(WSKIN_MODELS.length > 0 && WSKIN_FX.length > 0, `есть модели (${WSKIN_MODELS.length}) и эффекты (${WSKIN_FX.length})`);
+  const b = GACHA_BANNERS.arsenal;
+  ok(b && b.pool === 'wskin', 'есть оружейный призыв');
+  const sum = Object.values(b.odds).reduce((s, x) => s + x, 0);
+  ok(Math.abs(sum - 100) < 1e-9, `шансы призыва в сумме 100 (${sum})`);
+  for (const r of Object.keys(b.odds)) ok(WSKINS.some(w => w.rarity === r), `в пуле есть редкость ${r}`);
+  ok(new Set(WSKINS.map(w => w.id)).size === WSKINS.length, 'id скинов оружия не повторяются');
+  ok(WSKINS.every(w => D.CRAFT_MATS.some(m => m.id === w.id && m.slot === 'wskin')), 'каждый скин оружия — предмет wskin');
+  const kinds = new Set(Object.values(WSKIN_KIND_OF_CLS));
+  for (const k of kinds) ok(WSKIN_MODELS.some(m => m.kind === k), `есть модели вида ${k}`);
+  const root = path.join(__dirname, '..', 'images', 'wskins');
+  const facings = ['Front', 'Back', 'Left', 'Right', 'FrontLeft', 'FrontRight', 'BackLeft', 'BackRight'];
+  // какие листы нужны слою — по классам, что его носят (как _wlAnims в js/sprites.js)
+  const ANIMS_OF_CLS = { lev: ['Attack'], assassin: ['Attack'], deathknight: ['Attack', 'Cast'], runefighter: ['Attack', 'Cast'],
+    ranger: ['Bow'], mage: ['Cast'], warlock: ['Cast'] };
+  const need = new Map();   // layer → Set(anim)
+  const add = (layer, cls) => {
+    if (!need.has(layer)) need.set(layer, new Set(['Idle', 'Running']));
+    for (const a of ANIMS_OF_CLS[cls]) need.get(layer).add(a);
+  };
+  for (const m of WSKIN_MODELS) for (const [cls, k] of Object.entries(WSKIN_KIND_OF_CLS)) if (k === m.kind) add(m.layer, cls);
+  for (const s of SKINS) if (SKIN_WEAPON[s.id]) add(SKIN_WEAPON[s.id], s.cls);
+  let missing = [];
+  for (const [layer, anims] of need) {
+    const files = ['Dying.png', 'tips.json', ...facings.flatMap(f => [...anims].map(a => `${f} - ${a}.png`))];
+    if (WSKIN_MODELS.some(m => m.layer === layer)) files.push('icon.png');
+    for (const f of files) if (!fs.existsSync(path.join(root, layer, f))) missing.push(`${layer}/${f}`);
+  }
+  ok(!missing.length, `у ${need.size} слоёв оружия все листы на месте`, missing.slice(0, 5).join(', '));
+  missing = WSKIN_FX.filter(f => !fs.existsSync(path.join(root, `fx_${f.id.slice(3)}.png`))).map(f => f.id);
+  ok(!missing.length, 'у эффектов есть иконки', missing.join(', '));
+  const bad = SKINS.filter(s => SKIN_WEAPON[s.id] && !fs.existsSync(path.join(root, SKIN_WEAPON[s.id]))).map(s => s.id);
+  ok(!bad.length, 'родное оружие скинов — известные слои', bad.join(', '));
+  const v = skinVisual('sk_king', WSKIN_MODELS[0].id, WSKIN_FX[0].id);
+  const p = parseSkinVisual(v);
+  ok(p.skin === 'sk_king' && p.model === WSKIN_MODELS[0].id && p.fx === WSKIN_FX[0].id, 'облик со скинами оружия читается обратно');
+  eq(skinVisual(null, WSKIN_MODELS[0].id, null), null, 'без скина облика нет');
+  eq(parseSkinVisual('sk_king+bogus|wf_nope').model, null, 'чужой id в облике отбрасывается');
+}
+
+// ── с базой ─────────────────────────────────────────────────────────────────
+const TAG = 'ws-' + String(process.pid).slice(-5);
+const made = [];
+let app, pool, close, money, wipeItemsAll;
+
+function initDataFor(id, username) {
+  const user = JSON.stringify({ id, first_name: username, username });
+  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), query_id: 'AA', user });
+  const check = [...p.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(process.env.TG_BOT_TOKEN).digest();
+  p.set('hash', crypto.createHmac('sha256', secret).update(check).digest('hex'));
+  return p.toString();
+}
+const once = (sock, ev, ms = 8000) => new Promise((res, rej) => {
+  const to = setTimeout(() => rej(new Error(`таймаут '${ev}'`)), ms);
+  sock.once(ev, d => { clearTimeout(to); res(d); });
+});
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// Ответ или ошибка — что придёт первым.
+const reply = (sock, ev) => Promise.race([once(sock, ev).then(d => ({ ev, d })), once(sock, 'skinError').then(d => ({ ev: 'skinError', d }))])
+  .catch(e => ({ ev: 'timeout', d: String(e.message) }));
+
+async function connect(tgId, name) {
+  const sock = io(`http://127.0.0.1:${PORT}`, { transports: ['websocket'], forceNew: true });
+  await once(sock, 'connect');
+  sock.emit('loginTelegramWebApp', { initData: initDataFor(tgId, name) });
+  const auth = await once(sock, 'authOk', 10000);
+  const { rows } = await pool().query('SELECT id FROM players WHERE telegram_id = $1', [String(tgId)]);
+  return { sock, auth, pid: Number(rows[0].id) };
+}
+const bagQty = async (pid, id) => Number((await pool().query(
+  `SELECT COALESCE(sum(qty), 0) AS n FROM player_items WHERE player_id = $1 AND item_id = $2 AND container = 'inventory'`, [pid, id])).rows[0].n);
+const nexum = async pid => Number((await pool().query(
+  `SELECT COALESCE(sum(amount), 0)::float8 AS n FROM balances WHERE player_id = $1 AND currency = 'nexum'`, [pid])).rows[0].n);
+
+async function dbChecks() {
+  ({ pool, close } = require('../server/db'));
+  money = require('../server/db/repos/money');
+  app = require('../server/app');
+  ({ wipeItemsAll } = require('./fixtures'));
+  await app.boot();
+  const tgId = 930000000 + (process.pid % 100000);
+  const a = await connect(tgId, `${TAG}_smith`);
+  made.push(a.pid);
+  await pool().query(`UPDATE player_progress SET char_class = 'lev' WHERE player_id = $1`, [a.pid]);
+
+  console.log('  ── оружейный призыв ──');
+  const b = GACHA_BANNERS.arsenal;
+  await money.credit(null, a.pid, 'nexum', b.cost * 10, { reason: 'seed', idemKey: `${TAG}:n` });
+  const r1 = reply(a.sock, 'gachaResult');
+  a.sock.emit('gachaRoll', { banner: 'arsenal', count: 10 });
+  const res = await r1;
+  ok(res.ev === 'gachaResult' && res.d.results.length === 10, 'крутка ×10 прошла', JSON.stringify(res.d).slice(0, 160));
+  const got = res.ev === 'gachaResult' ? res.d.results : [];
+  ok(got.every(r => wskinById(r.skinId) && r.wskin), 'выпали только скины оружия');
+  const rk = r => D.SKIN_RARITIES.indexOf(r);
+  ok(got.some(r => rk(r.rarity) >= rk(b.tenGuarantee)), `в ×10 есть ${b.tenGuarantee} или выше`);
+  const first = got[0] && got[0].skinId;
+  ok(first && await bagQty(a.pid, first) >= 1, 'выпавшее лежит в сумке');
+
+  console.log('  ── активация ──');
+  const blade = WSKIN_MODELS.find(m => m.kind === 'blade');
+  const bow = WSKIN_MODELS.find(m => m.kind !== 'blade');
+  const fx = WSKIN_FX[0];
+  const { tx } = require('../server/db');
+  const items = require('../server/db/repos/items');
+  await tx(async t => {
+    for (const id of [blade.id, blade.id, bow.id, fx.id]) await items.add(t, a.pid, id, { qty: 1, source: 'test', sourceRef: TAG });
+  });
+  let r = reply(a.sock, 'skinActivated');
+  a.sock.emit('wskinActivate', { wskinId: blade.id, qty: 1 });
+  let x = await r;
+  ok(x.ev === 'skinActivated' && x.d.isNew && x.d.state.wowned[blade.id], 'первая — в коллекцию', JSON.stringify(x.d).slice(0, 160));
+  const before = await nexum(a.pid);
+  r = reply(a.sock, 'skinActivated');
+  a.sock.emit('wskinActivate', { wskinId: blade.id, qty: 1 });
+  x = await r;
+  eq(x.d && x.d.refund, WSKIN_DUP_REFUND[blade.rarity], 'повтор — возврат Liberty');
+  eq(await nexum(a.pid), before + WSKIN_DUP_REFUND[blade.rarity], 'возврат зачислен');
+  for (const id of [bow.id, fx.id]) {
+    r = reply(a.sock, 'skinActivated');
+    a.sock.emit('wskinActivate', { wskinId: id, qty: 1 });
+    await r;
+  }
+  eq(await bagQty(a.pid, blade.id), 0, 'активированные ушли из сумки');
+
+  console.log('  ── надеть / снять ──');
+  r = reply(a.sock, 'skinsState');
+  a.sock.emit('wskinEquip', { kind: 'model', wskinId: bow.id });
+  x = await r;
+  eq(x.ev, 'skinError', 'модель чужого вида не надевается');
+  r = reply(a.sock, 'skinsState');
+  const xpP = once(a.sock, 'xpSync').catch(() => null);
+  a.sock.emit('wskinEquip', { kind: 'model', wskinId: blade.id });
+  x = await r;
+  eq(x.d && x.d.wequip && x.d.wequip.model, blade.id, 'модель своего вида надета');
+  const xp = await xpP;
+  eq(xp && xp.wskinModel, blade.id, 'надетая модель пришла в xpSync');
+  r = reply(a.sock, 'skinsState');
+  a.sock.emit('wskinEquip', { kind: 'fx', wskinId: fx.id });
+  x = await r;
+  ok(x.d && x.d.wequip && x.d.wequip.fx === fx.id && x.d.wequip.model === blade.id, 'эффект надет, модель на месте');
+  ok(x.d && !Object.keys(x.d.pity || {}).some(k => k[0] === '_'), 'в гаранте для клиента нет служебного ключа');
+  r = reply(a.sock, 'skinsState');
+  a.sock.emit('wskinEquip', { kind: 'fx', wskinId: WSKIN_FX[WSKIN_FX.length - 1].id });
+  x = await r;
+  eq(x.ev, 'skinError', 'эффект, которого нет в коллекции, не надевается');
+
+  await money.credit(null, a.pid, 'nexum', b.cost, { reason: 'seed', idemKey: `${TAG}:n2` });
+  r = reply(a.sock, 'gachaResult');
+  a.sock.emit('gachaRoll', { banner: 'arsenal', count: 1 });
+  x = await r;
+  ok(x.ev === 'gachaResult' && x.d.state.wequip.model === blade.id && x.d.state.wequip.fx === fx.id, 'крутка надетое не стёрла');
+  ok(Number.isFinite(Number(x.d.state.pity.arsenal)), 'гарант призыва на месте');
+
+  r = reply(a.sock, 'skinsState');
+  a.sock.emit('wskinEquip', { kind: 'model', wskinId: null });
+  x = await r;
+  ok(x.d && !x.d.wequip.model && x.d.wequip.fx === fx.id, 'модель снята, эффект остался');
+  a.sock.disconnect();
+  await wait(200);
+}
+
+async function cleanup() {
+  if (!pool) return;
+  const q = (s, p) => pool().query(s, p).catch(() => {});
+  if (made.length) {
+    await wipeItemsAll(made);
+    for (const t of ['gacha_log', 'player_skins', 'player_skills', 'player_vip', 'player_prefs', 'player_daily',
+                     'player_season', 'player_progress', 'ledger', 'balances']) {
+      await q(`DELETE FROM ${t} WHERE player_id = ANY($1)`, [made]);
+    }
+    await q('DELETE FROM players WHERE id = ANY($1)', [made]);
+  }
+  try { await app.shutdown('test', { exit: false }); } catch { /* already down */ }
+}
+
+(async () => {
+  console.log(`\nwskin-check  (${TAG})\n`);
+  pureChecks();
+  if (process.env.DATABASE_URL) await dbChecks();
+  else console.log('  (без DATABASE_URL — только данные и листы)');
+})()
+  .catch(err => { fail++; failures.push('НЕОБРАБОТАННАЯ ОШИБКА'); console.error('\n', err); })
+  .finally(async () => {
+    await cleanup();
+    if (close) await close().catch(() => {});
+    console.log(`\n  ${pass} пройшло, ${fail} впало`);
+    if (failures.length) console.log('  впали: ' + failures.join(' · '));
+    process.exit(fail ? 1 : 0);
+  });

@@ -35,7 +35,7 @@ const _otherPool  = new Map(); // sid → {ct, spr, gfx}
 const _npcPool    = new Map(); // npc.id → {ct, spr, gfx}
 
 // Player rendering objects
-let _plSpr = null, _plGfx = null, _plSfx = null, _plSfxState = {};
+let _plSpr = null, _plGfx = null, _plSfx = null, _plSfxState = {}, _plWl = null;
 
 // petId whose sheets loadPetSprites() has been asked to fetch for the LOCAL
 // player. Other players' pets are fetched as their ids arrive (js/network.js).
@@ -590,7 +590,7 @@ function _dropGpuState() {
     Object.keys(cache).forEach(k => delete cache[k]);
   }
   _npcNames.length = 0;
-  _plSpr = null; _plGfx = null; _plAura = null; _plSfx = null; _plSfxState = {};
+  _plSpr = null; _plGfx = null; _plAura = null; _plSfx = null; _plSfxState = {}; _plWl = null;
   _petLoadedFor = null;
   _lastBgColor = null;
 }
@@ -1197,13 +1197,15 @@ function _sweepSheets(now) {
   // минуту без показа (сторона, в которую давно не смотрел, атака), а свой
   // персонаж их обратно не заказывал — и рисовался кружком.
   const ownSkin = player && typeof spriteKeyOf === 'function' ? spriteKeyOf(player) : null;
+  // Слой оружия своего скина — тоже свой, по той же причине.
+  const ownWl = ownSkin && typeof weaponLayerKeyOf === 'function' ? weaponLayerKeyOf(player, ownSkin) : null;
   const ownPet  = player && player.equipment && player.equipment.pet && player.equipment.pet.id;
   // Adopt whatever is resident but was never drawn — a fallback idle that the
   // real sheet overtook, a char-select preview, a full set some other path
   // loaded — so it expires like everything else instead of staying forever.
   const pinned = (id, key) => typeof isPinnedSheet === 'function' && isPinnedSheet(id, key);
   const adopt = (kind, root, own) => Object.keys(root).forEach(id => {
-    if (id === own || (kind === 'p' && id === ownSkin) || !root[id]) return;
+    if (id === own || (kind === 'p' && (id === ownSkin || id === ownWl)) || !root[id]) return;
     if (kind === 'e') { if (!_sheetSeen.has('e|' + id)) _sheetSeen.set('e|' + id, now); return; }
     Object.keys(root[id]).forEach(key => {
       if (pinned(id, key)) return;
@@ -1220,7 +1222,7 @@ function _sweepSheets(now) {
     // Стойки, загруженные при входе (preloadAllSprites), держатся всегда.
     if (kind !== 'e' && pinned(id, key)) { _sheetSeen.delete(tag); return; }
     if (kind === 'p') {
-      if (id === ownType || id === ownSkin) { _sheetSeen.delete(tag); return; }
+      if (id === ownType || id === ownSkin || id === ownWl) { _sheetSeen.delete(tag); return; }
       _freeTexSet(_pTex[id + '|' + key]); delete _pTex[id + '|' + key];
     } else if (kind === 'pet') {
       if (id === ownPet) { _sheetSeen.delete(tag); return; }
@@ -2971,6 +2973,114 @@ function _drawAura(g, cx, cy, ts, kind) {
   }
 }
 
+// ── оружие скина: слой поверх тела и эффект ───────────────────────────────
+// Тело скина нарисовано без оружия, оружие — свой лист (weaponLayerKeyOf,
+// js/sprites.js) с теми же кадрами. Эффект скина оружия (WSKIN_FX) — четыре
+// копии клинка в цвет эффекта со сдвигом и сложением цвета (контур-свечение,
+// без фильтров: batched, как обычные спрайты), подкраска самого клинка и
+// частицы от острия (images/wskins/<layer>/tips.json).
+function _wlMake() {
+  const glow = [];
+  for (let i = 0; i < 4; i++) {
+    const g = new PIXI.Sprite(PIXI.Texture.WHITE);
+    g.visible = false;
+    g.blendMode = PIXI.BLEND_MODES.ADD;
+    glow.push(g);
+  }
+  const wep = new PIXI.Sprite(PIXI.Texture.WHITE);
+  wep.visible = false;
+  return { glow, wep, list: [...glow, wep] };
+}
+function _wlHide(h) {
+  h.wep.visible = false;
+  for (const g of h.glow) g.visible = false;
+}
+function _wlHex(h, s, l) {
+  const f = (n) => {
+    const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return (f(0) << 16) | (f(8) << 8) | f(4);
+}
+function _wlMix(a, b, k) {
+  const r = ((a >> 16) & 255) * (1 - k) + ((b >> 16) & 255) * k;
+  const g = ((a >> 8) & 255) * (1 - k) + ((b >> 8) & 255) * k;
+  const bl = (a & 255) * (1 - k) + (b & 255) * k;
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
+}
+// Цвет эффекта сейчас: у «Призмы» — по кругу радуги (шагами по 10°, чтобы
+// не плодить оттенков в кэше цветов частиц).
+function _wlColorNow(fx, t, second) {
+  if (fx.fx === 'prism') return _wlHex((Math.floor(t * 12) * 10 + (second ? 120 : 0)) % 360, 1, 0.62);
+  return _tintOf(second ? fx.color2 : fx.color, 0xffffff);
+}
+const _wlCss = (n) => '#' + n.toString(16).padStart(6, '0');
+// Одна частица эффекта от острия (x, y) — в общий particles (js/game.js
+// двигает и гасит). atk — во время удара их больше и они быстрее.
+function _wskinParticle(fx, x, y, t, atk) {
+  const r = Math.random, sp = atk ? 1.6 : 1;
+  const c = _wlCss(_wlColorNow(fx, t + r(), r() < 0.4));
+  let vx = (r() - 0.5) * 24 * sp, vy = (r() - 0.5) * 24 * sp, life = 0.45 + r() * 0.35, size = 1.6 + r() * 1.6;
+  switch (fx.fx) {
+    case 'drip':  vx *= 0.3; vy = 35 + r() * 45; break;
+    case 'ember': vy = -(20 + r() * 35); size *= 0.8; life += 0.3; break;
+    case 'fire':  vy = -(35 + r() * 55) * sp; size *= 1.3; break;
+    case 'frost': vy = 10 + r() * 25; break;
+    case 'storm': vx *= 4; vy *= 4; life *= 0.35; size *= 0.8; break;
+    case 'blood': vx *= 0.6; vy = 50 + r() * 60; size *= 1.2; break;
+    case 'void':  vx *= 0.5; vy *= 0.5; life += 0.25; break;
+    case 'gold':  vy = -(10 + r() * 20); size *= 1.2; break;
+    case 'prism': size *= 1.3; break;
+  }
+  particles.push({ x, y, vx, vy, color: c, life, size });
+}
+// Слой оружия одного персонажа. x, y, dw, dh — где и каким размером стоит
+// кадр тела; fi — его кадр; own — свои листы грузятся в полный размер.
+// wx, wy — сдвиг в мир (кадр чужого игрока стоит в его контейнере).
+function _wlDt(h, ts) {
+  const d = h.ts ? Math.min(0.05, Math.max(0, (ts - h.ts) / 1000)) : 0;
+  h.ts = ts;
+  return d;
+}
+function _wlDraw(h, p, skinKey, animKey, fi, x, y, dw, dh, ts, dt, own, wx = 0, wy = 0) {
+  const wl = typeof weaponLayerKeyOf === 'function' ? weaponLayerKeyOf(p, skinKey) : null;
+  let tex = null;
+  if (wl) {
+    const arr = _playerTextures(wl, animKey);
+    if (arr) { tex = arr[Math.min(fi, arr.length - 1)]; _seen('p|' + wl + '|' + animKey); }
+    else if (own && typeof _loadOneSheet === 'function') _loadOneSheet(spriteCache, wl, SPRITE_DEF[wl], animKey);
+    else if (typeof loadSpriteSheet === 'function') loadSpriteSheet(wl, animKey);
+  }
+  if (!tex) { _wlHide(h); return; }
+  _setTexSize(h.wep, tex, dw, dh);
+  h.wep.x = x; h.wep.y = y; h.wep.visible = true;
+  const fx = p.wskinFx && typeof wskinById === 'function' ? wskinById(p.wskinFx) : null;
+  if (!fx) { h.wep.tint = 0xffffff; for (const g of h.glow) g.visible = false; return; }
+  const t = ts / 1000;
+  const col = _wlColorNow(fx, t, false);
+  h.wep.tint = fx.fx === 'void' ? 0x7a4aa8 : _wlMix(0xffffff, col, 0.45);
+  const o = Math.max(1, dw / 80), a = 0.42 + 0.18 * Math.sin(t * 5);
+  const offs = [[-o, 0], [o, 0], [0, -o], [0, o]];
+  for (let i = 0; i < 4; i++) {
+    const g = h.glow[i];
+    _setTexSize(g, tex, dw, dh);
+    g.x = x + offs[i][0]; g.y = y + offs[i][1];
+    g.tint = col; g.alpha = a; g.visible = true;
+  }
+  // Частицы от острия — только когда кадр на экране и частиц не через край.
+  if (!dt || particles.length > 90) return;
+  const ad = SPRITE_DEF[wl].anims[animKey];
+  const tips = typeof weaponTipsOf === 'function' ? weaponTipsOf(SPRITE_DEF[wl].wlayer) : null;
+  const pt = tips && ad && tips[ad.tips] && tips[ad.tips][fi];
+  if (!pt) return;
+  const atk = !animKey.endsWith('-idle') && !animKey.endsWith('-run');
+  const rate = (atk ? 40 : 9) * dt;
+  for (let n = rate; n > 0; n--) {
+    if (n < 1 && Math.random() > n) break;
+    _wskinParticle(fx, wx + x + pt[0] / 128 * dw, wy + y + pt[1] / 128 * dh, t, atk);
+  }
+}
+
 function _getOtherPlayer(sid) {
   if (_otherPool.has(sid)) return _otherPool.get(sid);
   const ct   = new PIXI.Container();
@@ -2979,9 +3089,10 @@ function _getOtherPlayer(sid) {
   spr.visible = false;
   const gfx = new PIXI.Graphics();
   const sfx = new PIXI.Graphics();
-  ct.addChild(aura, spr, gfx, sfx);
+  const wl  = _wlMake();
+  ct.addChild(aura, spr, ...wl.list, gfx, sfx);
   _otherPCt.addChild(ct);
-  const obj = { ct, spr, gfx, aura, sfx };
+  const obj = { ct, spr, gfx, aura, sfx, wl };
   _otherPool.set(sid, obj);
   return obj;
 }
@@ -3048,8 +3159,11 @@ function _updateOtherPlayers(pulse, ts) {
       spr.x = -dw / 2 + _lg.x; spr.y = -dh * 0.62 + _lg.y;
       spr.visible = true;
       usedSprite = true;
+      // Оружие скина — с тем же кадром; частицы — в мировых координатах.
+      _wlDraw(obj.wl, p, _sk, key, fi, spr.x, spr.y, dw, dh, ts, _wlDt(obj.wl, ts), false, p.x, p.y);
     } else {
       spr.visible = false;
+      _wlHide(obj.wl);
     }
 
     // Read every frame by the 2D name/clan overlay — cheap, independent of gfx.
@@ -3134,8 +3248,9 @@ function _initPlayer() {
   _plGfx  = new PIXI.Graphics();
   _plAura = new PIXI.Graphics();
   _plSfx  = new PIXI.Graphics();
+  _plWl   = _wlMake();
   // Under the sprite, same as other players' aura layer.
-  _playerCt.addChild(_plAura, _plSpr, _plGfx, _plSfx);
+  _playerCt.addChild(_plAura, _plSpr, ..._plWl.list, _plGfx, _plSfx);
 }
 
 function _updatePlayer(dt, ts) {
@@ -3193,8 +3308,10 @@ function _updatePlayer(dt, ts) {
     _plSpr.tint    = locFxTint((player.hurtTimer > 0) ? 0xff4444 : 0xffffff);
     _plSpr.visible = true;
     usedSprite = true;
+    _wlDraw(_plWl, player, _psk, key, fi, _plSpr.x, _plSpr.y, dw, dh, ts, dt, true);
   } else {
     _plSpr.visible = false;
+    _wlHide(_plWl);
     const hurt = player.hurtTimer > 0;
     const fc   = parseInt((player.charDef?.color || '#888888').replace('#',''), 16);
     _plGfx.beginFill(hurt ? 0xff4444 : fc);

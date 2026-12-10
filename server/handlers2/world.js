@@ -48,7 +48,7 @@ const {
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
   oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
   STICKER_DEF, STICKER_COOLDOWN_MS,
-  THRONE_ENTRY_CODEX, THRONE_LEGENDARY_DROP_MULT,
+  THRONE_ENTRY_CODEX, THRONE_LEGENDARY_DROP_MULT, skinVisual,
 } = require('../../shared/definitions');
 const _STICKER_IDS = new Set(STICKER_DEF.map(d => d.id));
 
@@ -435,8 +435,9 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Свой скин: себе (облик и бонус в recompute) и всем на этаже. На входе
     // pushStats не зовётся — статы легли в комнату строкой выше напрямую.
     if (state.stats) {
-      s.socket.emit('selfSkin', { skin: state.stats.skin || null, skinStars: state.stats.skinStars || 0, skinBonus: state.stats.skinBonus || null });
-      s.syncSkin(state.stats.skin || null);
+      s.socket.emit('selfSkin', { skin: state.stats.skin || null, skinStars: state.stats.skinStars || 0, skinBonus: state.stats.skinBonus || null,
+        wskinModel: state.stats.wskinModel || null, wskinFx: state.stats.wskinFx || null });
+      s.syncSkin(skinVisual(state.stats.skin || null, state.stats.wskinModel, state.stats.wskinFx));
     }
     // Карма — после gameStart: клиент сбрасывает ПК на входе, а карма его
     // включает обратно и не даёт выключить (server/karma.js).

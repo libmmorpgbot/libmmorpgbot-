@@ -43,7 +43,7 @@ const { query, hasColumn } = require('../index');
 const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
-  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult,
+  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult, wskinById, WSKIN_KIND_OF_CLS,
   skinSkillOf, skinPassiveBonus,
 } = require('../../../shared/definitions');
 
@@ -186,7 +186,7 @@ async function load(db, playerId) {
   // Звёзды надетых вещей (миграция 057) — тем же приёмом.
   if (starsOk) sql = sql.replace(`'id', i.item_id, 'slot', i.slot, 'enhance', i.enhance,`,
     `'id', i.item_id, 'slot', i.slot, 'enhance', i.enhance, 'stars', i.stars,`);
-  if (skinsOk) sql = sql.replace('pr.codex, pr.buffs,', `pr.codex, pr.buffs, pr.skin_active,
+  if (skinsOk) sql = sql.replace('pr.codex, pr.buffs,', `pr.codex, pr.buffs, pr.skin_active, pr.gacha_pity,
     (SELECT ps.stars FROM player_skins ps
       WHERE ps.player_id = pr.player_id AND ps.skin_id = pr.skin_active) AS skin_stars,
     COALESCE((SELECT json_object_agg(ps.skin_id, ps.stars) FROM player_skins ps
@@ -501,6 +501,13 @@ function compute(row) {
     pvpDefPct: Math.round(pvpDefPct * 1000) / 1000,
     // Надетый скин — облик для комнаты/других игроков и звёзды для панели.
     skin: skinId,
+    // Надетые скины оружия (видны только поверх скина): модель — лишь
+    // своего вида оружия, после смены класса чужая просто не показывается.
+    ...(() => {
+      const e = require('./skins').wskinEquipOf(row.gacha_pity || {});
+      const m = wskinById(e.model);
+      return { wskinModel: m && m.kind === WSKIN_KIND_OF_CLS[charClass] ? e.model : null, wskinFx: e.fx };
+    })(),
     skinStars: skinId ? Number(row.skin_stars) : 0,
     // Сумма бонусов скинов — клиент кладёт её в recompute() как есть.
     skinBonus: sk,

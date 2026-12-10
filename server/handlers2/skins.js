@@ -6,7 +6,7 @@
 // skinEquip — надеть скин из коллекции или снять (skinId = null).
 const skins = require('../db/repos/skins');
 const progression = require('../db/repos/progression');
-const { skinById } = require('../../shared/definitions');
+const { skinById, wskinById } = require('../../shared/definitions');
 
 const fail = (msg, code) => { throw Object.assign(new Error(code || msg), { userMessage: msg, code }); };
 
@@ -35,10 +35,10 @@ module.exports = function registerSkins(s, safeOn, deps) {
     // Легендарка — на весь сервер, как GRAM с элитного монстра.
     const legend = res.results.find(r => r.rarity === 'legendary');
     if (legend && deps.io) {
-      const sk = skinById(legend.skinId);
+      const sk = skinById(legend.skinId) || wskinById(legend.skinId);
       deps.io.emit('chatMsg', {
         username: 'СОБЫТИЕ',
-        text: `🌟 ${s.username || '?'} получил легендарный скин «${sk ? sk.name : legend.skinId}»!`,
+        text: `🌟 ${s.username || '?'} получил легендарный ${legend.wskin ? 'скин оружия' : 'скин'} «${sk ? sk.name : legend.skinId}»!`,
         time: new Date().toISOString(),
       });
     }
@@ -62,4 +62,24 @@ module.exports = function registerSkins(s, safeOn, deps) {
     s.socket.emit('skinsState', await skins.stateOf(t, pid));
     return res;
   }, r => r && { active: r.active }));
+
+  // ── скины оружия ─────────────────────────────────────────────────────────
+  // Активировать из сумки: в коллекцию, повтор — Liberty.
+  safeOn('wskinActivate', ({ wskinId, qty } = {}) => s.act('wskinActivate', 'skinError', async (t, pid) => {
+    if (typeof wskinId !== 'string') fail('Неизвестный скин оружия', 'bad_skin');
+    const res = await skins.wActivate(t, pid, wskinId, qty);
+    await s.pushItems(t); await s.pushBalances(t);
+    s.socket.emit('skinActivated', { ...res, state: await skins.stateOf(t, pid) });
+    return res;
+  }, r => r && { wskinId: r.wskinId, isNew: r.isNew, refund: r.refund, count: r.count }));
+
+  // Надеть / снять модель или эффект (kind: 'model' | 'fx'). pushStats
+  // заново собирает облик — и рассылает его этажу (Session.syncSkin).
+  safeOn('wskinEquip', ({ kind, wskinId } = {}) => s.act('wskinEquip', 'skinError', async (t, pid) => {
+    if (wskinId != null && typeof wskinId !== 'string') fail('Неизвестный скин оружия', 'bad_skin');
+    const res = await skins.wEquip(t, pid, kind, wskinId || null);
+    await s.pushStats(t);
+    s.socket.emit('skinsState', await skins.stateOf(t, pid));
+    return res;
+  }, r => r && { model: r.model, fx: r.fx }));
 };

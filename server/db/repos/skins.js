@@ -15,6 +15,7 @@ const money = require('./money');
 const progression = require('./progression');
 const {
   SKINS, skinById, SKIN_RARITIES, SKIN_STAR_MAX, SKIN_DUP_REFUND, GACHA_BANNERS,
+  WSKINS, wskinById, WSKIN_DUP_REFUND, WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME,
 } = require('../../../shared/definitions');
 
 class SkinError extends Error {
@@ -43,9 +44,22 @@ function rollRarity(banner, atLeast = null) {
   return entries[entries.length - 1][0];
 }
 
-function pickSkin(rarity) {
-  const pool = SKINS.filter(s => s.rarity === rarity);
+// Скин нужной редкости из пула баннера: скины персонажей или оружия.
+function pickSkin(rarity, poolKind = null) {
+  const pool = (poolKind === 'wskin' ? WSKINS : SKINS).filter(s => s.rarity === rarity);
   return pool.length ? pickOne(pool) : null;
+}
+
+// Надетые модель и эффект оружия. Своей колонки у них нет — лежат в
+// player_progress.gacha_pity под ключом WSKIN_EQUIP_KEY: так скины оружия
+// не требуют миграции (а с ней — ручного migrate-now.sh перед деплоем).
+// Ключ с «_» — гарантом баннера он не бывает (id баннеров без «_»), и
+// stateOf отдаёт клиенту pity без него.
+const WSKIN_EQUIP_KEY = '_wskin';
+function wskinEquipOf(pity) {
+  const e = (pity && pity[WSKIN_EQUIP_KEY]) || {};
+  const m = wskinById(e.m), f = wskinById(e.f);
+  return { model: m && m.type === 'model' ? m.id : null, fx: f && f.type === 'fx' ? f.id : null };
 }
 
 // ── чтение ──────────────────────────────────────────────────────────────────
@@ -55,13 +69,21 @@ async function stateOf(db, playerId) {
     'SELECT skin_id, stars, copies FROM player_skins WHERE player_id = $1', [playerId]);
   const { rows: pr } = await query(db,
     'SELECT skin_active, gacha_pity FROM player_progress WHERE player_id = $1', [playerId]);
-  const owned = {};
-  for (const r of own) if (skinById(r.skin_id)) owned[r.skin_id] = { stars: r.stars, copies: r.copies };
+  const owned = {}, wowned = {};
+  for (const r of own) {
+    if (skinById(r.skin_id)) owned[r.skin_id] = { stars: r.stars, copies: r.copies };
+    else if (wskinById(r.skin_id)) wowned[r.skin_id] = { copies: r.copies };
+  }
+  const pityAll = (pr[0] && pr[0].gacha_pity) || {};
+  const pity = {};
+  for (const k of Object.keys(pityAll)) if (k[0] !== '_') pity[k] = pityAll[k];
   return {
     enabled: true,
     owned,
+    wowned,
+    wequip: wskinEquipOf(pityAll),
     active: (pr[0] && skinById(pr[0].skin_active)) ? pr[0].skin_active : null,
-    pity: (pr[0] && pr[0].gacha_pity) || {},
+    pity,
   };
 }
 
@@ -139,7 +161,7 @@ async function roll(db, playerId, bannerId, count, { paidWith = null } = {}) {
   // на рынке или активировать (activate ниже — в коллекцию). Место
   // проверяется до записи: каждой новой стопке нужна своя ячейка, а нехватка
   // откатывает всю крутку вместе с оплатой и гарантом.
-  const picked = rarities.map(r => pickSkin(r)).filter(Boolean);
+  const picked = rarities.map(r => pickSkin(r, banner.pool)).filter(Boolean);
   const { rows: haveRows } = await query(db, `
     SELECT DISTINCT item_id FROM player_items
      WHERE player_id = $1 AND container = 'inventory' AND item_id = ANY($2::text[])`,
@@ -156,7 +178,8 @@ async function roll(db, playerId, bannerId, count, { paidWith = null } = {}) {
   for (const skin of picked) {
     const rowId = await items.add(db, playerId, skin.id, { qty: 1, source: 'gacha', sourceRef: banner.id });
     if (rowId === null) err('no_room', 'Инвентарь полон');
-    results.push({ skinId: skin.id, rarity: skin.rarity, isNew: !inColl.has(skin.id), toBag: true });
+    results.push({ skinId: skin.id, rarity: skin.rarity, isNew: !inColl.has(skin.id), toBag: true,
+      ...(banner.pool === 'wskin' ? { wskin: true } : {}) });
   }
 
   await query(db, 'UPDATE player_progress SET gacha_pity = $2, updated_at = now() WHERE player_id = $1',
@@ -213,4 +236,65 @@ async function activate(db, playerId, skinId, qty = 1) {
   return { skinId: skin.id, rarity: skin.rarity, isNew, stars, refund, count: n };
 }
 
-module.exports = { ready, stateOf, equip, roll, activate, rollRarity, SkinError };
+// ── скины оружия: активировать из сумки ─────────────────────────────────────
+// Первый — в коллекцию, каждый повтор — возврат Liberty (WSKIN_DUP_REFUND):
+// звёзд у скинов оружия нет, они только облик.
+async function wActivate(db, playerId, wskinId, qty = 1) {
+  if (!await ready()) err('off', 'Скины ещё не включены на сервере');
+  const w = wskinById(wskinId);
+  if (!w) err('bad_skin', 'Неизвестный скин оружия');
+  const n = Math.max(1, Math.min(50, Math.floor(Number(qty) || 1)));
+  await items.lockPlayer(db, playerId);
+  if (!await items.removeQty(db, playerId, w.id, n, { reason: 'wskin_activate', refType: 'wskin', refId: w.id })) {
+    err('no_item', 'Этого скина нет в сумке');
+  }
+  const { rows } = await query(db,
+    'SELECT 1 FROM player_skins WHERE player_id = $1 AND skin_id = $2 FOR UPDATE', [playerId, w.id]);
+  const isNew = !rows.length;
+  if (isNew) {
+    await query(db, 'INSERT INTO player_skins (player_id, skin_id, copies) VALUES ($1, $2, $3)', [playerId, w.id, n]);
+  } else {
+    await query(db, 'UPDATE player_skins SET copies = copies + $3 WHERE player_id = $1 AND skin_id = $2', [playerId, w.id, n]);
+  }
+  const refund = (WSKIN_DUP_REFUND[w.rarity] || 0) * (isNew ? n - 1 : n);
+  if (refund > 0) {
+    await money.credit(db, playerId, 'nexum', refund, {
+      reason: 'wskin_dup_refund', refType: 'wskin', refId: w.id,
+      idemKey: `wskin_refund:${playerId}:${w.id}:${crypto.randomUUID()}`,
+    });
+  }
+  return { wskinId: w.id, rarity: w.rarity, isNew, refund, count: n };
+}
+
+// ── скины оружия: надеть / снять ────────────────────────────────────────────
+// kind — 'model' или 'fx'; id = null снимает. Модель — только своего вида
+// оружия (клинок / лук / посох по классу).
+async function wEquip(db, playerId, kind, wskinId) {
+  if (!await ready()) err('off', 'Скины ещё не включены на сервере');
+  if (kind !== 'model' && kind !== 'fx') err('bad_kind', 'Неизвестный слот');
+  let id = null;
+  if (wskinId) {
+    const w = wskinById(wskinId);
+    if (!w || w.type !== kind) err('bad_skin', 'Неизвестный скин оружия');
+    if (kind === 'model') {
+      const { rows: pc } = await query(db, 'SELECT char_class FROM player_progress WHERE player_id = $1', [playerId]);
+      const need = pc[0] && WSKIN_KIND_OF_CLS[pc[0].char_class];
+      if (w.kind !== need) err('wrong_kind', `Вашему классу нужно оружие вида «${WSKIN_KIND_NAME[need] || '?'}»`);
+    }
+    const { rows } = await query(db,
+      'SELECT 1 FROM player_skins WHERE player_id = $1 AND skin_id = $2', [playerId, w.id]);
+    if (!rows.length) err('not_owned', 'Этого скина оружия у вас нет');
+    id = w.id;
+  }
+  const { rows: pr } = await query(db,
+    'SELECT gacha_pity FROM player_progress WHERE player_id = $1 FOR UPDATE', [playerId]);
+  const all = { ...((pr[0] && pr[0].gacha_pity) || {}) };
+  const cur = wskinEquipOf(all);
+  const next = { m: kind === 'model' ? id : cur.model, f: kind === 'fx' ? id : cur.fx };
+  if (next.m || next.f) all[WSKIN_EQUIP_KEY] = next; else delete all[WSKIN_EQUIP_KEY];
+  await query(db, 'UPDATE player_progress SET gacha_pity = $2, updated_at = now() WHERE player_id = $1',
+    [playerId, JSON.stringify(all)]);
+  return { model: next.m || null, fx: next.f || null };
+}
+
+module.exports = { ready, stateOf, equip, roll, activate, wActivate, wEquip, wskinEquipOf, WSKIN_EQUIP_KEY, rollRarity, SkinError };

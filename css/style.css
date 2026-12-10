@@ -6486,3 +6486,12 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 
 /* Рейтинг мороза: что в него входит (_openFrostPanel, js/ui.js). */
 .frp-rating-note { margin: -4px 0 10px; font-size: 11.5px; line-height: 1.4; color: #8fb8cc; }
+
+/* Скин оружия — иконка в рамке редкости (js/skins.js _wskinIconHtml) */
+.wsk-ico {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  border: 2px solid #aea599; border-radius: 10px;
+  background: radial-gradient(circle at 50% 55%, rgba(255,255,255,.08), #15110d 72%);
+}
+.wsk-ico img { object-fit: contain; }
+.skn-card.locked .wsk-ico { filter: grayscale(1) brightness(.4); }

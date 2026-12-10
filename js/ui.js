@@ -8204,6 +8204,7 @@ function openInvItemModal(idx) {
   if (it.skillKey || it.advSkillKey || it.passiveId) { openBookInfoModal(it.id); return; }
   // Скин-предмет — своё окно: облик, класс, бонус, «Активировать» (js/skins.js).
   if (it.slot === 'skin' && typeof openSkinItemModal === 'function') { openSkinItemModal(idx); return; }
+  if (it.slot === 'wskin' && typeof openWskinItemModal === 'function') { openWskinItemModal(idx); return; }
   if (_isStackable(it) || it.slot === 'use') return;
 
   const rc    = RARITY_COLOR[it.rarity] || '#aea599';
@@ -10506,7 +10507,7 @@ function _marketMinPriceForRaw(it, qty) {
   const n = qty || it.qty || 1;
   if (it.id === 'norm_stone') return 0.40 * n;
   if (it.id === 'bless_stone') return 0.75 * n;
-  if (it.slot === 'skin') return ({ common: 3, uncommon: 6, rare: 10, epic: 30, legendary: 60 }[it.rarity] || MARKET_MIN_PRICE) * n;   // MARKET_MIN_PRICE_SKIN
+  if (it.slot === 'skin' || it.slot === 'wskin') return ({ common: 3, uncommon: 6, rare: 10, epic: 30, legendary: 60 }[it.rarity] || MARKET_MIN_PRICE) * n;   // MARKET_MIN_PRICE_SKIN
   if (it.id === 'hero_stone') return 37.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
   if (it.gem) return 0.40 * n;                  // самоцветы Кодекса — MARKET_MIN_PRICE_GEM
   if (it.id === 'snowflake') return 0.3 * n;    // снежинка — MARKET_MIN_PRICE_SNOWFLAKE, за штуку
@@ -12605,7 +12606,7 @@ const _MARKET_CATEGORIES = [
   { key: 'belt',      get label() { return t('catBelt'); },      match: it => it.slot === 'belt' },
   { key: 'cloak',     get label() { return t('catCloak'); },     match: it => it.slot === 'cloak' },
   { key: 'artifact',  get label() { return t('catArtifact'); },  match: it => it.slot === 'artifact' },
-  { key: 'skins',     get label() { return t('catSkins'); },     match: it => it.slot === 'skin' },
+  { key: 'skins',     get label() { return t('catSkins'); },     match: it => it.slot === 'skin' || it.slot === 'wskin' },
   { key: 'books',     get label() { return t('catBooks'); },     match: it => (it.id || '').startsWith('book_') },
   { key: 'potions',   get label() { return t('catPotions'); },   match: it => it.slot === 'use' || it.slot === 'buff_potion' },
   { key: 'materials', get label() { return t('catMaterials'); }, match: it => it.slot === 'material' || it.slot === 'recipe' },
