@@ -8349,7 +8349,7 @@ const _disSel = new Set();            // rowId выбранных
 function _disRange(it) {
   if (!it || typeof disassembleRangeOf !== 'function') return null;
   const stack = typeof _isStackable === 'function' && _isStackable(it);
-  return disassembleRangeOf({ slot: it.slot, rarity: it.rarity, stackable: stack });
+  return disassembleRangeOf({ id: it.id, uniqueSet: it.uniqueSet, slot: it.slot, rarity: it.rarity, stackable: stack });
 }
 function _disKindOf(it) { return it.slot === 'pet' ? 'pet' : it.slot === 'rune' ? 'rune' : 'gear'; }
 function _disRows() {
@@ -8409,7 +8409,7 @@ function updateDisassembleUI() {
       <details class="db-rules dis-rules">
         <summary><b>${t('disassembleHdr')}</b> <span style="color:#968a7a">${t('disassemblePricesLbl')}</span></summary>
         <div class="dis-rules-cols">
-          <div><b>${t('disassembleGearLbl')}</b><ul>${rl(N.uncommon, G.uncommon)}${rl(N.rare, G.rare)}${rl(N.epic, G.epic)}</ul></div>
+          <div><b>${t('disassembleGearLbl')}</b><ul>${rl(N.uncommon, G.uncommon)}${rl(N.rare, G.rare)}${rl(N.epic, G.epic)}${rl(N.legendary, G.legendary)}</ul></div>
           <div><b>${t('disassemblePetLbl')}</b><ul>${rl(N.common, P('common'))}${rl(N.uncommon, P('uncommon'))}${rl(N.rare, P('rare'))}${rl(N.epic, P('epic'))}</ul></div>
           <div><b>${t('disassembleRuneLbl')}</b><ul>${rl(N.uncommon, R.uncommon)}${rl(N.rare, R.rare)}${rl(N.epic, R.epic)}${rl(N.legendary, R.legendary)}</ul></div>
         </div>

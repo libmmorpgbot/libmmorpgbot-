@@ -666,9 +666,12 @@ const SEASON_BOOK_BURN_POINTS = 60;
 // ── Разбор ────────────────────────────────────────────────────────────────
 // Gear disassembly (Персонаж → Разбор): destroys the item outright and pays
 // a random amount of Liberty (nexum) from an inclusive [min, max] range that
-// depends only on rarity. Common and legendary are not listed — neither can
-// be disassembled, same as gear burning never covered them either.
-const DISASSEMBLE_LIBERTY = { uncommon: [1, 2], rare: [5, 10], epic: [20, 30] };
+// depends only on rarity. Common is not listed — it cannot be disassembled.
+// Легендарное — 30-50, но не части Уникальных сетов, не уникальное оружие
+// (uq_*) и не крылья
+// (disassembleRangeOf ниже): за них 30-50 Либерти — это ловушка для того,
+// кто нажал «выбрать все легендарные».
+const DISASSEMBLE_LIBERTY = { uncommon: [1, 2], rare: [5, 10], epic: [20, 30], legendary: [30, 50] };
 // Руны — своя шкала: они куются из руды и стоят заметно дороже снаряжения.
 const DISASSEMBLE_RUNE_LIBERTY = {
   uncommon: [20, 30], rare: [100, 350], epic: [1000, 2000], legendary: [2000, 5000],
@@ -689,6 +692,14 @@ function disassembleRangeOf(it) {
   if (!it || it.slot === 'helper' || it.stackable) return null;
   if (it.slot === 'pet') return disassemblePetLiberty(it.rarity);
   if (it.slot === 'rune') return DISASSEMBLE_RUNE_LIBERTY[it.rarity] || null;
+  if (it.rarity === 'legendary') {
+    if (it.slot === 'wings' || it.uniqueSet) return null;
+    // Сервер передаёт только id из каталога — уникальность сета смотрим в ITEM_DEF.
+    const id = it.id || it.itemId;
+    const def = id ? ITEM_DEF.find(d => d.id === id) : null;
+    // uq_* — уникальное оружие («…первых», «…бездны»): тоже не за 30-50.
+    if (!def || def.uniqueSet || def.slot === 'wings' || /^uq_/.test(def.id)) return null;
+  }
   return DISASSEMBLE_LIBERTY[it.rarity] || null;
 }
 // Сколько предметов можно разобрать одним нажатием «Разобрать выбранные».

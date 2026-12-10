@@ -792,7 +792,7 @@ async function disassembleValueOf(db, playerId, rowId) {
   // Цена — по слоту и редкости из каталога (disassembleRangeOf,
   // shared/definitions.js): снаряжение, питомец (треть цены крафта) или руна.
   // Помощник и стопки не разбираются.
-  const range = disassembleRangeOf({ slot: r.slot, rarity: r.rarity, stackable: r.stackable });
+  const range = disassembleRangeOf({ id: r.item_id, slot: r.slot, rarity: r.rarity, stackable: r.stackable });
   if (!range) return null;
   return { itemId: r.item_id, rarity: r.rarity, range };
 }
