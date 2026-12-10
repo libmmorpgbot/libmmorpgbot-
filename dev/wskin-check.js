@@ -38,6 +38,13 @@ const eq = (a, b, n) => ok(a === b, n, `ожидал ${JSON.stringify(b)}, по�
 function pureChecks() {
   console.log('  ── данные и листы ──');
   ok(WSKIN_MODELS.length > 0 && WSKIN_FX.length > 0, `есть модели (${WSKIN_MODELS.length}) и эффекты (${WSKIN_FX.length})`);
+  const ids = WSKINS.map(w => w.id), names = WSKIN_MODELS.map(m => m.name);
+  ok(new Set(ids).size === ids.length, 'id скинов оружия не повторяются', ids.filter((x, i) => ids.indexOf(x) !== i).join(', '));
+  ok(new Set(names).size === names.length, 'названия моделей не повторяются', names.filter((x, i) => names.indexOf(x) !== i).join(', '));
+  for (const k of ['blade', 'staff']) {
+    const n = WSKIN_MODELS.filter(m => m.kind === k && m.layer.startsWith('X')).length;
+    ok(n >= 10, `вид ${k}: новых форм (X*) не меньше 10 (${n})`);
+  }
   const wb = Object.values(GACHA_BANNERS).filter(x => x.pool === 'wskin');
   ok(wb.some(x => x.currency === 'nexum') && wb.some(x => x.currency === 'gram'), 'оружейных призывов два: за Liberty и за GRAM');
   const kindsAll = [...new Set(Object.values(WSKIN_KIND_OF_CLS))];
