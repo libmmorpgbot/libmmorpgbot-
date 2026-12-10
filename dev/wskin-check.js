@@ -82,6 +82,18 @@ function pureChecks() {
     for (const f of files) if (!fs.existsSync(path.join(root, layer, f))) missing.push(`${layer}/${f}`);
   }
   ok(!missing.length, `у ${need.size} слоёв оружия все листы на месте`, missing.slice(0, 5).join(', '));
+  const tinted = WSKIN_MODELS.filter(m => m.tint);
+  ok(tinted.every(m => D.WSKIN_PALETTES[m.tint]), `у ${tinted.length} тематических моделей палитры на месте`,
+    tinted.filter(m => !D.WSKIN_PALETTES[m.tint]).map(m => m.id).join(', '));
+  missing = WSKINS.filter(w => !fs.existsSync(path.join(__dirname, '..', D.wskinIconPath(w)))).map(w => w.id);
+  ok(!missing.length, 'у каждого скина оружия есть иконка', missing.slice(0, 5).join(', '));
+  const px = new Uint8ClampedArray([200, 180, 160, 255, 10, 20, 30, 0]);
+  D.wskinRecolorPx(px, 'dragon');
+  ok(px[0] > px[2] && px[7] === 0 && px[4] === 10, 'перекраска меняет цвет и не трогает прозрачное');
+  for (const k of kindsAll) {
+    const n = WSKIN_MODELS.filter(m => m.kind === k).length;
+    ok(n >= 20, `вид ${k}: моделей не меньше 20 (${n})`);
+  }
   missing = WSKIN_FX.filter(f => !fs.existsSync(path.join(root, `fx_${f.id.slice(3)}.png`))).map(f => f.id);
   ok(!missing.length, 'у эффектов есть иконки', missing.join(', '));
   const bad = SKINS.filter(s => SKIN_WEAPON[s.id] && !fs.existsSync(path.join(root, SKIN_WEAPON[s.id]))).map(s => s.id);

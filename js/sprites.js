@@ -220,8 +220,10 @@ function weaponLayerKeyOf(p, skinKey) {
   const m = p.wskinModel && typeof wskinById === 'function' ? wskinById(p.wskinModel) : null;
   const layer = (m && m.layer) || (typeof SKIN_WEAPON !== 'undefined' && SKIN_WEAPON[skinKey]) || null;
   if (!layer) return null;
-  const key = 'wl:' + layer + ':' + sk.cls;
-  if (!SPRITE_DEF[key]) SPRITE_DEF[key] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, wlayer: layer, anims: _wlAnims(layer, sk.cls) };
+  // Тематическая модель (tint) — тот же слой, перекрашенный при растеризации.
+  const tint = m && m.layer === layer && m.tint ? m.tint : null;
+  const key = 'wl:' + layer + ':' + sk.cls + (tint ? ':' + tint : '');
+  if (!SPRITE_DEF[key]) SPRITE_DEF[key] = { frameW: 128, frameH: 128, dispScale: 1.5, skin: true, wlayer: layer, recolor: tint, anims: _wlAnims(layer, sk.cls) };
   return key;
 }
 // Острие оружия по кадрам (для частиц эффекта): images/wskins/<layer>/tips.json,
@@ -579,6 +581,15 @@ function _rasterizeSheet(img, ad, def, cellH) {
     const col = i % ad.cols, row = Math.floor(i / ad.cols);
     c.drawImage(img, col * def.frameW, row * def.frameH, def.frameW, def.frameH,
       col * cw, row * ch, cw, ch);
+  }
+  // Тематическая модель скина оружия: градиентная карта по яркости
+  // (wskinRecolorPx, shared/definitions.js) — один раз на лист.
+  if (def.recolor && typeof wskinRecolorPx === 'function') {
+    try {
+      const d = c.getImageData(0, 0, cv.width, cv.height);
+      wskinRecolorPx(d.data, def.recolor);
+      c.putImageData(d, 0, 0);
+    } catch (e) { /* лист без перекраски лучше, чем без листа */ }
   }
   // Draw code reads frame size off the cache entry so canvas and Image
   // entries stay interchangeable.

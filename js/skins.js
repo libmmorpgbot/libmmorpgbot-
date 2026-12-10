@@ -333,7 +333,7 @@ function openSkinItemModal(idx) {
 // (repos/skins.js wEquip / wActivate).
 let _wskinBusy = false;
 function _wskinImg(w) {
-  return w.type === 'fx' ? `images/wskins/fx_${w.id.slice(3)}.png?v=1` : `images/wskins/${w.layer}/icon.png?v=1`;
+  return wskinIconPath(w).slice(1) + '?v=1';
 }
 function _wskinIconHtml(w, size) {
   const rc = _skinColor(w.rarity);
