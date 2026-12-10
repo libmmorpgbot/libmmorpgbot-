@@ -5400,6 +5400,9 @@ const ADV_VAMPIRISM_PCT = 0.15;   // «Истощение» — продвину
 // длительность окна (в описании навыка нет прокачки по времени).
 const RUNEFIGHTER_REGEN_RATE = 5;
 const RUNEFIGHTER_REGEN_SEC = 10;
+// Множитель всей ставки (база + уровень): 10 — «Регенерация» лечит в 10 раз
+// больше HP и ЦП, чем по исходной формуле (5 + уровень) HP/сек.
+const RUNEFIGHTER_REGEN_MULT = 10;
 
 // Безопасная зона: +1 HP в секунду сверх пассивной регенерации. Считал только
 // клиент (js/game.js), поэтому в хабе полоса дёргалась 120 → 121 → 120:
@@ -5999,7 +6002,7 @@ if (typeof module !== 'undefined') module.exports = {
   SKILL_MAX_LEVEL, SKILL_DMG_MULT, skillScaleMult, skillDamageMult,
   SKILL_DEF_IGNORE, skillDefIgnoreOf, skillBuffSecOf, skillTimeLevel,
   SKILL_BONUS_TYPE, SKILL_BUFF_ATK_PCT_PER_LVL, SKILL_BUFF_ATK_SEC, skillBonusTypeOf, skillBuffAtkOf, pvpDamageMult, STICKER_DEF, STICKER_LIFE_MS, STICKER_COOLDOWN_MS, PVP_CP_MULT, CP_REGEN_DELAY_MS, CP_REGEN_PCT_PER_SEC, SKILL_CD_SEC, skillCooldownFloorMs, skillMaxHitsPerTarget, SKILL_SPEED_MAX_PCT,
-  RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC,
+  RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC, RUNEFIGHTER_REGEN_MULT,
   SKILL_STUDY_COST, SKILL_UPGRADE_COST, SKILL_UPGRADE_CHANCE, ADV_SKILL_STUDY_COST,
   ADV_SKILL_UPGRADE_COST, ADV_SKILL_UPGRADE_CHANCE, slotSkillLevel, SKILL_CD_ADV_LEVEL_FLOOR_SEC, SKILL_CD_FIXED_ADV_SEC,
   SKILL_DEF_DOWN, skillDefDownOf,

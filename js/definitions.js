@@ -124,7 +124,7 @@ const SKILL_DEF = {
   runefighter: [
     { key:'Q', name:'Сильный удар', icon:'sword',    img:'/images/skill/rf_stronghit.png', cd:20, desc:'3 удара подряд'                    },
     { key:'W', name:'Встряска',     icon:'whirlwind',img:'/images/skill/rf_shake.png',     cd:16, desc:'АОЕ ×3 урона, радиус 150'          },
-    { key:'E', name:'Регенерация',  icon:'hpPlus',   img:'/images/skill/rf_regen.png',     cd:20, desc:'+5 HP и 50 ЦП/сек на 10 сек'               },
+    { key:'E', name:'Регенерация',  icon:'hpPlus',   img:'/images/skill/rf_regen.png',     cd:20, desc:'+50 HP и 500 ЦП/сек на 10 сек'               },
     { key:'R', name:'Замедление',   icon:'roll',     img:'/images/skill/rf_slam.png',      cd:10, desc:'Прыжок ×2 урона + замедление 50% на 3 сек', auto:false },
   ],
   assassin: [

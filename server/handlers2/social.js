@@ -25,7 +25,7 @@ const chatMod = require('../chat-mod');
 const { SKILL_SELF_HEAL, skillSelfHealOf, BUTTERFLIES_SEC, BUTTERFLIES_DEF_MULT, BUTTERFLIES_DEF_SEC,
         SKILL_HASTE, skillHasteOf, skillBuffOf, skillBuffSecOf, skillTimeLevel, skillCooldownFloorMs, skillBuffAtkOf,
         VAMPIRISM_SEC, VAMPIRISM_PCT, ADV_VAMPIRISM_PCT,
-        RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, slotSkillLevel } = require('../../shared/definitions');
+        RUNEFIGHTER_REGEN_RATE, RUNEFIGHTER_REGEN_SEC, RUNEFIGHTER_REGEN_MULT, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, slotSkillLevel } = require('../../shared/definitions');
 const stats = require('../db/repos/stats');
 const party = require('../party');
 const players = require('../db/repos/players');
@@ -800,7 +800,7 @@ module.exports = function registerSocial(s, safeOn, deps) {
     // ("Возврат") DOES go through the generic path further down — only the
     // base variant needs interception here.
     if (cls === 'runefighter' && rk === 'E' && !adv) {
-      const rate = RUNEFIGHTER_REGEN_RATE + lvl;
+      const rate = (RUNEFIGHTER_REGEN_RATE + lvl) * (RUNEFIGHTER_REGEN_MULT || 1);
       s.room.setSkillWindow(s.socket.id, 'regen', RUNEFIGHTER_REGEN_SEC * 1000, rate);
       lastHealAt.set(k, now);
       return { window: 'regen', sec: RUNEFIGHTER_REGEN_SEC, rate };

@@ -2230,7 +2230,7 @@ const I18N_SKILLS = {
     W: { name: { en: 'Shake', uk: 'Струс', es: 'Sacudida', tr: 'Sarsıntı', pt: 'Tremor' },
          desc: { en: 'AOE ×3 damage, radius 150', uk: 'АОЕ ×3 урону, радіус 150', es: 'Daño en área ×3, radio 150', tr: 'Alan hasarı ×3, yarıçap 150', pt: 'Dano em área ×3, raio 150' } },
     E: { name: { en: 'Regeneration', uk: 'Регенерація', es: 'Regeneración', tr: 'Yenilenme', pt: 'Regeneração' },
-         desc: { en: '+5 HP and 50 CP/sec for 10s', uk: '+5 HP і 50 ЦП/сек на 10 сек', es: '+5 HP y 50 CP/seg durante 10s', tr: '10sn boyunca +5 HP ve 50 CP/sn', pt: '+5 HP e 50 CP/seg por 10s' } },
+         desc: { en: '+50 HP and 500 CP/sec for 10s', uk: '+50 HP і 500 ЦП/сек на 10 сек', es: '+50 HP y 500 CP/seg durante 10s', tr: '10sn boyunca +50 HP ve 500 CP/sn', pt: '+50 HP e 500 CP/seg por 10s' } },
     R: { name: { en: 'Slow', uk: 'Уповільнення', es: 'Ralentización', tr: 'Yavaşlatma', pt: 'Lentidão' },
          desc: { en: 'Leap ×2 damage + 50% slow for 3s', uk: 'Стрибок ×2 урону + уповільнення 50% на 3 сек', es: 'Salto ×2 daño + ralentización 50% durante 3s', tr: 'Sıçrama ×2 hasar + %50 yavaşlatma, 3sn', pt: 'Salto ×2 de dano + lentidão de 50% por 3s' } },
   },
