@@ -430,6 +430,9 @@ async function registerCodexItem(db, playerId, setId, slotIdx, rowId) {
      FOR UPDATE`, [rowId, playerId]);
   if (!rows.length) err('not_found', 'Предмет не найден');
   const it = rows[0];
+  // Вещь со вставленными рунами или бывшая на рынке не съедается — тот же
+  // запрет, что у продажи и разбора (repos/items.js).
+  await items.assertDestroyable(db, rowId);
 
   // The same shared predicate the client uses to enable the button, so the two
   // cannot disagree about whether an item qualifies.

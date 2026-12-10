@@ -2078,7 +2078,7 @@ function renderProfessionPanel() {
 //  bonus (registerCodexSetItem/codexSync, server/index.js) — this only
 //  renders what arrived and asks for a change (tryFillCodexSlot below).
 // ─────────────────────────────────────────────────────────
-let _codexFilters = { q: '', cls: 'all', rarity: 'all', status: 'all' };
+let _codexFilters = { q: '', cls: 'all', rarity: 'all', status: 'all', kind: 'all' };
 const _CODEX_PAGE = 40;
 let _codexShown = _CODEX_PAGE;
 
@@ -2120,7 +2120,7 @@ function _codexSetHasReadySlot(set, filled, inv) {
 // there's nothing left to do with them.
 function _codexSetsFiltered() {
   if (typeof CODEX_SETS === 'undefined') return [];
-  const { q, cls, rarity, status } = _codexFilters;
+  const { q, cls, rarity, status, kind } = _codexFilters;
   const qLower = q.trim().toLowerCase();
   const codex = (player && player.codex) || {};
   const inv = (player && player.inventory) || [];
@@ -2130,6 +2130,9 @@ function _codexSetsFiltered() {
     // "Танк" shouldn't hide them, only the OTHER classes' own weapon sets.
     if (cls !== 'all' && set.cls && set.cls !== cls) return false;
     if (rarity !== 'all' && set.rarity !== rarity) return false;
+    // Рунные наборы (set.kind === 'rune') — отдельной вкладкой.
+    if (kind === 'rune' && set.kind !== 'rune') return false;
+    if (kind === 'gear' && set.kind === 'rune') return false;
     if (qLower && !set.name.toLowerCase().includes(qLower)) return false;
     const filled = codex[set.id];
     const doneCount = Array.isArray(filled) ? filled.filter(Boolean).length : 0;
@@ -2430,7 +2433,7 @@ function renderCodexPanel() {
     .map(r => `<option value="${r}"${_codexFilters.rarity === r ? ' selected' : ''}>${_RARITY_NAMES[r]}</option>`).join('');
 
   body.innerHTML = `
-    <div class="codex-hint">Каждый набор — 2-4 конкретных предмета, часто с требованием по заточке. Внесённый предмет расходуется без возврата; бонус набора остаётся навсегда, как только заполнены все его слоты.</div>
+    <div class="codex-hint">Каждый набор — 2-5 конкретных предметов (или рун), часто с требованием по заточке. Внесённый предмет расходуется без возврата; бонус набора остаётся навсегда, как только заполнены все его слоты.</div>
     <div class="codex-total">
       <div class="codex-total-label">Бонус кодекса · наборов завершено ${doneTotal}/${allSets.length}</div>
       <div class="codex-total-stats">${bonusParts.length ? bonusParts.join(' &nbsp; ') : '—'}</div>
@@ -2444,6 +2447,11 @@ function renderCodexPanel() {
       <select class="codex-select" onchange="_codexSetFilter('cls', this.value)">
         <option value="all"${_codexFilters.cls === 'all' ? ' selected' : ''}>Все классы</option>
         ${clsOptions}
+      </select>
+      <select class="codex-select" onchange="_codexSetFilter('kind', this.value)">
+        <option value="all"${_codexFilters.kind === 'all' ? ' selected' : ''}>Все наборы</option>
+        <option value="gear"${_codexFilters.kind === 'gear' ? ' selected' : ''}>Снаряжение</option>
+        <option value="rune"${_codexFilters.kind === 'rune' ? ' selected' : ''}>Руны</option>
       </select>
       <select class="codex-select" onchange="_codexSetFilter('rarity', this.value)">
         <option value="all"${_codexFilters.rarity === 'all' ? ' selected' : ''}>Все редкости</option>

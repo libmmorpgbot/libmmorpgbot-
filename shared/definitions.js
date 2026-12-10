@@ -3803,6 +3803,17 @@ const CODEX_BONUS_BY_RARITY = {
   legendary: { atk: 3,   def: 3,   hp: 30 },
 };
 
+// Руны в кодексе (наборы E, _buildCodexSets) — своя шкала за слот: руна
+// куётся из сотен и тысяч руды (RUNE_ORE_COST), это дороже любой вещи той же
+// редкости, и бонус ровного снаряжения за неё был бы ловушкой.
+const CODEX_RUNE_BONUS_BY_RARITY = {
+  common:    { atk: 2,  def: 2,  hp: 20  },
+  uncommon:  { atk: 4,  def: 4,  hp: 40  },
+  rare:      { atk: 8,  def: 8,  hp: 80  },
+  epic:      { atk: 15, def: 15, hp: 150 },
+  legendary: { atk: 30, def: 30, hp: 300 },
+};
+
 const _CODEX_UNIVERSAL_SLOTS = ['helmet', 'body', 'gloves', 'boots', 'ring', 'belt'];
 const _CODEX_RARITY_TIERS = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 const _CODEX_RARITY_RU = { common: 'Обычный', uncommon: 'Необычный', rare: 'Редкий', epic: 'Эпический', legendary: 'Легендарный' };
@@ -3854,7 +3865,7 @@ function _codexSetBonus(slots) {
   slots.forEach(({ itemId }) => {
     const base = itemCatalogBase(itemId);
     if (!base) return;
-    const b = CODEX_BONUS_BY_RARITY[base.rarity] || {};
+    const b = (base.slot === 'rune' ? CODEX_RUNE_BONUS_BY_RARITY : CODEX_BONUS_BY_RARITY)[base.rarity] || {};
     total.atk += b.atk || 0; total.def += b.def || 0; total.hp += b.hp || 0;
   });
   // Round to one decimal once at the end, not per slot — common/uncommon's
@@ -3874,9 +3885,11 @@ function _buildCodexSets() {
   let n = 0;
   const ctr = {};
   const nextIdx = key => (ctr[key] = (ctr[key] || 0) + 1);
-  const push = (name, cls, rarity, slots) => {
+  const push = (name, cls, rarity, slots, kind) => {
     if (slots.some(s => !s)) return; // a required slot had no matching catalog item — skip rather than ship a broken set
-    sets.push({ id: 'col' + (n++), name, cls: cls || null, rarity, slots, bonus: _codexSetBonus(slots) });
+    const set = { id: 'col' + (n++), name, cls: cls || null, rarity, slots, bonus: _codexSetBonus(slots) };
+    if (kind) set.kind = kind;
+    sets.push(set);
   };
 
   // A) Armor-only sets: 2, 3 or 4 of the 6 universal slots, per rarity tier.
@@ -3932,6 +3945,55 @@ function _buildCodexSets() {
       });
     });
   });
+
+  // E) Руны. ОБЯЗАТЕЛЬНО последним блоком: id наборов — порядковые ('col'+n),
+  // и всё, что встанет выше, сдвинет id уже собранных игроками наборов.
+  // Руна не точится — minEnhance 0. Одна и та же руна может стоять в наборе
+  // несколько раз: слоты независимы, каждый съедает свою руну.
+  // Редкость набора — старшая из его рун (по ней фильтр в панели).
+  const RT = _CODEX_RARITY_TIERS;
+  const rune = (kind, rarity) => {
+    const it = ITEM_DEF.find(d => d.id === `rune_${kind}_${rarity}`);
+    return it ? { itemId: it.id, minEnhance: 0 } : null;
+  };
+  const many = (kind, rarity, k) => Array.from({ length: k }, () => rune(kind, rarity));
+  const topOf = list => RT[Math.max(...list.map(r => RT.indexOf(r)))];
+  const pushRune = (name, rarities, slots) => push(name, null, topOf(rarities), slots, 'rune');
+  // E1) Одной редкости: только доспеха (2-4), только оружия (2-4) и все
+  // смеси «доспех + оружие» от 2 до 5 рун.
+  RT.forEach(r => {
+    const R = _CODEX_RARITY_RU[r];
+    [2, 3, 4].forEach(k => pushRune(`Рунный оплот: ${R} ×${k}`, [r], many('armor', r, k)));
+    [2, 3, 4].forEach(k => pushRune(`Рунный клинок: ${R} ×${k}`, [r], many('weapon', r, k)));
+    for (let total = 2; total <= 5; total++) {
+      for (let a = 1; a < total; a++) {
+        pushRune(`Рунный круг: ${R} (${a} доспеха + ${total - a} оружия)`, [r],
+          [...many('armor', r, a), ...many('weapon', r, total - a)]);
+      }
+    }
+  });
+  // E2) Соседние редкости вперемешку: обычная с необычной, необычная с
+  // редкой и т. д.
+  for (let i = 0; i + 1 < RT.length; i++) {
+    const lo = RT[i], hi = RT[i + 1];
+    const nm = `${_CODEX_RARITY_RU[lo]} и ${_CODEX_RARITY_RU[hi].toLowerCase()}`;
+    pushRune(`Рунная связка доспеха: ${nm}`, [lo, hi], [rune('armor', lo), rune('armor', hi)]);
+    pushRune(`Рунная связка оружия: ${nm}`, [lo, hi], [rune('weapon', lo), rune('weapon', hi)]);
+    pushRune(`Рунный перекрёсток: ${nm} №1`, [lo, hi], [rune('armor', lo), rune('weapon', hi)]);
+    pushRune(`Рунный перекрёсток: ${nm} №2`, [lo, hi], [rune('weapon', lo), rune('armor', hi)]);
+    pushRune(`Рунная опора: ${nm}`, [lo, hi], [...many('armor', lo, 2), rune('armor', hi)]);
+    pushRune(`Рунное остриё: ${nm}`, [lo, hi], [...many('weapon', lo, 2), rune('weapon', hi)]);
+    pushRune(`Рунный квартет: ${nm}`, [lo, hi], [rune('armor', lo), rune('weapon', lo), rune('armor', hi), rune('weapon', hi)]);
+  }
+  // E3) Лестницы: три редкости подряд и все пять.
+  for (let i = 0; i + 2 < RT.length; i++) {
+    const tiers = RT.slice(i, i + 3);
+    const nm = `${_CODEX_RARITY_RU[tiers[0]]} → ${_CODEX_RARITY_RU[tiers[2]].toLowerCase()}`;
+    pushRune(`Лестница доспеха: ${nm}`, tiers, tiers.map(r => rune('armor', r)));
+    pushRune(`Лестница оружия: ${nm}`, tiers, tiers.map(r => rune('weapon', r)));
+  }
+  pushRune('Великая лестница доспеха', RT, RT.map(r => rune('armor', r)));
+  pushRune('Великая лестница оружия', RT, RT.map(r => rune('weapon', r)));
 
   return sets;
 }
