@@ -8,7 +8,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel,
         monsterColorAtLevel, xpAtLevel, goldAtLevel, armIndexForLevel, ARM_OFFSETS, roomsInArm,
         GUILD_WAR_TOWER_HP, PASSIVE_MAX_LEVEL, PASSIVE_COMMON_DEF, ITEM_DEF,
-        skillDamageMult, skillDefIgnoreOf, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, SKINS, SKIN_STAR_MAX, skinPassiveBonus, SKILL_SPEED_MAX_PCT, COOP_STAGE_LEVELS, COOP_BOSS_LEVEL,
+        skillDamageMult, skillDefIgnoreOf, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, SKINS, SKIN_STAR_MAX, skinPassiveBonus, WSKIN_MODELS, WSKIN_FX, wskinPassiveBonus, SKILL_SPEED_MAX_PCT, COOP_STAGE_LEVELS, COOP_BOSS_LEVEL,
         bossLairScaling, bossLairBoss, guildBossScaling,
         SAFE_ZONE_REGEN_PER_SEC, BUTTERFLIES_TICK_PCT, BUTTERFLIES_TICK_PCT_PVP,
         petSkillOf, PET_SKILL_PERIOD_MS, PET_SKILL_DUR_MS, UPGRADE_STEP,
@@ -43,7 +43,11 @@ const _MOVE_SPEED_MAX = Math.max(...Object.values(CHAR_DEF).map(c => c.speed || 
   (1 + PASSIVE_MAX_LEVEL * ((PASSIVE_COMMON_DEF.find(p => p.stat === 'moveSpeedPct') || {}).perLevel || 0)
      + _MOVE_SPEED_ITEM_MAX + SKILL_SPEED_MAX_PCT
      // Пассивка легендарного скина («Быстрые ноги» поверх своих) на ★max.
-     + Math.max(0, ...SKINS.map(s => skinPassiveBonus(s.id, SKIN_STAR_MAX).moveSpeedPct || 0)));
+     + Math.max(0, ...SKINS.map(s => skinPassiveBonus(s.id, SKIN_STAR_MAX).moveSpeedPct || 0))
+     // Пассивки скинов оружия («Быстрые ноги») — модель и эффект надеваются
+     // вместе, так что лучшие из каждой половины складываются.
+     + Math.max(0, ...WSKIN_MODELS.map(w => wskinPassiveBonus(w.id, SKIN_STAR_MAX).moveSpeedPct || 0))
+     + Math.max(0, ...WSKIN_FX.map(w => wskinPassiveBonus(w.id, SKIN_STAR_MAX).moveSpeedPct || 0)));
 // ...and the rate the bucket below actually refills at, which is deliberately
 // a little faster than that.
 //

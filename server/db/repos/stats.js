@@ -44,7 +44,7 @@ const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
   helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult, wskinById, wskinBonusFor, WSKIN_KIND_OF_CLS,
-  skinSkillOf, skinPassiveBonus,
+  skinSkillOf, skinPassiveBonus, wskinPassiveBonus, wskinPassivesOf,
 } = require('../../../shared/definitions');
 
 // Everything the computation needs, in ONE round trip. Three queries would be
@@ -420,6 +420,16 @@ function compute(row) {
   // поле к полю. skinId уже только надетый скин своего класса.
   const spb = skinPassiveBonus(skinId, row.skin_stars);
   for (const k of Object.keys(pt)) pt[k] += spb[k] || 0;
+  // Пассивки надетых скинов оружия (эпик — одна, легендарка — две): те же
+  // модель своего вида и эффект, что дают статы выше, по их звёздам.
+  const wskinPassives = [];
+  for (const id of [wskinModel, _we.fx]) {
+    const st = id && (row.skins_owned || {})[id];
+    if (!st) continue;
+    const wb = wskinPassiveBonus(id, st);
+    for (const k of Object.keys(pt)) pt[k] += wb[k] || 0;
+    for (const p of wskinPassivesOf(id, st)) wskinPassives.push({ id: p.id, level: p.level, from: id });
+  }
   hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 
@@ -519,6 +529,9 @@ function compute(row) {
     // своего вида оружия, после смены класса чужая просто не показывается.
     wskinModel,
     wskinFx: _we.fx,
+    // Пассивки надетых скинов оружия — клиент кладёт их в recompute() и
+    // показывает на вкладке пассивок: [{ id, level, from }].
+    wskinPassives,
     skinStars: skinId ? Number(row.skin_stars) : 0,
     // Сумма бонусов скинов — клиент кладёт её в recompute() как есть.
     skinBonus: sk,

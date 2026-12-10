@@ -381,6 +381,15 @@ function _wskinIconHtml(w, size) {
   return `<div class="wsk-ico" style="width:${size}px;height:${size}px;border-color:${rc};${glow}">
     <img src="${_wskinImg(w)}" alt="" style="width:${Math.round(size * 0.86)}px;height:${Math.round(size * 0.86)}px"></div>`;
 }
+// Пассивки скина оружия (эпик — одна, легендарка — две) — строкой для
+// карточки и окна предмета. Уровень — от звёзд.
+function _wskinGrantHtml(id, stars) {
+  if (typeof wskinPassivesOf !== 'function') return '';
+  const ps = wskinPassivesOf(id, Math.max(1, stars || 1));
+  if (!ps.length) return '';
+  return `<div class="skn-stats" style="color:#ffb347">${ps.map(p =>
+    `<img src="${p.def.img}" width="14" height="14" style="vertical-align:-3px;border-radius:3px"> ${_escHtml(p.def.name)} <span style="opacity:.7">ур.${p.level}</span>`).join('<br>')}</div>`;
+}
 function _wskinSub(w) {
   return w.type === 'fx' ? t('wskinsFx') : (WSKIN_KIND_NAME[w.kind] || '');
 }
@@ -402,6 +411,7 @@ function _weaponsHtml() {
       <div class="skn-stars">${wo[w.id] ? _skinStars(wo[w.id].stars || 1) : ''}</div>
       <div class="skn-stars" style="color:${_skinColor(w.rarity)}">${_skinRarName(w.rarity)} · ${_escHtml(_wskinSub(w))}</div>
       <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1))}</div>
+      ${_wskinGrantHtml(w.id, wo[w.id] ? wo[w.id].stars : 1)}
       ${btn}
     </div>`;
   };
@@ -453,6 +463,7 @@ function openWskinItemModal(idx) {
     </div>
     <div style="display:flex;justify-content:center;margin:4px 0 8px">${_wskinIconHtml(w, 110)}</div>
     <div style="font-size:12px;color:#9fd8b8;text-align:center;font-weight:700">${_escHtml(_skinStatsText(w.id, 1))}</div>
+    <div style="text-align:center">${_wskinGrantHtml(w.id, 1)}</div>
     <div style="font-size:11px;color:#a3957c;line-height:1.45;margin:8px 0">${_escHtml(t('wskinsInfo'))}<br><br>${_escHtml(t('wskinsItemHint'))}</div>
     <div class="imod-btns">
       <button class="imod-btn imod-equip" onclick="wskinActivate('${w.id}',1)">${t('skinsActivate')}</button>

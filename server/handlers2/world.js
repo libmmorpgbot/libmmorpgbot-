@@ -436,7 +436,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // pushStats не зовётся — статы легли в комнату строкой выше напрямую.
     if (state.stats) {
       s.socket.emit('selfSkin', { skin: state.stats.skin || null, skinStars: state.stats.skinStars || 0, skinBonus: state.stats.skinBonus || null,
-        wskinModel: state.stats.wskinModel || null, wskinFx: state.stats.wskinFx || null });
+        wskinModel: state.stats.wskinModel || null, wskinFx: state.stats.wskinFx || null, wskinPassives: state.stats.wskinPassives || [] });
       s.syncSkin(skinVisual(state.stats.skin || null, state.stats.wskinModel, state.stats.wskinFx));
     }
     // Карма — после gameStart: клиент сбрасывает ПК на входе, а карма его

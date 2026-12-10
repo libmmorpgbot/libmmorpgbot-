@@ -934,6 +934,10 @@ function openChatItemModal(ref) {
   if (skin) {
     body = `<div style="display:flex;justify-content:center;margin:4px 0 8px">${typeof _skinPreviewHtml === 'function' ? _skinPreviewHtml(skin.id, 110, 150) : ''}</div>
       <div class="imod-stats" style="font-size:12px">${_skinClsTag(it)}<br>${_escHtml(typeof _skinStatsText === 'function' ? _skinStatsText(skin.id, 1, 1) : '')}</div>`;
+  } else if (it.slot === 'wskin' && typeof wskinById === 'function' && wskinById(it.wskinId || it.id)) {
+    const w = wskinById(it.wskinId || it.id);
+    body = `<div style="display:flex;justify-content:center;margin:4px 0 8px">${_wskinIconHtml(w, 96)}</div>
+      <div class="imod-stats" style="font-size:12px">${_escHtml(_wskinSub(w))}<br>${_escHtml(_skinStatsText(w.id, 1, 1))}</div>${_wskinGrantHtml(w.id, 1)}`;
   } else if (it.slot === 'rune' && typeof _runeStatRows === 'function') {
     body = `<div class="imod-stats">${_runeStatRows(it, { canReroll: false })}</div>`;
   } else {
@@ -1809,6 +1813,31 @@ function _skinPassiveCardHtml() {
   </div>`;
 }
 
+// Пассивки надетых скинов оружия (эпик — одна, легендарка — две) — там же,
+// без кнопок. Список приходит от сервера (_applySelfWskin, js/network.js).
+function _wskinPassiveCardsHtml() {
+  const list = player && Array.isArray(player.wskinPassives) ? player.wskinPassives : [];
+  if (!list.length) return '';
+  const cards = list.map(sp => {
+    const p = sp.def;
+    const src = typeof wskinById === 'function' ? wskinById(sp.from) : null;
+    const dots = Array.from({ length: PASSIVE_MAX_LEVEL }, (_, i) => `<span class="sk-dot${i < sp.level ? ' filled' : ''}"></span>`).join('');
+    return `<div class="skill-upg-card" style="border-color:rgba(255,179,71,.45)">
+    <div class="skill-upg-top">
+      <div class="skill-upg-icon"><img src="${p.img}" width="22" height="22" style="image-rendering:pixelated;border-radius:3px"></div>
+      <div class="skill-upg-info">
+        <div class="skill-upg-name">${p.name}<span class="skill-upg-lvl"> ${t('levelAbbrev')}${sp.level}</span></div>
+        <div class="skill-upg-desc">${p.desc}${src ? ` · <span style="color:${RARITY_COLOR[src.rarity] || '#ffb347'}">${_escHtml(src.name)}</span>` : ''}</div>
+      </div>
+    </div>
+    <div class="sk-dots">${dots}</div>
+    <div class="sk-bonus-row"><span class="sk-bonus-now">${_passiveBonusText(p, sp.level)}</span></div>
+  </div>`;
+  }).join('');
+  return `<div class="sec-title" style="margin-top:14px;color:#ffb347">${t('wskinPassiveHdr')}</div>${cards}
+    <div class="sk-foreign-note" style="margin-top:-4px">${t('wskinPassiveNote')}</div>`;
+}
+
 // ── пятый слот: заимствованная способность ──────────────────────────────
 // Никогда не выбор игрока: единственный способ получить её — джекпот
 // переработки ОРУЖЕЙНОЙ легендарной руны (RUNE_REROLL_BONUS_SKILL_CHANCE,
@@ -2592,6 +2621,7 @@ function updatePassiveSkillsUI() {
     <div class="sec-title" style="margin-top:14px">${t('commonPassivesHdr')}</div>
     ${PASSIVE_COMMON_DEF.map(_passiveCardHtml).join('')}
     ${_skinPassiveCardHtml()}
+    ${_wskinPassiveCardsHtml()}
   `;
 }
 

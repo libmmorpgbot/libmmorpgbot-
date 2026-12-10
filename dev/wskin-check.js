@@ -47,6 +47,22 @@ function pureChecks() {
     ok(D.gachaCost(G.armory, 1, before) === G.armory.cost && D.gachaCost(G.liberty, 10, before) === G.liberty.cost * 10
       && D.gachaCost(G.arsenal, 10, before) === G.arsenal.cost * 10, '×1 и призывы за Liberty — без скидки');
   }
+  {   // пассивки: эпик — одна, легендарка — две разные, прочие — нет; без «Ясного разума»
+    const bad = WSKINS.filter(w => {
+      const ids = D.wskinPassiveIds(w), want = w.rarity === 'legendary' ? 2 : w.rarity === 'epic' ? 1 : 0;
+      return ids.length !== want || new Set(ids).size !== ids.length || ids.some(id => !D.anyPassiveDefById(id) || D.anyPassiveDefById(id).stat === 'cdrPct');
+    }).map(w => w.id);
+    ok(!bad.length, 'эпик — 1 пассивка, легендарка — 2 разные, без «Ясного разума»', bad.slice(0, 5).join(', '));
+    const lp = D.wskinPassivesOf(WSKINS.find(w => w.rarity === 'legendary').id, 1);
+    ok(lp.length === 2 && lp.every(p => p.level === D.SKIN_GRANT_LEVEL_BY_STARS[1]), 'уровень пассивок — от звёзд, как у скинов');
+    const inv = require('../server/inventory');
+    const mp = inv._marketMinPrice || (inv.__test && inv.__test._marketMinPrice);
+    if (typeof mp === 'function') {
+      const diff = D.SKIN_RARITIES.filter(r => mp({ slot: 'wskin', rarity: r, qty: 1 }) !== mp({ slot: 'skin', rarity: r, qty: 1 }));
+      ok(!diff.length, 'мин. цена на рынке у скина оружия = у скина той же редкости', diff.join(', '));
+    }
+    ok(D.WSKIN_DUP_REFUND === D.SKIN_DUP_REFUND, 'возврат за повтор — как у скинов');
+  }
   const ids = WSKINS.map(w => w.id), names = WSKIN_MODELS.map(m => m.name);
   ok(new Set(ids).size === ids.length, 'id скинов оружия не повторяются', ids.filter((x, i) => ids.indexOf(x) !== i).join(', '));
   ok(new Set(names).size === names.length, 'названия моделей не повторяются', names.filter((x, i) => names.indexOf(x) !== i).join(', '));
@@ -250,6 +266,16 @@ async function dbChecks() {
   const want = wskinBonusFor(blade.id, SKIN_STAR_MAX);
   ok(xp && xp.skinBonus && xp.skinBonus.atk >= want.atk && xp.skinBonus.hp >= want.hp,
     'статы модели (5 ★) — в skinBonus', JSON.stringify(xp && xp.skinBonus));
+  const wantP = D.wskinPassivesOf(blade.id, SKIN_STAR_MAX);
+  ok(xp && Array.isArray(xp.wskinPassives) && xp.wskinPassives.length === 2
+    && wantP.every(p => xp.wskinPassives.some(q => q.id === p.id && q.level === 10 && q.from === blade.id)),
+    'две пассивки легендарной модели (5 ★, ур.10) пришли в xpSync', JSON.stringify(xp && xp.wskinPassives));
+  {
+    const st0 = await require('../server/db/repos/stats').of(null, a.pid);
+    const pb = D.wskinPassiveBonus(blade.id, SKIN_STAR_MAX);
+    ok(st0 && (pb.critPowerFlat ? st0.critPower >= 1.5 + pb.critPowerFlat : true)
+      && (pb.moveSpeedPct ? st0.moveSpeed > 0 : true), 'пассивки модели вошли в статы', JSON.stringify({ cp: st0 && st0.critPower, pb }));
+  }
   r = reply(a.sock, 'skinsState');
   a.sock.emit('wskinEquip', { kind: 'fx', wskinId: fx.id });
   x = await r;

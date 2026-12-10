@@ -3745,7 +3745,8 @@ function skinPassiveBonus(skinId, stars) {
 // ═══════════════════════════════════════════════════════════════════════════
 //  СКИНЫ ОРУЖИЯ
 // ═══════════════════════════════════════════════════════════════════════════
-// Только внешний вид, статов не дают. Видны лишь на персонаже в скине: облик
+// Облик (виден лишь на персонаже в скине), статы (WSKIN_STATS) и у эпиков и
+// легендарок — пассивки (wskinPassivesOf). Облик
 // скина собран из пака SKYZ0R, и оружие в нём — отдельный слой
 // (images/skins/<id>/ — тело без оружия, images/wskins/<layer>/ — оружие).
 // Классовые облики (без скина) нарисованы с оружием в одном спрайте, их не
@@ -4103,7 +4104,52 @@ function wskinBonusFor(wskinId, stars) {
   }
   return out;
 }
-const WSKIN_DUP_REFUND = { common: 1000, uncommon: 2000, rare: 4000, epic: 10000, legendary: 25000 };
+// Возврат за повтор сверх максимума и цены на рынке — те же, что у скинов
+// персонажей (server/inventory.js MARKET_MIN_PRICE_SKIN — общая для обоих).
+const WSKIN_DUP_REFUND = SKIN_DUP_REFUND;
+// ── Пассивки скинов оружия ──────────────────────────────────────────────────
+// Эпик даёт одну пассивку, легендарка — две. Первая — по теме оружия (палитра
+// модели или эффект), вторая (у легендарки) — по виду оружия. Уровень — от
+// звёзд, как у скинов персонажей (SKIN_GRANT_LEVEL_BY_STARS). Действуют
+// надетые модель своего вида и эффект — там же, где их статы (stats.compute),
+// поверх своих пассивок и пассивки скина. «Ясный разум» (cdrPct) не выдаётся —
+// см. заметку у навыков скинов.
+const WSKIN_THEME_PASSIVE = {
+  dragon: 'allcritdmg', infernal: 'allcritdmg', void: 'allcritdmg', fire: 'allcritdmg',
+  storm: 'allatkspeed', venom: 'allatkspeed', rune: 'allatkspeed', acid: 'allatkspeed',
+  frost: 'allhp', obsidian: 'allhp', bone: 'allhp', bronze: 'allhp', gold: 'allhp',
+  blood: 'allregen', jade: 'allregen', holy: 'allregen', ember: 'allregen',
+  amethyst: 'allspeed', prism: 'allspeed',
+};
+const WSKIN_KIND_PASSIVE = { blade: 'allatkspeed', bow: 'allspeed', staff: 'allregen', fx: 'allhp' };
+const _WSKIN_PASSIVE_POOL = ['allcritdmg', 'allatkspeed', 'allhp', 'allregen', 'allspeed'];
+function _wskinHash(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+// id пассивок скина оружия (0, 1 или 2) — без звёзд.
+function wskinPassiveIds(w) {
+  if (!w || (w.rarity !== 'epic' && w.rarity !== 'legendary')) return [];
+  const theme = w.type === 'fx' ? w.id.slice(3) : w.tint;
+  const first = (theme && WSKIN_THEME_PASSIVE[theme]) || _WSKIN_PASSIVE_POOL[_wskinHash(w.id) % _WSKIN_PASSIVE_POOL.length];
+  if (w.rarity === 'epic') return [first];
+  let second = WSKIN_KIND_PASSIVE[w.type === 'fx' ? 'fx' : w.kind];
+  if (!second || second === first) second = _WSKIN_PASSIVE_POOL.find(p => p !== first && p !== second);
+  return [first, second];
+}
+// Пассивки скина оружия на этих звёздах: [{ id, level, def }].
+function wskinPassivesOf(id, stars) {
+  const w = wskinById(id);
+  const lvl = skinGrantLevel(stars);
+  if (!w || lvl <= 0) return [];
+  return wskinPassiveIds(w).map(pid => {
+    const def = anyPassiveDefById(pid);
+    return def ? { id: def.id, level: lvl, def } : null;
+  }).filter(Boolean);
+}
+// Прибавка пассивок скина оружия в форме passiveBonusTotal (как skinPassiveBonus).
+function wskinPassiveBonus(id, stars) {
+  const totals = { atkPct:0, defPct:0, hpPct:0, atkSpeedPct:0, moveSpeedPct:0, critPowerFlat:0, cdrPct:0, hpRegenFlat:0 };
+  for (const p of wskinPassivesOf(id, stars)) if (Object.hasOwn(totals, p.def.stat)) totals[p.def.stat] += p.def.perLevel * p.level;
+  return totals;
+}
 // Иконка скина оружия (путь от корня сайта).
 function wskinIconPath(w) {
   if (w.type === 'fx') return `/images/wskins/fx_${w.id.slice(3)}.png`;
@@ -6549,7 +6595,7 @@ if (typeof module !== 'undefined') module.exports = {
   CODEX_RANK_BONUS, CODEX_RANK_TOP, codexRankPct,
   ITEM_STAR_MAX, ITEM_STAR_STEP, ITEM_STAR_MIN_ENHANCE, ITEM_STAR_PCT_FIELDS, itemStars, itemStarMult,
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, GACHA_SALES, gachaSaleOf, gachaCost, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
-  WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, WSKIN_STATS, wskinBonusFor, WSKIN_PALETTES, wskinRecolorPx, wskinIconPath, skinVisual, parseSkinVisual,
+  WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, WSKIN_STATS, wskinBonusFor, WSKIN_THEME_PASSIVE, WSKIN_KIND_PASSIVE, wskinPassiveIds, wskinPassivesOf, wskinPassiveBonus, WSKIN_PALETTES, wskinRecolorPx, wskinIconPath, skinVisual, parseSkinVisual,
   SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, skinSkillImg, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
   GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,

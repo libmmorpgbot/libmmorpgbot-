@@ -975,9 +975,9 @@ function netConnect(onReady) {
     const op = otherPlayers.get(id);
     if (op) _applyOtherVisual(op, skin || null);
   });
-  socket.on('selfSkin', ({ skin, skinStars, skinBonus, wskinModel, wskinFx } = {}) => {
+  socket.on('selfSkin', ({ skin, skinStars, skinBonus, wskinModel, wskinFx, wskinPassives } = {}) => {
+    _applySelfWskin(wskinModel, wskinFx, wskinPassives);
     _applySelfSkin(skin, skinStars, skinBonus);
-    _applySelfWskin(wskinModel, wskinFx);
   });
   socket.on('itemStarResult', res => { if (typeof onItemStarResult === 'function') onItemStarResult(res); });
   socket.on('itemStarError', ({ msg } = {}) => { if (typeof onItemStarError === 'function') onItemStarError(msg); });
@@ -2599,8 +2599,8 @@ function netConnect(onReady) {
     // bonusSkill roll equipped) — a truthy guard would apply a real null
     // only sometimes and silently keep a stale non-null value the rest of
     // the time. See the same split server-side, Room.js's setPlayerStats.
+    if ('wskinModel' in st || 'wskinFx' in st) _applySelfWskin(st.wskinModel, st.wskinFx, st.wskinPassives);
     if ('skin' in st) _applySelfSkin(st.skin, st.skinStars, st.skinBonus);
-    if ('wskinModel' in st || 'wskinFx' in st) _applySelfWskin(st.wskinModel, st.wskinFx);
     if ('codexRankPct' in st) {
       const _crp = Number(st.codexRankPct) || 0;
       if (_crp !== (player.codexRankPct || 0)) {
@@ -5071,10 +5071,24 @@ function _applyOtherVisual(op, visual) {
   op.wskinModel = v.model;
   op.wskinFx = v.fx;
 }
-function _applySelfWskin(model, fx) {
+// Пассивки надетых скинов оружия приходят списком { id, level, from } от
+// сервера (stats.compute) — recompute() складывает их со своими, вкладка
+// пассивок показывает. Порядок вызова — до _applySelfSkin: тот делает recompute.
+function _applySelfWskin(model, fx, passives) {
   if (!player) return;
   player.wskinModel = model || null;
   player.wskinFx = fx || null;
+  if (Array.isArray(passives)) {
+    const prev = JSON.stringify(player.wskinPassives || []);
+    player.wskinPassives = passives.map(p => {
+      const def = typeof anyPassiveDefById === 'function' ? anyPassiveDefById(p && p.id) : null;
+      return def ? { id: def.id, level: Math.max(0, Math.min(PASSIVE_MAX_LEVEL, Number(p.level) || 0)), from: p.from || null, def } : null;
+    }).filter(Boolean);
+    if (prev !== JSON.stringify(player.wskinPassives)) {
+      if (typeof recompute === 'function') recompute();
+      if (typeof updatePassiveSkillsUI === 'function') updatePassiveSkillsUI();
+    }
+  }
 }
 function _applySelfSkin(skin, stars, bonus) {
   if (!player) return;

@@ -424,6 +424,10 @@ function recompute() {
     const _spb = skinPassiveBonus(player._skinWanted, player.skinStars);
     for (const k of Object.keys(pt)) pt[k] += _spb[k] || 0;
   }
+  // Пассивки надетых скинов оружия — список от сервера (_applySelfWskin).
+  if (pt && Array.isArray(player.wskinPassives)) {
+    for (const wp of player.wskinPassives) if (wp.def && Object.hasOwn(pt, wp.def.stat)) pt[wp.def.stat] += wp.def.perLevel * wp.level;
+  }
   if (pt) hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 

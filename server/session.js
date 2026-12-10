@@ -803,6 +803,8 @@ class Session {
         skin: st.skin || null, skinStars: st.skinStars || 0, skinBonus: st.skinBonus || null,
         // Надетые модель и эффект оружия (поверх скина).
         wskinModel: st.wskinModel || null, wskinFx: st.wskinFx || null,
+        // Их пассивки (эпик — одна, легендарка — две) — в recompute() и на вкладку пассивок.
+        wskinPassives: st.wskinPassives || [],
       });
       // The ROOM's copy waits for the commit too, and that is not tidiness. It
       // is what decides damage: an empower whose transaction is rolled back
