@@ -42,7 +42,7 @@ const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
   FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
-  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
+  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
@@ -828,7 +828,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
       : [];
     const share = mates.length + 1;
     const baseGold = Math.round((result.gold || 0) / share);
-    const baseXp = share > 1 ? Math.max(1, Math.round((result.xp || 0) / share)) : (result.xp || 0);
+    // Трон LIBERTY: опыт со всех монстров ×THRONE_XP_MULT — к базе монстра,
+    // так что пати делит уже удвоенный опыт, а VIP/билет/клан/зелья идут сверху.
+    const killXp = Math.round((result.xp || 0) * (result.throne ? (THRONE_XP_MULT || 1) : 1));
+    const baseXp = share > 1 ? Math.max(1, Math.round(killXp / share)) : killXp;
 
     // ── VIP and the season ticket, on the numbers they were written for ─────
     // VIP_BONUSES has three columns — xp, gold, drop — and only `drop` was ever
