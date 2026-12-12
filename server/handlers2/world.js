@@ -584,9 +584,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
       !(it && it.rarity === 'legendary' && ITEM_DEF.some(d => d.id === it.id))
       || rand() < (THRONE_LEGENDARY_DROP_MULT ?? 1));
     out.items = throneCut(rollTable(scratch) || []);
-    // Монета удачи — только в Мире, свой бросок поверх таблицы зоны (Владыке
-    // — с тем же множителем, что и вся его таблица).
-    if ((result.openWorld || result.dungeonBoss) && rand() < (WORLD_CLOVER_CHANCE || 0) * worldMult) {
+    // Монета удачи — в Мире и на Троне LIBERTY (все монстры Трона, не только
+    // боссы), свой бросок поверх таблицы зоны (боссу — с тем же множителем,
+    // что и вся его таблица).
+    if ((result.openWorld || result.dungeonBoss || result.throne) && rand() < (WORLD_CLOVER_CHANCE || 0) * worldMult) {
       const coin = CRAFT_MATS.find(m => m.id === 'clover_coin');
       if (coin) out.items.push({ id: coin.id, name: coin.name, rarity: coin.rarity, qty: 1 });
     }
