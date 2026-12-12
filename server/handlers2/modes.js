@@ -379,7 +379,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
     safeOn('arena3Register', async () => {
       if (!s.authed) return;
       if (_a3.live && _a3.teams.has(s.socket.id)) return;
-      if (_a3.phase !== 'reg') return s.socket.emit('arena3Error', { msg: 'Арена Хаоса открыта с 16:00 до 17:00 по Москве' });
+      if (_a3.phase !== 'reg') return s.socket.emit('arena3Error', { msg: 'Регистрация на Арену Хаоса — с 15:00 до 15:05 по Москве' });
       const cp = s.room?.players.get(s.socket.id);
       if (!cp) return s.socket.emit('arena3Error', { msg: 'Выберите персонажа' });
       // Кровавая Башня's 5-minute registration (20:30) and its own 15-minute

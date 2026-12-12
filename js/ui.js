@@ -10943,7 +10943,7 @@ function _renderEventsBody() {
 }
 
 // ── Арена Хаоса (бывшая 3х3) ────────────────────────────────────────────────
-// Запись в окне 16:00–17:00 МСК. Всё — из _a3State, который присылает сервер
+// Регистрация 15:00–15:05 МСК, потом один бой. Всё — из _a3State, который присылает сервер
 // (_initArena3Handlers, js/network.js).
 function _arena3Model() {
   const st = (typeof _a3State !== 'undefined' && _a3State) || { phase: 'idle', nextAt: 0, queued: 0, needed: 4, max: 20, minLevel: 15, reward: 10 };
@@ -10993,12 +10993,11 @@ function _arena3Model() {
     facts: [
       [t('evtFactLevel'), `${st.minLevel}+`],
       [t('evtFactWhen'), t('eventSchedA3')],
-      [t('evtFactPlayers'), `${st.needed}–${st.max || 20}`],
-      _evtAttemptsFact(st),
+      [t('evtFactPlayers'), `${st.needed}–${st.max || 36}`],
     ],
     rules: [
       t('a3RuleSchedule'), tVars('a3Rule1', { n: st.needed }), t('a3Rule2'), t('a3Rule3'), t('a3Rule4'),
-      t('a3RuleBonus'), t('a3RuleDuration'), t('a3RuleChest'), tVars('a3Rule5', { n: st.minLevel }), tVars('a3Rule6', { n: st.maxAttempts }),
+      t('a3RuleBonus'), t('a3RuleDuration'), t('a3RuleChest'), tVars('a3Rule5', { n: st.minLevel }),
     ],
     rewardsHdr: t('a3RewardHdr'),
     rewards: typeof chaosRewardsHtml === 'function' ? chaosRewardsHtml(st.reward) : '',

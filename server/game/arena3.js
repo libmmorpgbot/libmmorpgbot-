@@ -1,7 +1,7 @@
 'use strict';
 // ── Арена Хаоса: каждый сам за себя ─────────────────────────────────────────
-// Сменила арену 3х3 (решение владельца). То же место в расписании (16:00–17:00
-// МСК), та же очередь, те же дневные попытки, тот же этаж (pvpArena) — поэтому
+// Сменила арену 3х3 (решение владельца). Раз в день: регистрация 15:00–15:05
+// МСК, потом один бой на 5 минут. Этаж тот же (pvpArena) — поэтому
 // и внутренние имена прежние: _a3*, события arena3*, файл arena3.js. Снаружи
 // на это смотрят server/modes.js (_pvpFrozen/_pvpEliminate, удержание при
 // разрыве), handlers2/modes.js (запись, подбор бонусов, кто кого может бить),
@@ -9,8 +9,8 @@
 // «уже в арене» через _a3.queue/_a3.teams).
 //
 // Как идёт матч:
-//   запись → набралось CHAOS_MIN_PLAYERS → сбор CHAOS_GATHER_MS (успевают
-//   записаться ещё) → все записавшиеся, до CHAOS_MAX_PLAYERS, в лабиринт
+//   запись 15:00–15:05 МСК → закрылась, записалось не меньше
+//   CHAOS_MIN_PLAYERS → все записавшиеся, до CHAOS_MAX_PLAYERS, в лабиринт
 //   (generatePvpArena, server/game/dungeon.js), каждый в свой зал →
 //   CHAOS_FREEZE_MS стоят → CHAOS_ROUND_MS бой.
 //   Убийство — +1 очко убийце и строка в ленте убийств у всех участников.
@@ -26,7 +26,7 @@
 const {
   ARENA3_DAYS_MSK, ARENA3_HOURS_MSK, ARENA3_WINDOW_MS,
   EVENT_NOTIFY_BEFORE_MS, nextEventStartAt, SKILL_MAX_LEVEL,
-  CHAOS_MIN_PLAYERS, CHAOS_MAX_PLAYERS, CHAOS_GATHER_MS, CHAOS_FREEZE_MS, CHAOS_ROUND_MS,
+  CHAOS_MIN_PLAYERS, CHAOS_MAX_PLAYERS, CHAOS_FREEZE_MS, CHAOS_ROUND_MS,
   CHAOS_RESPAWN_MS, CHAOS_SPAWN_PROTECT_MS,
   CHAOS_BONUS_EVERY_MS, CHAOS_BONUS_PER_WAVE, CHAOS_BONUS_MAX, CHAOS_BONUS_PICK_R, CHAOS_BONUSES, CHAOS_BONUS_TYPES,
   CHAOS_EQUAL_LEVEL, chaosEqualStats, CHAOS_PLACE_CHESTS, CHAOS_PART_NEXUM,
@@ -77,7 +77,7 @@ module.exports = function createArena3(deps) {
   const ARENA3_REWARD    = CHAOS_PART_NEXUM;
 
   const _a3 = {
-    phase: 'idle',       // 'idle' → 'reg' (окно 16:00–17:00 МСК) → 'idle'
+    phase: 'idle',       // 'idle' → 'reg' (регистрация 15:00–15:05 МСК) → 'idle'
     queue: new Map(),    // socketId -> { name, lvl, tid }
     live: false,
     starting: false,     // async-деплой в процессе — второй не начинается
@@ -151,22 +151,34 @@ module.exports = function createArena3(deps) {
     notifyEventStarted('a3', openAt);
     clearTimeout(_a3.closeTimer);
     _a3.closeTimer = safeTimeout('a3Close', _a3CloseWindow, ARENA3_WINDOW_MS);
+    // gatherAt — когда закроется регистрация и начнётся бой (отсчёт в панели).
+    _a3.gatherAt = Date.now() + ARENA3_WINDOW_MS;
     _a3Broadcast();
-    _a3TryStartSafe();
   }
 
-  // 17:00 МСК: записавшиеся, но не попавшие в бой, снимаются. Идущий матч
-  // доигрывает по своим часам.
+  // 15:05 МСК: регистрация закрыта — один бой со всеми записавшимися. Не
+  // набралось CHAOS_MIN_PLAYERS — события сегодня нет. Кто не попал в бой
+  // (больше CHAOS_MAX_PLAYERS, ушёл со связи), снимается с записи.
   function _a3CloseWindow() {
     _a3.phase = 'idle';
     _a3CancelGather();
-    [..._a3.queue.keys()].forEach(sid => {
-      io.to(sid).emit('arena3Registered', { registered: false });
-      io.to(sid).emit('arena3Error', { msg: 'Окно Арены Хаоса закрылось — до встречи завтра в 16:00' });
-    });
-    _a3.queue.clear();
-    _a3Schedule();
-    _a3Broadcast();
+    const ready = _a3Ready();
+    const leftovers = (msg) => {
+      [..._a3.queue.keys()].forEach(sid => {
+        io.to(sid).emit('arena3Registered', { registered: false });
+        io.to(sid).emit('arena3Error', { msg });
+      });
+      _a3.queue.clear();
+      _a3Schedule();
+      _a3Broadcast();
+    };
+    if (_a3.live || ready.length < ARENA3_NEEDED) {
+      leftovers(`Не набралось ${ARENA3_NEEDED} игроков — Арена Хаоса завтра в 15:00`);
+      return;
+    }
+    _a3Launch()
+      .catch(err => console.error('_a3Launch:', err))
+      .finally(() => leftovers('Мест на арене не хватило — до встречи завтра в 15:00'));
   }
 
   // Заморозка перед боем — ни бить, ни получать (modes._pvpFrozen).
@@ -199,25 +211,10 @@ module.exports = function createArena3(deps) {
     return ready;
   }
 
-  // Набралось минимум — сбор CHAOS_GATHER_MS, чтобы успели остальные; полный
-  // состав — сразу. Упало ниже минимума — сбор отменяется.
-  async function _a3TryStart() {
-    if (_a3.live || _a3.starting) return;
-    const ready = _a3Ready();
-    if (ready.length < ARENA3_NEEDED) {
-      if (_a3.gatherAt) { _a3CancelGather(); _a3Broadcast(); }
-      return;
-    }
-    if (ready.length >= CHAOS_MAX_PLAYERS) { _a3CancelGather(); await _a3Launch(); return; }
-    if (_a3.gatherAt) return;
-    _a3.gatherAt = Date.now() + CHAOS_GATHER_MS;
-    _a3.gatherTimer = safeTimeout('a3Gather', () => {
-      _a3.gatherTimer = null;
-      _a3.gatherAt = 0;
-      _a3Launch().catch(err => console.error('_a3Launch:', err));
-    }, CHAOS_GATHER_MS);
-    _a3Broadcast();
-  }
+  // Бой один в день и стартует только по закрытию регистрации
+  // (_a3CloseWindow). Запись и прочие места, что зовут это, ничего не
+  // запускают — функция оставлена ради прежних вызовов.
+  async function _a3TryStart() {}
 
   async function _a3Launch() {
     if (_a3.live || _a3.starting) return;
@@ -273,15 +270,15 @@ module.exports = function createArena3(deps) {
     // Попытки — заново по базе прямо перед стартом (см. историю файла).
     const spent = await Promise.all(picked.map(sid => _arena3AttemptsLeft(sid)));
     const outOfAttempts = picked.filter((sid, i) => spent[i] <= 0);
+    outOfAttempts.forEach(sid => {
+      _a3.queue.delete(sid);
+      io.to(sid).emit('arena3Error', { msg: 'Попытка на арену сегодня уже потрачена' });
+      io.to(sid).emit('arena3Registered', { registered: false });
+    });
     if (outOfAttempts.length) {
-      outOfAttempts.forEach(sid => {
-        _a3.queue.delete(sid);
-        io.to(sid).emit('arena3Error', { msg: 'Попытки на арену на сегодня закончились' });
-        io.to(sid).emit('arena3Registered', { registered: false });
-      });
-      _a3Broadcast();
-      setImmediate(_a3TryStartSafe);
-      return;
+      const ok = new Set(picked.filter((sid, i) => spent[i] > 0));
+      picked.splice(0, picked.length, ...[...ok]);
+      if (picked.length < 2) { _a3Broadcast(); return; }
     }
 
     _a3.live = true;

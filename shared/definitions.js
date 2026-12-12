@@ -4812,26 +4812,24 @@ const WORLD_BOSS_HOURS_MSK = [20];
 const RACE10_DAYS_MSK  = [0, 1, 2, 3, 4, 5, 6];
 const RACE10_HOURS_MSK = [20.5];
 
-// ── 3v3 arena schedule ───────────────────────────────────────────────────────
-// Every day, 21:00–22:00 by Moscow time — same reg-window shape as the
-// corridor race just above (see _a3Schedule, server/index.js), one hour
-// later so the two events don't overlap.
+// ── Арена Хаоса: расписание ─────────────────────────────────────────────────
+// Раз в день (решение владельца): регистрация 15:00–15:05 МСК, в 15:05 —
+// один общий бой на 5 минут со всеми записавшимися.
 const ARENA3_DAYS_MSK  = [0, 1, 2, 3, 4, 5, 6];
-const ARENA3_HOURS_MSK = [16];
-const ARENA3_WINDOW_MS = 60 * 60 * 1000;
+const ARENA3_HOURS_MSK = [15];
+const ARENA3_WINDOW_MS = 5 * 60 * 1000;
 
 // ── Арена Хаоса: каждый сам за себя ─────────────────────────────────────────
-// Сменила арену 3х3 (решение владельца) — в том же окне 21:00–22:00 МСК, с
-// теми же попытками и на том же этаже (pvpArena). Внутренние имена режима
-// остались прежними (arena3, _a3*, события arena3*): это одно место в
-// расписании и одна очередь, а не второй режим рядом.
+// Сменила арену 3х3 (решение владельца) на том же этаже (pvpArena).
+// Внутренние имена режима остались прежними (arena3, _a3*, события arena3*).
 //
-// Матч: набралось CHAOS_MIN_PLAYERS — идёт сбор CHAOS_GATHER_MS, потом все
-// записавшиеся (до CHAOS_MAX_PLAYERS) переносятся в лабиринт, CHAOS_FREEZE_MS
+// Матч: регистрация ARENA3_WINDOW_MS; когда она закрывается и записалось не
+// меньше CHAOS_MIN_PLAYERS, все записавшиеся (до CHAOS_MAX_PLAYERS — по
+// одному на зал лабиринта) переносятся в лабиринт, CHAOS_FREEZE_MS
 // стоят, CHAOS_ROUND_MS дерутся. Убийство — +1 очко, убитый через
 // CHAOS_RESPAWN_MS встаёт в другом зале и CHAOS_SPAWN_PROTECT_MS неуязвим.
 const CHAOS_MIN_PLAYERS = 4;
-const CHAOS_MAX_PLAYERS = 20;
+const CHAOS_MAX_PLAYERS = 36;
 const CHAOS_GATHER_MS = 30 * 1000;
 const CHAOS_FREEZE_MS = 10 * 1000;
 const CHAOS_ROUND_MS = 5 * 60 * 1000;

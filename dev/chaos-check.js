@@ -5,8 +5,8 @@
 //   DATABASE_URL=postgres://...@127.0.0.1:5499/liberty PG_ALLOW_PLAINTEXT=1 \
 //     node dev/chaos-check.js
 //
-// Поднимает настоящий сервер, сокращает часы режима (сбор, заморозка, раунд,
-// бонусы) и проводит матч из четырёх игроков: равные статы, убийство → очко,
+// Поднимает настоящий сервер, сокращает часы режима (заморозка, раунд,
+// бонусы), закрывает регистрацию вручную и проводит матч из четырёх игроков: равные статы, убийство → очко,
 // лента и возрождение, подбор бонуса, места, сундук за первое место и его
 // открытие.
 const io = require('socket.io-client');
@@ -20,7 +20,6 @@ process.env.TG_BOT_TOKEN = process.env.TG_BOT_TOKEN || 'test:token';
 
 // Часы режима — короче, до того как arena3.js их прочтёт.
 const defs = require('../shared/definitions');
-defs.CHAOS_GATHER_MS = 1500;
 defs.CHAOS_FREEZE_MS = 1000;
 defs.CHAOS_ROUND_MS = 15000;
 defs.CHAOS_BONUS_EVERY_MS = 4000;
@@ -99,6 +98,8 @@ async function main() {
     const r = await Promise.race([once(p.sock, 'arena3Registered', 4000), once(p.sock, 'arena3Error', 4000).then(e => ({ err: e.msg }))]).catch(e => ({ err: e.message }));
     ok(r && r.registered, `${p.name} записан`, r && r.err);
   }
+  ok(!modes._a3.live, 'до конца регистрации бой не начинается');
+  modes._a3CloseWindow();
   const st = await Promise.all(started).catch(e => { ok(false, 'все попали на арену', e.message); return []; });
   if (st.length !== 4) return;
   ok(st.every(s => s.mode === 'chaos'), 'режим — chaos');
@@ -211,6 +212,15 @@ async function main() {
   ok(!q.chest_legend, 'сундук израсходован');
   const { rows: bal1 } = await pool().query("SELECT balance FROM balances WHERE player_id = $1 AND currency = 'nexum'", [A.pid]).catch(() => ({ rows: [] }));
   if (bal0.length || bal1.length) ok(Number(bal1[0]?.balance || 0) - Number(bal0[0]?.balance || 0) === 100, 'баланс Либерти +100');
+
+  console.log('  ── мало игроков ──');
+  modes._a3OpenWindow(Date.now());
+  for (const p of P.slice(0, 2)) { p.sock.emit('arena3Register'); await once(p.sock, 'arena3Registered', 4000).catch(() => null); }
+  const err = once(P[0].sock, 'arena3Error', 4000).catch(() => null);
+  modes._a3CloseWindow();
+  const e = await err;
+  ok(e && /Не набралось/.test(e.msg), `двоих мало — боя нет (${e && e.msg})`);
+  ok(!modes._a3.live && modes._a3.queue.size === 0 && modes._a3.phase === 'idle', 'запись очищена, регистрация закрыта');
 
   P.forEach(p => p.sock.close());
 }
