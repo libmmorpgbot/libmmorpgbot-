@@ -270,7 +270,7 @@ const I18N_UI = {
   // windows server/index.js runs them on (ARENA3_/RACE10_/
   // GUILD_WAR_*_DAYS_MSK/HOURS_MSK, shared/definitions.js), not a live
   // countdown (that's what the event's own detail page is for).
-  eventSchedA3:       { ru: 'Ежедневно 21:00–22:00 МСК', en: 'Daily 21:00–22:00 MSK', uk: 'Щодня 21:00–22:00 МСК', es: 'Todos los días 21:00–22:00 MSK', tr: 'Her gün 21:00–22:00 MSK', pt: 'Todos os dias 21:00–22:00 MSK' },
+  eventSchedA3:       { ru: 'Ежедневно 16:00–17:00 МСК', en: 'Daily 16:00–17:00 MSK', uk: 'Щодня 16:00–17:00 МСК', es: 'Todos los días 16:00–17:00 MSK', tr: 'Her gün 16:00–17:00 MSK', pt: 'Todos os dias 16:00–17:00 MSK' },
   eventSchedRace10:   { ru: 'Ежедневно в 20:30 МСК', en: 'Daily at 20:30 MSK', uk: 'Щодня о 20:30 МСК', es: 'Todos los días a las 20:30 MSK', tr: 'Her gün 20:30 MSK', pt: 'Todos os dias às 20:30 MSK' },
   eventSchedFear:     { ru: 'Доступно всегда', en: 'Always available', uk: 'Доступно завжди', es: 'Siempre disponible', tr: 'Her zaman açık', pt: 'Sempre disponível' },
   eventSchedCoop:     { ru: 'Доступно всегда', en: 'Always available', uk: 'Доступно завжди', es: 'Siempre disponible', tr: 'Her zaman açık', pt: 'Sempre disponível' },
@@ -340,7 +340,7 @@ const I18N_UI = {
   chestBuffs: { ru: 'Все баф-зелья', en: 'All buff potions', uk: 'Усі баф-зілля', es: 'Todas las pociones de buff', tr: 'Tüm buff iksirleri', pt: 'Todas as poções de buff' },
   chestShards: { ru: 'Звёздные осколки', en: 'Star shards', uk: 'Зоряні уламки', es: 'Fragmentos estelares', tr: 'Yıldız parçaları', pt: 'Fragmentos estelares' },
   a3PhaseIdle:  { ru: 'Ждём игроков', en: 'Waiting for players', uk: 'Чекаємо гравців', es: 'Esperando jugadores', tr: 'Oyuncular bekleniyor', pt: 'Aguardando jogadores' },
-  a3RuleSchedule:{ ru: 'Открыта каждый день с 21:00 до 22:00 по Москве', en: 'Open every day, 21:00–22:00 Moscow time', uk: 'Відкрита щодня з 21:00 до 22:00 за Москвою', es: 'Abierta todos los días de 21:00 a 22:00 (hora de Moscú)', tr: 'Her gün 21:00–22:00 Moskova saatiyle açık', pt: 'Aberta todos os dias das 21h às 22h (horário de Moscou)' },
+  a3RuleSchedule:{ ru: 'Открыта каждый день с 16:00 до 17:00 по Москве', en: 'Open every day, 16:00–17:00 Moscow time', uk: 'Відкрита щодня з 16:00 до 17:00 за Москвою', es: 'Abierta todos los días de 16:00 a 17:00 (hora de Moscú)', tr: 'Her gün 16:00–17:00 Moskova saatiyle açık', pt: 'Aberta todos os dias das 16h às 17h (horário de Moscou)' },
   a3PhaseQueued:{ ru: 'Вы в очереди', en: "You're in the queue", uk: 'Ви в черзі', es: 'Estás en la cola', tr: 'Sıradasın', pt: 'Você está na fila' },
   a3PhaseFighting:{ ru: 'Бой идёт', en: 'Match in progress', uk: 'Бій триває', es: 'Combate en curso', tr: 'Maç sürüyor', pt: 'Partida em andamento' },
   a3NeedLevelFmt:{ ru: 'Нужен {n} уровень', en: 'Level {n} required', uk: 'Потрібен {n} рівень', es: 'Se requiere nivel {n}', tr: '{n}. seviye gerekli', pt: 'Nível {n} necessário' },

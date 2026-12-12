@@ -10943,7 +10943,7 @@ function _renderEventsBody() {
 }
 
 // ── Арена Хаоса (бывшая 3х3) ────────────────────────────────────────────────
-// Запись в окне 21:00–22:00 МСК. Всё — из _a3State, который присылает сервер
+// Запись в окне 16:00–17:00 МСК. Всё — из _a3State, который присылает сервер
 // (_initArena3Handlers, js/network.js).
 function _arena3Model() {
   const st = (typeof _a3State !== 'undefined' && _a3State) || { phase: 'idle', nextAt: 0, queued: 0, needed: 4, max: 20, minLevel: 15, reward: 10 };

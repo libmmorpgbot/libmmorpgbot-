@@ -1269,7 +1269,7 @@ function netConnect(onReady) {
       _race10Registered = !!r10s.registered;
       if (typeof onRace10State === 'function') onRace10State();
     }
-    // 3v3 arena: same idea — joining before/during the 21:00–22:00 MSK window
+    // 3v3 arena: same idea — joining before/during the 16:00–17:00 MSK window
     // shows the live phase and countdown instead of "not known yet".
     if (a3s) {
       _a3State = {

@@ -1,6 +1,6 @@
 'use strict';
 // ── Арена Хаоса: каждый сам за себя ─────────────────────────────────────────
-// Сменила арену 3х3 (решение владельца). То же место в расписании (21:00–22:00
+// Сменила арену 3х3 (решение владельца). То же место в расписании (16:00–17:00
 // МСК), та же очередь, те же дневные попытки, тот же этаж (pvpArena) — поэтому
 // и внутренние имена прежние: _a3*, события arena3*, файл arena3.js. Снаружи
 // на это смотрят server/modes.js (_pvpFrozen/_pvpEliminate, удержание при
@@ -77,7 +77,7 @@ module.exports = function createArena3(deps) {
   const ARENA3_REWARD    = CHAOS_PART_NEXUM;
 
   const _a3 = {
-    phase: 'idle',       // 'idle' → 'reg' (окно 21:00–22:00 МСК) → 'idle'
+    phase: 'idle',       // 'idle' → 'reg' (окно 16:00–17:00 МСК) → 'idle'
     queue: new Map(),    // socketId -> { name, lvl, tid }
     live: false,
     starting: false,     // async-деплой в процессе — второй не начинается
@@ -155,14 +155,14 @@ module.exports = function createArena3(deps) {
     _a3TryStartSafe();
   }
 
-  // 22:00 МСК: записавшиеся, но не попавшие в бой, снимаются. Идущий матч
+  // 17:00 МСК: записавшиеся, но не попавшие в бой, снимаются. Идущий матч
   // доигрывает по своим часам.
   function _a3CloseWindow() {
     _a3.phase = 'idle';
     _a3CancelGather();
     [..._a3.queue.keys()].forEach(sid => {
       io.to(sid).emit('arena3Registered', { registered: false });
-      io.to(sid).emit('arena3Error', { msg: 'Окно Арены Хаоса закрылось — до встречи в 21:00' });
+      io.to(sid).emit('arena3Error', { msg: 'Окно Арены Хаоса закрылось — до встречи завтра в 16:00' });
     });
     _a3.queue.clear();
     _a3Schedule();

@@ -4817,7 +4817,7 @@ const RACE10_HOURS_MSK = [20.5];
 // corridor race just above (see _a3Schedule, server/index.js), one hour
 // later so the two events don't overlap.
 const ARENA3_DAYS_MSK  = [0, 1, 2, 3, 4, 5, 6];
-const ARENA3_HOURS_MSK = [21];
+const ARENA3_HOURS_MSK = [16];
 const ARENA3_WINDOW_MS = 60 * 60 * 1000;
 
 // ── Арена Хаоса: каждый сам за себя ─────────────────────────────────────────
