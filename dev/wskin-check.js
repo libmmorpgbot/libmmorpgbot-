@@ -142,7 +142,7 @@ function pureChecks() {
 // ── с базой ─────────────────────────────────────────────────────────────────
 const TAG = 'ws-' + String(process.pid).slice(-5);
 const made = [];
-let app, pool, close, money, wipeItemsAll;
+let app, pool, close, money, skinsRepo, wipeItemsAll;
 
 function initDataFor(id, username) {
   const user = JSON.stringify({ id, first_name: username, username });
@@ -177,6 +177,7 @@ const nexum = async pid => Number((await pool().query(
 async function dbChecks() {
   ({ pool, close } = require('../server/db'));
   money = require('../server/db/repos/money');
+  skinsRepo = require('../server/db/repos/skins');
   app = require('../server/app');
   ({ wipeItemsAll } = require('./fixtures'));
   await app.boot();
@@ -196,7 +197,12 @@ async function dbChecks() {
   ok(got.every(r => wskinById(r.skinId) && r.wskin), 'выпали только скины оружия');
   const rk = r => D.SKIN_RARITIES.indexOf(r);
   ok(got.some(r => rk(r.rarity) >= rk(b.tenGuarantee)), `в ×10 есть ${b.tenGuarantee} или выше`);
-  ok(got.every(r => wskinById(r.skinId).type === 'fx' || wskinById(r.skinId).kind === 'blade'), 'модели выпали вида своего класса (клинок)');
+  ok(got.every(r => wskinById(r.skinId).type === 'fx' || ['blade', 'bow', 'staff'].includes(wskinById(r.skinId).kind)), 'модели — любого вида оружия');
+  {
+    const seen = new Set();
+    for (let i = 0; i < 300; i++) { const w = skinsRepo._pickSkin('rare', 'wskin'); if (w && w.type === 'model') seen.add(w.kind); }
+    ok(seen.size === 3, 'призыв даёт модели всех видов, не только своего класса', [...seen].join(','));
+  }
   ok(got.every(r => b.odds[r.rarity] != null), 'редкости — только из шансов баннера');
 
   const g = GACHA_BANNERS.armory;

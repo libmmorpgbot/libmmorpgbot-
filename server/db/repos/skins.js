@@ -46,11 +46,11 @@ function rollRarity(banner, atLeast = null) {
 
 // Скин нужной редкости из пула баннера: скины персонажей или оружия.
 // Оружие: эффект с шансом WSKIN_FX_SHARE (если эффекты этой редкости есть),
-// иначе модель — вида оружия класса крутящего (wkind), если такие есть на
-// этой редкости. Иначе лукам и посохам почти всегда падали бы клинки: их в
-// каталоге в разы больше.
+// иначе модель случайного вида оружия (клинок, лук или посох) — не только
+// вида класса крутящего. Вид выбирается равновероятно, потом модель внутри
+// него: иначе почти всегда падали бы клинки — их в каталоге в разы больше.
 const WSKIN_FX_SHARE = 0.35;
-function pickSkin(rarity, poolKind = null, wkind = null) {
+function pickSkin(rarity, poolKind = null) {
   if (poolKind !== 'wskin') {
     const pool = SKINS.filter(s => s.rarity === rarity);
     return pool.length ? pickOne(pool) : null;
@@ -58,9 +58,10 @@ function pickSkin(rarity, poolKind = null, wkind = null) {
   const fx = WSKINS.filter(w => w.type === 'fx' && w.rarity === rarity);
   const models = WSKINS.filter(w => w.type === 'model' && w.rarity === rarity);
   if (fx.length && (!models.length || rand() < WSKIN_FX_SHARE)) return pickOne(fx);
-  const mine = models.filter(w => w.kind === wkind);
-  const pool = mine.length ? mine : models;
-  return pool.length ? pickOne(pool) : null;
+  if (!models.length) return null;
+  const kinds = [...new Set(models.map(w => w.kind))];
+  const kind = pickOne(kinds);
+  return pickOne(models.filter(w => w.kind === kind));
 }
 
 // Надетые модель и эффект оружия. Своей колонки у них нет — лежат в
@@ -174,12 +175,7 @@ async function roll(db, playerId, bannerId, count, { paidWith = null } = {}) {
   // на рынке или активировать (activate ниже — в коллекцию). Место
   // проверяется до записи: каждой новой стопке нужна своя ячейка, а нехватка
   // откатывает всю крутку вместе с оплатой и гарантом.
-  let wkind = null;
-  if (banner.pool === 'wskin') {
-    const { rows: pc } = await query(db, 'SELECT char_class FROM player_progress WHERE player_id = $1', [playerId]);
-    wkind = (pc[0] && WSKIN_KIND_OF_CLS[pc[0].char_class]) || null;
-  }
-  const picked = rarities.map(r => pickSkin(r, banner.pool, wkind)).filter(Boolean);
+  const picked = rarities.map(r => pickSkin(r, banner.pool)).filter(Boolean);
   const { rows: haveRows } = await query(db, `
     SELECT DISTINCT item_id FROM player_items
      WHERE player_id = $1 AND container = 'inventory' AND item_id = ANY($2::text[])`,
@@ -328,4 +324,4 @@ async function wEquip(db, playerId, kind, wskinId) {
   return { model: next.m || null, fx: next.f || null };
 }
 
-module.exports = { ready, stateOf, equip, roll, activate, wActivate, wEquip, wskinEquipOf, WSKIN_EQUIP_KEY, rollRarity, SkinError };
+module.exports = { ready, stateOf, equip, roll, _pickSkin: pickSkin, activate, wActivate, wEquip, wskinEquipOf, WSKIN_EQUIP_KEY, rollRarity, SkinError };

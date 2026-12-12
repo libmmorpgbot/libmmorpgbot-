@@ -84,10 +84,16 @@ function openSkinsPanel() {
   const p = document.getElementById('skins-panel');
   if (!p) return;
   p.style.display = 'block';
+  // Качество графики (Настройки): «высокое» — лучи на баннерах вращаются,
+  // «низкое» — сцены баннеров стоят совсем, без искр и парения.
+  const q = typeof gfxQuality === 'function' ? gfxQuality() : 'mid';
+  p.classList.toggle('gfx-hi', q === 'high');
+  p.classList.toggle('gfx-lo', q === 'low');
   switchSkinsTab(_skinsTab);
   if (typeof netSkinsSync === 'function') netSkinsSync();
 }
 function closeSkinsPanel() {
+  if (_bannerObs) { _bannerObs.disconnect(); _bannerObs = null; }
   const p = document.getElementById('skins-panel');
   if (p) p.style.display = 'none';
   document.getElementById('skn-result-ov')?.remove();
@@ -106,6 +112,20 @@ function _renderSkinsPanel() {
   if (!_skinsState.enabled) { el.innerHTML = `<div class="rating-empty">${t('skinsOff')}</div>`; return; }
   el.innerHTML = (_skinsTab === 'gacha' ? _gachaHtml() : _skinsTab === 'weapons' ? _weaponsHtml() : _collectionHtml())
     + `<div class="skn-credit">${_escHtml(t('skinsCredit'))}</div>`;
+  _watchLiveBanners(el);
+}
+// Лучи, искры, парение приза и блик кнопки ×10 идут только у баннера, который
+// сейчас в кадре (класс .live): четыре сцены, крутящиеся сразу, отнимали
+// кадры на слабых телефонах, а увидеть можно одну-две.
+let _bannerObs = null;
+function _watchLiveBanners(root) {
+  if (_bannerObs) { _bannerObs.disconnect(); _bannerObs = null; }
+  const list = root.querySelectorAll('.skn-banner');
+  if (!list.length) return;
+  if (typeof IntersectionObserver !== 'function') { list.forEach(b => b.classList.add('live')); return; }
+  _bannerObs = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('live', e.isIntersecting)),
+    { root, threshold: 0.35 });
+  list.forEach(b => _bannerObs.observe(b));
 }
 
 // Тема баннера: фон сцены и цвет лучей.
@@ -117,13 +137,14 @@ function _dayPick(list) {
 }
 function _bannerShow(b) {
   const isW = b.pool === 'wskin';
-  const myCls = player && player.type, myKind = WSKIN_KIND_OF_CLS[myCls];
+  const myCls = player && player.type;
   // по одному предмету каждой редкости баннера, старшие — первыми
   return Object.keys(b.odds).slice().reverse().map(r => {
     if (isW) {
-      const own = WSKIN_MODELS.filter(m => m.rarity === r && m.kind === myKind);
-      const fresh = own.filter(m => m.layer.startsWith('X'));   // новые формы — на витрину в первую очередь
-      return _dayPick(fresh.length ? fresh : own.length ? own : WSKINS.filter(w => w.rarity === r));
+      // призыв даёт модели любого вида оружия — на витрине тоже все виды
+      const all = WSKIN_MODELS.filter(m => m.rarity === r);
+      const fresh = all.filter(m => m.layer.startsWith('X'));   // новые формы — на витрину в первую очередь
+      return _dayPick(fresh.length ? fresh : all.length ? all : WSKINS.filter(w => w.rarity === r));
     }
     const own = SKINS.filter(s => s.rarity === r && s.cls === myCls);
     return _dayPick(own.length ? own : SKINS.filter(s => s.rarity === r));
