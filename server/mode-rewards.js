@@ -48,6 +48,7 @@ const {
   race10Rewards, race10Liberty,
   bossLairReward, BOSS_LAIR_DAILY_KILLS, CRAFT_MATS,
   SEASON_EVENT_POINTS, SEASON_EVENT_WIN_POINTS, SEASON_TOURNAMENT_WIN_POINTS, SEASON_TOURNAMENT_FINAL_POINTS,
+  BOX_DEF, CHAOS_PLACE_CHESTS, CHAOS_PART_NEXUM,
 } = require('../shared/definitions');
 
 // The co-op boss. Not in shared/definitions because nothing else refers to it
@@ -55,7 +56,6 @@ const {
 // Каждому из двоих участников (server/game/coop.js, _coopBossTrackKill).
 const COOP_BOSS_NEXUM = 50;
 const COOP_BOSS_ITEM = 'bless_stone';
-const ARENA3_NEXUM = 10;
 
 // `ref` names the mode, for the ledger's own audit trail.
 //
@@ -224,19 +224,40 @@ function attach(socket, s) {
   // Сезон 5: победа в гранд-финале — своя сумма (100), вместо обычной за бой.
   socket.data._seasonAwardTournamentFinal = _awardSeason(SEASON_TOURNAMENT_FINAL_POINTS, 'final');
 
-  // 3v3 arena: Liberty only. Returns the amount, which is what the mode puts
-  // in its own end-of-match packet.
-  socket.data._a3GrantWin = async () => {
+  // Арена Хаоса: места 1-3 (с хотя бы одним убийством) — сундук в инвентарь
+  // (CHAOS_PLACE_CHESTS), остальным — CHAOS_PART_NEXUM Liberty. Место для
+  // сундука проверено при записи и при старте (handlers2/modes.js), а за бой
+  // инвентарь не растёт — на арене ничего не падает. Если всё же не влез,
+  // Liberty из сундука идёт сразу на баланс, а не пропадает.
+  // Возвращает то, что видит экран итога: { chest, nexum }.
+  socket.data._a3GrantPlace = async (place, kills) => {
     const id = pid();
-    if (!id) return 0;
+    if (!id) return { chest: null, nexum: 0 };
+    const chest = place >= 1 && place <= CHAOS_PLACE_CHESTS.length && kills >= 1
+      ? CHAOS_PLACE_CHESTS[place - 1] : null;
+    const ref = `arena_chaos:p${place}`;
     try {
-      await payTx(id, async (t) => {
-        await credit(t, id, 'nexum', ARENA3_NEXUM, 'arena3');
+      return await payTx(id, async (t) => {
+        if (chest) {
+          const rowId = await items.add(t, id, chest, { qty: 1, source: 'mode', sourceRef: ref });
+          if (rowId !== null) {
+            await s.pushItems(t);
+            _recordPayout(id, ref, { item: chest });
+            return { chest, nexum: 0 };
+          }
+          const def = BOX_DEF.find(b => b.id === chest);
+          const nexum = (def && def.contents && def.contents.nexum) || CHAOS_PART_NEXUM;
+          await credit(t, id, 'nexum', nexum, ref);
+          await s.pushBalances(t);
+          _recordPayout(id, ref, { currency: 'nexum', amount: nexum, chestNoRoom: chest });
+          return { chest: null, nexum, chestNoRoom: chest };
+        }
+        await credit(t, id, 'nexum', CHAOS_PART_NEXUM, ref);
         await s.pushBalances(t);
-        _recordPayout(id, 'arena3', { currency: 'nexum', amount: ARENA3_NEXUM });
+        _recordPayout(id, ref, { currency: 'nexum', amount: CHAOS_PART_NEXUM });
+        return { chest: null, nexum: CHAOS_PART_NEXUM };
       });
-      return ARENA3_NEXUM;
-    } catch (err) { _report('arena3', err, id); return 0; }
+    } catch (err) { _report('arena_chaos', err, id); return { chest: null, nexum: 0 }; }
   };
 
   // Кровавая Башня: paid to EVERY entrant who landed a hit on the boss, not
@@ -265,7 +286,7 @@ function attach(socket, s) {
   // live in server/game/tournament.js itself, not here, since this closure
   // never needs to know them), unlike the other three closures here which
   // each pay one fixed amount. `ref` must be unique per round (server/game/
-  // tournament.js includes the round index), the same way ARENA3_NEXUM's
+  // tournament.js includes the round index), the same way the arena's
   // 'arena3' ref relies on credit()'s own 10-second bucket rather than on
   // the ref string alone — two different rounds are always more than 10s
   // apart, but the SAME round for the SAME player must never be paid twice.
@@ -338,4 +359,4 @@ function _report(mode, err, playerId) {
   return null;
 }
 
-module.exports = { attach, grantItems, ARENA3_NEXUM, COOP_BOSS_NEXUM, COOP_BOSS_ITEM };
+module.exports = { attach, grantItems, COOP_BOSS_NEXUM, COOP_BOSS_ITEM };

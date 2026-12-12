@@ -1651,7 +1651,27 @@ const BOX_DEF = [
     id: 'liberty_bag', name: 'Мешок Либерти', img: '/images/material/libertybag.png', slot: 'box', rarity: 'epic',
     nexumCost: 600, nexumReward: 500,
   },
+  // Сундуки Арены Хаоса (CHAOS_PLACE_CHESTS ниже) — награда за 1-3 место.
+  // Без ключа и без броска: `contents` — ровно то, что лежит внутри,
+  // открытие (craft.openBox) выдаёт всё разом. buffPotions — по столько
+  // КАЖДОГО из шести баф-зелий (bp_*), shards — звёздные осколки.
+  {
+    id: 'chest_legend', name: 'Сундук Легенды', img: '/images/material/chest_legend.png', slot: 'box', rarity: 'legendary',
+    contents: { nexum: 100, buffPotions: 5, shards: 50 },
+  },
+  {
+    id: 'chest_hero', name: 'Сундук Героя', img: '/images/material/chest_hero.png', slot: 'box', rarity: 'epic',
+    contents: { nexum: 30, buffPotions: 3, shards: 20 },
+  },
+  {
+    id: 'chest_gladiator', name: 'Сундук Гладиатора', img: '/images/material/chest_gladiator.png', slot: 'box', rarity: 'rare',
+    contents: { nexum: 20, buffPotions: 2, shards: 10 },
+  },
 ];
+// Шесть баф-зелий, что кладёт сундук (contents.buffPotions — по столько
+// каждого). Тот же набор, что у бонусов магазина (_VIP_BP, server/shop.js).
+const CHEST_BUFF_POTION_IDS = ['bp_hp', 'bp_exp', 'bp_gold', 'bp_regen', 'bp_atkspeed', 'bp_atk'];
+const CHEST_SHARD_ID = 'star_shard';
 
 const ITEM_DEF = [
   // ── Death Knight swords (was assassin's knife tier — same ids/progression,
@@ -4800,6 +4820,72 @@ const ARENA3_DAYS_MSK  = [0, 1, 2, 3, 4, 5, 6];
 const ARENA3_HOURS_MSK = [21];
 const ARENA3_WINDOW_MS = 60 * 60 * 1000;
 
+// ── Арена Хаоса: каждый сам за себя ─────────────────────────────────────────
+// Сменила арену 3х3 (решение владельца) — в том же окне 21:00–22:00 МСК, с
+// теми же попытками и на том же этаже (pvpArena). Внутренние имена режима
+// остались прежними (arena3, _a3*, события arena3*): это одно место в
+// расписании и одна очередь, а не второй режим рядом.
+//
+// Матч: набралось CHAOS_MIN_PLAYERS — идёт сбор CHAOS_GATHER_MS, потом все
+// записавшиеся (до CHAOS_MAX_PLAYERS) переносятся в лабиринт, CHAOS_FREEZE_MS
+// стоят, CHAOS_ROUND_MS дерутся. Убийство — +1 очко, убитый через
+// CHAOS_RESPAWN_MS встаёт в другом зале и CHAOS_SPAWN_PROTECT_MS неуязвим.
+const CHAOS_MIN_PLAYERS = 4;
+const CHAOS_MAX_PLAYERS = 20;
+const CHAOS_GATHER_MS = 30 * 1000;
+const CHAOS_FREEZE_MS = 10 * 1000;
+const CHAOS_ROUND_MS = 5 * 60 * 1000;
+const CHAOS_RESPAWN_MS = 3000;
+const CHAOS_SPAWN_PROTECT_MS = 2000;
+
+// Бонусы на полу: каждую минуту боя (и в первую секунду) появляется
+// CHAOS_BONUS_PER_WAVE штук в случайных залах, всего на карте не больше
+// CHAOS_BONUS_MAX. Подбирается тем, кто подошёл на CHAOS_BONUS_PICK_R.
+const CHAOS_BONUS_EVERY_MS = 60 * 1000;
+const CHAOS_BONUS_PER_WAVE = 4;
+const CHAOS_BONUS_MAX = 12;
+const CHAOS_BONUS_PICK_R = 60;
+const CHAOS_BONUSES = {
+  heal:   { name: 'Исцеление', color: '#4fdc6a', icon: '✚' },                 // всё здоровье сразу
+  rage:   { name: 'Ярость',    color: '#ff4b3e', icon: '⚔', ms: 20000, atkPct: 0.5 },   // +50% урона по игрокам
+  shield: { name: 'Щит',       color: '#5aa8ff', icon: '⛨', ms: 20000, dmgCut: 0.5 },   // −50% входящего урона
+  haste:  { name: 'Скорость',  color: '#ffd23e', icon: '➤', ms: 20000, speedPct: 0.3 }, // +30% к бегу
+};
+const CHAOS_BONUS_TYPES = Object.keys(CHAOS_BONUSES);
+
+// ── равные условия ──────────────────────────────────────────────────────────
+// «Все участники — 30к БМ и дерутся на равных»: на время боя снаряжение,
+// улучшения, пассивки, кодекс, клан, скины, питомец и зелья не действуют.
+// Каждый — свой класс на CHAOS_EQUAL_LEVEL уровне со всеми навыками на
+// максимуме, а атака, защита и здоровье подогнаны так, чтобы БМ (battlePower,
+// server/db/repos/stats.js) был ровно CHAOS_EQUAL_BM:
+//   уровень × 50                     — 3 000
+//   здоровье × 0.5                   — CHAOS_EQUAL_HP_BM (6 000 → 12 000 HP)
+//   атака × 5 + защита × 3           — остальное, в пропорции класса.
+// Щита ЦП на арене нет (Room._maxCpOf): он равен 10× здоровья и растянул бы
+// каждое убийство на минуты — а очки здесь только за убийства.
+const CHAOS_EQUAL_BM = 30000;
+const CHAOS_EQUAL_LEVEL = 60;
+const CHAOS_EQUAL_HP_BM = 6000;
+// st — compute() «болванки» класса (repos/stats.js). Возвращает копию с
+// atk/def/maxHp, дающими ровно CHAOS_EQUAL_BM.
+function chaosEqualStats(st) {
+  const lvlBm = CHAOS_EQUAL_LEVEL * 50;
+  const adBm = CHAOS_EQUAL_BM - lvlBm - CHAOS_EQUAL_HP_BM;
+  const k = adBm / Math.max(1, 5 * (st.atk || 1) + 3 * (st.def || 1));
+  const atk = Math.round((st.atk || 1) * k);
+  const def = Math.round((st.def || 1) * k);
+  // Здоровье добирает остаток после округления — БМ выходит ровно 30 000.
+  const maxHp = 2 * (CHAOS_EQUAL_BM - lvlBm - 5 * atk - 3 * def);
+  return { ...st, level: CHAOS_EQUAL_LEVEL, atk, def, maxHp, hp: maxHp, cpFlat: 0, pvpAtkPct: 0, pvpDefPct: 0 };
+}
+
+// Награды: места 1-3 — сундуки (BOX_DEF выше), остальным — Liberty. Место с
+// сундуком — только с хотя бы одним убийством: иначе четверо, простоявшие в
+// углу, делили бы сундуки на ничьих.
+const CHAOS_PLACE_CHESTS = ['chest_legend', 'chest_hero', 'chest_gladiator'];
+const CHAOS_PART_NEXUM = 10;
+
 // ── Guild War ("Война гильдий") schedule ─────────────────────────────────────
 // Два раза в неделю — среда и суббота, 22:00–22:15 по Москве (0 = воскресенье,
 // как у турнира ниже). Четыре вышки по углам: две левые и две правые.
@@ -6663,6 +6749,10 @@ if (typeof module !== 'undefined') module.exports = {
   WORLD_BOSS_DAYS_MSK, WORLD_BOSS_HOURS_MSK, EVENT_NOTIFY_BEFORE_MS, nextEventStartAt,
   RACE10_DAYS_MSK, RACE10_HOURS_MSK,
   ARENA3_DAYS_MSK, ARENA3_HOURS_MSK, ARENA3_WINDOW_MS,
+  CHAOS_MIN_PLAYERS, CHAOS_MAX_PLAYERS, CHAOS_GATHER_MS, CHAOS_FREEZE_MS, CHAOS_ROUND_MS, CHAOS_RESPAWN_MS, CHAOS_SPAWN_PROTECT_MS,
+  CHAOS_BONUS_EVERY_MS, CHAOS_BONUS_PER_WAVE, CHAOS_BONUS_MAX, CHAOS_BONUS_PICK_R, CHAOS_BONUSES, CHAOS_BONUS_TYPES,
+  CHAOS_EQUAL_BM, CHAOS_EQUAL_LEVEL, CHAOS_EQUAL_HP_BM, chaosEqualStats, CHAOS_PLACE_CHESTS, CHAOS_PART_NEXUM,
+  CHEST_BUFF_POTION_IDS, CHEST_SHARD_ID,
   TOURNAMENT_DAYS_MSK, TOURNAMENT_HOURS_MSK, TOURNAMENT_WINDOW_MS, TOURNAMENT_SIZE, TOURNAMENT_MIN_LEVEL,
   TOURNAMENT_POINTS_PER_WIN, TOURNAMENT_POINTS_PER_TITLE, TOURNAMENT_CLAN_XP_PER_WIN, TOURNAMENT_CLAN_XP_FINAL,
   WORLD_BOSS_CLAN_XP, GUILD_WAR_SIDE_CLAN_XP,

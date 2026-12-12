@@ -791,7 +791,7 @@ function _craftsmanMatsTab() {
 
   if (typeof BOX_DEF !== 'undefined' && BOX_DEF.length) {
     html += `<div class="craft-group-hdr" style="color:#e5a546">${typeof t === 'function' ? t('craftBoxesHdr') : 'Боксы'}</div><div class="craft-items-grid">`;
-    BOX_DEF.forEach(box => {
+    BOX_DEF.filter(b => !b.contents).forEach(box => {
       const canCraft = (box.nexumCost ? (window._nexumBalance || 0) >= box.nexumCost : countMaterial(box.keyId) >= box.keyCost)
         && invHasSpace();
       const rc = RARITY_COLOR[box.rarity] || '#aea599';

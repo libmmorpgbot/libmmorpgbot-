@@ -8,7 +8,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel,
         monsterColorAtLevel, xpAtLevel, goldAtLevel, armIndexForLevel, ARM_OFFSETS, roomsInArm,
         GUILD_WAR_TOWER_HP, PASSIVE_MAX_LEVEL, PASSIVE_COMMON_DEF, ITEM_DEF,
-        skillDamageMult, skillDefIgnoreOf, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, SKINS, SKIN_STAR_MAX, skinPassiveBonus, WSKIN_MODELS, WSKIN_FX, wskinPassiveBonus, SKILL_SPEED_MAX_PCT, COOP_STAGE_LEVELS, COOP_BOSS_LEVEL,
+        skillDamageMult, skillDefIgnoreOf, FOREIGN_SKILL_KEY, SKIN_SKILL_KEY, SKINS, SKIN_STAR_MAX, skinPassiveBonus, WSKIN_MODELS, WSKIN_FX, wskinPassiveBonus, SKILL_SPEED_MAX_PCT, COOP_STAGE_LEVELS, CHAOS_BONUSES, COOP_BOSS_LEVEL,
         bossLairScaling, bossLairBoss, guildBossScaling,
         SAFE_ZONE_REGEN_PER_SEC, BUTTERFLIES_TICK_PCT, BUTTERFLIES_TICK_PCT_PVP,
         petSkillOf, PET_SKILL_PERIOD_MS, PET_SKILL_DUR_MS, UPGRADE_STEP,
@@ -42,6 +42,8 @@ const _MOVE_SPEED_ITEM_MAX = Math.max(0, ...ITEM_DEF.map(d => d.speedPct || 0));
 const _MOVE_SPEED_MAX = Math.max(...Object.values(CHAR_DEF).map(c => c.speed || 0)) *
   (1 + PASSIVE_MAX_LEVEL * ((PASSIVE_COMMON_DEF.find(p => p.stat === 'moveSpeedPct') || {}).perLevel || 0)
      + _MOVE_SPEED_ITEM_MAX + SKILL_SPEED_MAX_PCT
+     // Бонус «Скорость» Арены Хаоса (CHAOS_BONUSES.haste) — кладётся поверх.
+     + ((CHAOS_BONUSES.haste && CHAOS_BONUSES.haste.speedPct) || 0)
      // Пассивка легендарного скина («Быстрые ноги» поверх своих) на ★max.
      + Math.max(0, ...SKINS.map(s => skinPassiveBonus(s.id, SKIN_STAR_MAX).moveSpeedPct || 0))
      // Пассивки скинов оружия («Быстрые ноги») — модель и эффект надеваются
@@ -3875,7 +3877,8 @@ class Room {
   // Запас на PvP: PVP_CP_MULT от максимального здоровья (shared/definitions.js).
   // p.maxHp, а не _maxHpOf: бафф «Пульса» не должен раздувать и CP.
   // Запас CP: доля от здоровья плюс плоская прибавка улучшения «ЦП».
-  _maxCpOf(p) { return Math.floor((p.maxHp || 0) * PVP_CP_MULT) + (p.cpFlat || 0); }
+  // Арена Хаоса (p._eqLock): щита ЦП нет — см. CHAOS_EQUAL_* в shared/definitions.js.
+  _maxCpOf(p) { return p._eqLock ? 0 : Math.floor((p.maxHp || 0) * PVP_CP_MULT) + (p.cpFlat || 0); }
 
   // Лечащие навыки восстанавливают и CP — тем же числом, что и здоровье.
   // Не ждёт CP_REGEN_DELAY_MS: это навык, а не пассивное восстановление.
@@ -3915,10 +3918,18 @@ class Room {
   // Удар игрока по игроку: сперва CP, остаток — по здоровью.
   // Атака и защита В PvP: обычные плюс проценты эпических плащей/артефактов
   // (pvpAtkPct/pvpDefPct, setPlayerStats). По монстрам не действуют.
-  _pvpAtkOf(p) { return this._atkOf(p) * (1 + (p.pvpAtkPct || 0)); }
+  // «Ярость» Арены Хаоса — +atkPct к урону по игрокам, пока не истекла.
+  _pvpAtkOf(p) {
+    const rage = (p._chaosRageUntil || 0) > Date.now() ? (CHAOS_BONUSES.rage.atkPct || 0) : 0;
+    return this._atkOf(p) * (1 + (p.pvpAtkPct || 0)) * (1 + rage);
+  }
   _pvpDefOf(p) { return this._defOf(p) * (1 + (p.pvpDefPct || 0)); }
 
   _pvpHurt(target, dmg) {
+    // Арена Хаоса: только что вставший неуязвим, «Щит» режет входящий урон.
+    const now = Date.now();
+    if ((target._chaosProtectUntil || 0) > now) return;
+    if ((target._chaosShieldUntil || 0) > now) dmg = Math.max(1, Math.round(dmg * (1 - (CHAOS_BONUSES.shield.dmgCut || 0))));
     const max = this._maxCpOf(target);
     const cp = Number.isFinite(target.cp) ? Math.min(target.cp, max) : max;
     const toCp = Math.min(cp, dmg);
@@ -5130,35 +5141,80 @@ class Room {
     return { teamA: ok(ar.teamA), teamB: ok(ar.teamB) };
   }
 
-  pvpArenaDeploy(teamA, teamB) {
+  // Арена Хаоса: каждого — в свой зал (spots — середины залов лабиринта,
+  // generatePvpArena), по кругу, если людей больше, чем залов.
+  pvpArenaDeploy(ids) {
     const ar = this._dungeon.pvpArena;
     if (!ar) return [];
+    const spots = this.pvpArenaSlots().teamA;
+    if (!spots.length) return [];
+    const order = spots.map((_, i) => i).sort(() => Math.random() - 0.5);
     const placed = [];
-    const slots = this.pvpArenaSlots();
-    const put = (ids, spots, team) => {
-      if (!spots.length) return;
-      ids.forEach((sid, i) => {
-        const p = this.players.get(sid);
-        if (!p) return;
-        const spot = spots[i % spots.length];
-        const x = spot.x, y = spot.y;
-        p.x = x; p.y = y;
-        p.hp = p.maxHp;
-        p.cp = this._maxCpOf(p);
-        p.pvpMode = true;
-        // Defensive: fearEnter's own registration-time check is what's meant
-        // to keep these two from ever overlapping, but a deploy pulling
-        // someone out of their Fear hall without releasing it is exactly the
-        // leaked-hall/"monsters disappeared" bug that guard exists to
-        // prevent — belt and suspenders against any other path in.
-        if (p._fearLane != null) { this.fearReleaseLane(p._fearLane); p._fearLane = null; }
-        p._profileRev++;
-        placed.push({ socketId: sid, x, y, hp: p.hp, team });
-      });
-    };
-    put(teamA, slots.teamA, 'A');
-    put(teamB, slots.teamB, 'B');
+    ids.forEach((sid, i) => {
+      const p = this.players.get(sid);
+      if (!p) return;
+      const spot = spots[order[i % order.length]];
+      p.x = spot.x; p.y = spot.y;
+      p.hp = this._maxHpOf(p);
+      p.cp = this._maxCpOf(p);
+      p.pvpMode = true;
+      // См. прежний комментарий: деплой не должен уносить игрока из зала
+      // Страха, не отпустив его.
+      if (p._fearLane != null) { this.fearReleaseLane(p._fearLane); p._fearLane = null; }
+      p._profileRev++;
+      placed.push({ socketId: sid, x: p.x, y: p.y, hp: p.hp, maxHp: this._maxHpOf(p) });
+    });
     return placed;
+  }
+
+  // Равные условия Арены Хаоса (chaosEqualStats, shared/definitions.js): статы
+  // ставятся мимо лока, а потом лок закрывается. Бафы навыков, питомец и его
+  // баф снимаются — с ними «на равных» не было бы.
+  setChaosStats(socketId, st) {
+    const p = this.players.get(socketId);
+    if (!p || !st) return false;
+    this._eqApplying = true;
+    try { this.setPlayerStats(socketId, st); } finally { this._eqApplying = false; }
+    p._eqLock = true;
+    p._buffs = {};
+    if (p.petId) this.setPlayerPet(socketId, null);
+    p._petBuffUntil = 0;
+    p._chaosRageUntil = 0; p._chaosShieldUntil = 0; p._chaosHasteUntil = 0;
+    p.cp = 0;
+    p._profileRev++;
+    return true;
+  }
+
+  // Самый дальний от живых соперников зал — туда встаёт убитый.
+  chaosRespawnSpot(socketId) {
+    const spots = this.pvpArenaSlots().teamA;
+    if (!spots.length) return null;
+    const others = [...this.players.values()].filter(o => o.socketId !== socketId && o.hp > 0);
+    let best = null, bestD = -1;
+    for (const sp of spots) {
+      let d = Infinity;
+      for (const o of others) d = Math.min(d, (o.x - sp.x) ** 2 + (o.y - sp.y) ** 2);
+      // Немного случайности, чтобы не вставать всегда в один и тот же угол.
+      d = (d === Infinity ? 1e12 : d) * (0.75 + Math.random() * 0.5);
+      if (d > bestD) { bestD = d; best = sp; }
+    }
+    return best;
+  }
+
+  chaosRespawn(socketId, protectMs) {
+    const p = this.players.get(socketId);
+    if (!p) return null;
+    const sp = this.chaosRespawnSpot(socketId);
+    if (!sp) return null;
+    p.x = sp.x; p.y = sp.y;
+    p._chaosRageUntil = 0; p._chaosShieldUntil = 0; p._chaosHasteUntil = 0;
+    p._chaosProtectUntil = Date.now() + (protectMs || 0);
+    p._atkSlowPct = 0; p._atkSlowUntil = 0; p._defDownUntil = 0;
+    p.pvpMode = true;
+    p._profileRev++;
+    this.setPlayerHp(socketId, this._maxHpOf(p));
+    p.cp = this._maxCpOf(p);
+    return { x: p.x, y: p.y, hp: p.hp, maxHp: this._maxHpOf(p) };
   }
 
   // The one pit a private tournament Room was generated with (see
@@ -5581,6 +5637,10 @@ class Room {
     // computation upstream is wrong, and the player's previous, known-good
     // numbers are a better answer than half of a broken one.
     if (!_statsFinite(st, p.username || socketId, 'setPlayerStats')) return;
+    // Арена Хаоса: на время боя статы уравнены (setChaosStats ниже) — пересчёт
+    // из базы (смена снаряжения, pushStats) их не перебивает. Запись в этой
+    // комнате живёт до выхода с этажа, и новая на другом этаже лока не несёт.
+    if (p._eqLock && !this._eqApplying) return;
     // The level rides along because the room is where anything synchronous
     // asks for it — the event modes gate entry on it, and reading it from the
     // database inside a "may I register" check would make the check async for

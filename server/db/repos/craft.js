@@ -33,7 +33,7 @@ const { query } = require('../index');
 const items = require('./items');
 const money = require('./money');
 const {
-  ENHANCE_MAX, ENHANCE_BOOST_SHARDS, BOSS_LAIR_SHARD_ID, enhanceBaseRate, enhanceBoostMaxSteps, enhanceBoostedRate, ENHANCEABLE_SLOTS, ITEM_DEF, BOX_DEF, CRAFT_MATS,
+  ENHANCE_MAX, ENHANCE_BOOST_SHARDS, BOSS_LAIR_SHARD_ID, enhanceBaseRate, enhanceBoostMaxSteps, enhanceBoostedRate, ENHANCEABLE_SLOTS, ITEM_DEF, BOX_DEF, CRAFT_MATS, CHEST_BUFF_POTION_IDS, CHEST_SHARD_ID,
   PET_CRAFT_RECIPES,
   MAT_UPGRADE_RECIPES, MAT_UPGRADE_MAX_BATCH, CLASS_GEAR_SALVAGE_RECIPES, UNIQUE_CRAFT_RECIPES,
   UNIQUE_SET_CRAFT_RECIPES,
@@ -688,6 +688,8 @@ async function craftBox(db, playerId, boxId) {
   await items.lockPlayer(db, playerId);
   const box = BOX_DEF.find(b => b.id === boxId);
   if (!box) err('bad_recipe', 'Неизвестный бокс');
+  // Сундуки Арены Хаоса не крафтятся — только награда за место.
+  if (box.contents) err('bad_recipe', 'Этот сундук не крафтится');
 
   if (!await items.hasRoomFor(db, playerId, box.id)) err('no_room', 'Инвентарь полон');
 
@@ -736,6 +738,37 @@ async function openBox(db, playerId, boxId) {
       idemKey: `box_open:${playerId}:${boxId}:${crypto.randomUUID()}`,
     });
     return { boxId, nexumReward: box.nexumReward };
+  }
+
+  // Сундуки Арены Хаоса (chest_legend/hero/gladiator): фиксированное
+  // содержимое — Либерти, все шесть баф-зелий по N и звёздные осколки.
+  // Всё в одной транзакции: не влезло — ошибка, и сундук остаётся на месте.
+  if (box.contents) {
+    const c = box.contents;
+    const grant = [];
+    if (c.buffPotions > 0) CHEST_BUFF_POTION_IDS.forEach(id => grant.push([id, c.buffPotions]));
+    if (c.shards > 0) grant.push([CHEST_SHARD_ID, c.shards]);
+    const ids = grant.map(g => g[0]);
+    const { rows: have } = await query(db, `
+      SELECT DISTINCT item_id FROM player_items
+       WHERE player_id = $1 AND container = 'inventory' AND item_id = ANY($2::text[])`, [playerId, ids]);
+    const newSlots = ids.length - have.length;
+    const used = await items.usedSlots(db, playerId);
+    if (used + newSlots > items.SERVER_INV_MAX) {
+      err('no_room', `Нужно ${newSlots} свободных мест в инвентаре (занято ${used}/${items.SERVER_INV_MAX})`);
+    }
+    for (const [id, qty] of grant) {
+      const rowId = await items.add(db, playerId, id, { qty, source: 'box', sourceRef: 'chest:' + box.id });
+      if (rowId === null) err('no_room', 'Инвентарь полон — освободите слот');
+    }
+    if (c.nexum > 0) {
+      await money.credit(db, playerId, 'nexum', c.nexum, {
+        reason: 'box_open', refType: 'box', refId: box.id,
+        idemKey: `box_open:${playerId}:${boxId}:${crypto.randomUUID()}`,
+      });
+    }
+    return { boxId, contents: { nexum: c.nexum || 0, buffPotions: c.buffPotions || 0, shards: c.shards || 0,
+      items: grant.map(([id, qty]) => ({ id, qty })) } };
   }
 
   // Rarity first, then a uniform pick inside it — the same two-step the live

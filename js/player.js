@@ -574,6 +574,9 @@ function recompute() {
   // the resulting top speed — see SKILL_SPEED_MAX_PCT folded into
   // _MOVE_SPEED_MAX, server/game/Room.js.
   if (typeof sprintTimer !== 'undefined' && sprintTimer > 0) player.speed *= 2;
+  // Арена Хаоса: на время боя у всех равные статы с сервера (chaosEqualStats)
+  // — на панелях те же числа, что бьют; «Скорость» с пола — +30% бега.
+  if (typeof _chaosApplyToPlayer === 'function') _chaosApplyToPlayer(player);
 }
 
 // The panel's figure and the server's are the same function now

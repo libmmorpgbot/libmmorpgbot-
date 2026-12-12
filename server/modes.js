@@ -195,7 +195,7 @@ const EVENT_NAME = {
   boss:       'Мировой босс',
   battle:     'Битва на смерть',
   race10:     'Кровавая Башня',
-  a3:         'Арена 3х3',
+  a3:         'Арена Хаоса',
   guildWar:   'Война гильдий',
   tournament: 'Турнир',
 };
@@ -225,8 +225,8 @@ const _EVENT_TEXT = {
     now:  () => '🏃 <b>Кровавая Башня открыта!</b>\n\nЗаписывайся в игре — старт через 5 минут со всеми, кто успел.',
   },
   a3: {
-    soon: (m) => `⚔️ <b>Арена 3х3</b>\n\nОкно регистрации откроется через ${m} мин. — с 21:00 до 22:00 по Москве.`,
-    now:  () => '⚔️ <b>Арена 3х3 открыта!</b>\n\nЗаписывайся в игре — как наберётся 6 человек, старт. Окно открыто до 22:00 по Москве.',
+    soon: (m) => `⚔️ <b>Арена Хаоса</b>\n\nОкно регистрации откроется через ${m} мин. — с 21:00 до 22:00 по Москве.\nКаждый сам за себя, у всех 30 000 БМ, 5 минут. За 1–3 место — сундуки.`,
+    now:  () => '⚔️ <b>Арена Хаоса открыта!</b>\n\nЗаписывайся в игре — от 4 человек старт. Каждый сам за себя, у всех равные 30 000 БМ. Окно открыто до 22:00 по Москве.',
   },
   guildWar: {
     soon: (m) => `🏰 <b>Война гильдий</b>\n\nЛокация откроется через ${m} мин. — с 22:00 до 22:15 по Москве.\nВ углах карты 4 вышки. Клан, который удержит все 4 вышки 5 минут подряд, побеждает и получает осколки каждый час.`,
@@ -645,8 +645,9 @@ function init(io) {
           sock.emit('race10Result', { ...it.result, reward: paid ? paid.nexum : 0,
             items: ((paid && paid.items) || []).map(i => ({ id: i.id, name: i.name, img: i.img, qty: i.qty })) });
         } else if (it.kind === 'arena3') {
-          const reward = sock.data._a3GrantWin ? await sock.data._a3GrantWin() : 0;
-          sock.emit('arena3Result', { ...it.result, reward });
+          const r = it.result || {};
+          const reward = sock.data._a3GrantPlace ? await sock.data._a3GrantPlace(r.place, r.kills) : { chest: null, nexum: 0 };
+          sock.emit('arena3Result', { ...r, reward });
         } else if (it.kind === 'coop') {
           const reward = sock.data._grantCoopBossReward ? await sock.data._grantCoopBossReward() : null;
           sock.emit('coopBossReward', {

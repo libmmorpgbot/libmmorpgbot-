@@ -265,6 +265,8 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       if (_isPvpImmune(s.socket.id, targetId)) return;
       const result = s.room.pvpAttack(s.socket.id, targetId);
       if (!result) return;
+      // Арена Хаоса: ударил — защита после возрождения снята.
+      { const me = s.room.players.get(s.socket.id); if (me) me._chaosProtectUntil = 0; }
       // hp is now applied server-side inside pvpAttack itself — the target's
       // client used to self-report "actual damage taken" separately, which let
       // a modified client always report 0 and become unkillable.
@@ -285,6 +287,8 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       if (_isPvpImmune(s.socket.id, targetId)) return;
       const result = s.room.pvpSkillAttack(s.socket.id, targetId, key);
       if (!result) return;
+      // Арена Хаоса: ударил — защита после возрождения снята.
+      { const me = s.room.players.get(s.socket.id); if (me) me._chaosProtectUntil = 0; }
       io.to(targetId).emit('pvpDamage', { dmg: result.dmg, hp: result.hp, cp: result.cp, maxCp: result.maxCp });
       s.socket.emit('pvpHit', { x: result.x, y: result.y, dmg: result.dmg, isCrit: result.isCrit, targetId, cp: result.cp, maxCp: result.maxCp });
       _trTrackDamage(s.socket.id, targetId, result.dmg);
@@ -371,11 +375,11 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       s.emitNearby(target.x, target.y, 'pvpPlayerCC', { targetId, type, duration: dur }, true);
     });
 
-    // ── 3v3 Arena ─────────────────────────────────────────────────────────────
+    // ── Арена Хаоса (бывшая 3х3) ──────────────────────────────────────────────
     safeOn('arena3Register', async () => {
       if (!s.authed) return;
       if (_a3.live && _a3.teams.has(s.socket.id)) return;
-      if (_a3.phase !== 'reg') return s.socket.emit('arena3Error', { msg: 'Арена 3х3 открыта с 21:00 до 22:00 по Москве' });
+      if (_a3.phase !== 'reg') return s.socket.emit('arena3Error', { msg: 'Арена Хаоса открыта с 21:00 до 22:00 по Москве' });
       const cp = s.room?.players.get(s.socket.id);
       if (!cp) return s.socket.emit('arena3Error', { msg: 'Выберите персонажа' });
       // Кровавая Башня's 5-minute registration (20:30) and its own 15-minute
@@ -410,10 +414,24 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       if (left <= 0) {
         return s.socket.emit('arena3Error', { msg: 'Попытки на арену на сегодня закончились' });
       }
+      // Сундук за место кладётся в инвентарь — нужна хотя бы одна свободная
+      // ячейка (без неё награда пришла бы Либерти, а не сундуком).
+      try {
+        const itemsRepo = require('../db/repos/items');
+        if (await itemsRepo.usedSlots(null, s.playerId) >= itemsRepo.SERVER_INV_MAX) {
+          return s.socket.emit('arena3Error', { msg: 'Освободите хотя бы одно место в инвентаре — туда придёт сундук' });
+        }
+      } catch (_) { /* база недоступна — запись не мешаем, награда уйдёт Либерти */ }
       _a3.queue.set(s.socket.id, { name: s.username, lvl, tid: s.telegramId });
       s.socket.emit('arena3Registered', { registered: true, attemptsLeft: left });
       _a3Broadcast();
       _a3TryStartSafe();
+    });
+
+    // Подбор бонуса с пола. Где лежит бонус и где стоит игрок — знает сервер.
+    safeOn('arena3Pickup', ({ id } = {}) => {
+      if (!s.authed) return;
+      modes._a3Pickup(s.socket.id, id);
     });
 
     safeOn('arena3Unregister', () => {
@@ -458,7 +476,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       // yanks someone out of another live event mid-fight (or the reverse)
       // is worse than refusing the sign-up outright.
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('tournamentError', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('tournamentError', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('tournamentError', { msg: 'Вы сейчас в Кровавой Башне' });
@@ -499,7 +517,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       // without this, queuing here AND for arena3 let both windows' deploys
       // fight over the same player.
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('race10Error', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('race10Error', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_fear.has(s.socket.id)) {
         return s.socket.emit('race10Error', { msg: 'Вы сейчас в Страхе' });
@@ -572,7 +590,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       // registration already checked `.reg` (not just `.alive`) for exactly
       // this reason; race10/arena3 just never got the same treatment.
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('fearError', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('fearError', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('fearError', { msg: 'Вы сейчас в Кровавой Башне' });
@@ -733,7 +751,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       if (!cp) return s.socket.emit('bossLairError', { msg: 'Выберите персонажа' });
       // Same cross-checks as fearEnter, for the same reason (see there).
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('bossLairError', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('bossLairError', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('bossLairError', { msg: 'Вы сейчас в Кровавой Башне' });
@@ -836,7 +854,7 @@ module.exports = function registerPvpModes(s, safeOn, deps) {
       const cp = s.room.players.get(s.socket.id);
       if (!cp) return no('Выберите персонажа');
       if (_fear.has(s.socket.id) || _fearStarting.has(s.socket.id)) return no('Сначала завершите текущее событие');
-      if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) return no('Вы сейчас на арене 3х3');
+      if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) return no('Вы сейчас на Арене Хаоса');
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) return no('Вы сейчас в Кровавой Башне');
       if (_coop.has(s.socket.id) || _farm2.has(s.socket.id)) return no('Сначала завершите текущее событие');
       _gbEntering.add(s.socket.id);

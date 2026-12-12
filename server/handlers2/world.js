@@ -355,41 +355,26 @@ module.exports = function registerWorld(s, safeOn, deps) {
     if (m._trResumeOnLogin(s.telegramId, s.socket.id)) plog.log(s.playerId, 'tournamentResume', {});
   }
 
-  // ── бой 3х3, переживший реконнект ────────────────────────────────────────
-  // _a3Rekey (server/world.js) переносит состав боя на новый socket id, но сам
-  // никого не ставит: pvpArena, как и race10, не STANDABLE, поэтому
-  // sendGameStart выше уже увёл эту сессию в хаб. Оставить так — получить
-  // участника, который числится живым, стоит в хабе и которого невозможно
-  // убить: его сторону не вайпнуть, бой домотает все три минуты до 'wedged'
-  // без награды никому. Ровно тот срыв, от которого закрывают добровольный
-  // уход (modes.leaveInstanceFloor), только через другую дверь.
+  // ── Арена Хаоса, пережившая реконнект ────────────────────────────────────
+  // _a3ResumeOnLogin переносит участника на новый socket id, но pvpArena не
+  // STANDABLE, и sendGameStart уже увёл сессию в хаб. Вернуть на арену,
+  // уравнять статы заново (запись в комнате новая) и поставить в дальний зал.
   function _resumeArena3Match() {
     const m = deps.modes || require('../modes').modes;
     if (!m || !m._a3 || !m._a3.live) return;
-    // Бой держал место после разрыва (_a3HoldOnDisconnect) — перенести запись
-    // со старого сокета на этот, иначе alive ниже его не найдёт.
     if (typeof m._a3ResumeOnLogin === 'function') m._a3ResumeOnLogin(s.telegramId, s.socket.id);
-    const run = m._a3.alive.get(s.socket.id);
-    if (!run) return;
+    if (!m._a3.alive.has(s.socket.id)) return;
     const p = s.forceFloor('pvpArena');
     if (!p) return;
-    // Своя база, а не середина карты: forceFloor без pos оставил бы игрока на
-    // дефолтном спавне этажа — центральной клетке арены, то есть прямо в
-    // коридоре между двумя командами.
-    const slots = typeof s.room.pvpArenaSlots === 'function' ? s.room.pvpArenaSlots() : null;
-    const spots = slots && (run.team === 'A' ? slots.teamA : slots.teamB);
-    if (spots && spots.length) { p.x = spots[0].x; p.y = spots[0].y; }
-    // pvpArenaDeploy включает PvP каждому участнику, а запись, созданную
-    // заново при входе в хаб, никто не включал — без этого вернувшийся не
-    // может ни ударить, ни быть ударенным.
-    p.pvpMode = true;
-    p._profileRev++;
+    const r = m._a3ResumePlace(s.socket.id);
+    if (!r) return;
     s.socket.emit('arena3Started', {
-      x: p.x, y: p.y, hp: p.hp, team: run.team,
+      mode: 'chaos', resumed: true, x: r.x, y: r.y, hp: r.hp, maxHp: r.maxHp, eq: r.eq,
       fightAt: m._a3.fightAt, roundEndAt: m._a3.roundEndAt,
-      roster: [...m._a3.names.entries()].map(([id, name]) => ({ id, name, team: m._a3.teams.get(id) })),
+      roster: [...m._a3.names.entries()].map(([id, name]) => ({ id, name })),
+      bonuses: [...m._a3.bonuses.values()], score: m._a3ScorePayload(),
     });
-    plog.log(s.playerId, 'arena3Resume', { team: run.team });
+    plog.log(s.playerId, 'arena3Resume', {});
   }
 
   // Login, a floor change and a respawn are the same event to the client: a
@@ -1356,6 +1341,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
   // Здесь всё синхронно — отметка ложится раньше, чем придёт любой следующий
   // пакет этого сокета. Только мёртвому: живому она ничего не значит.
   safeOn('respawn', () => {
+    // Арена Хаоса: убитый встаёт в лабиринте сам (arena3.js, _a3ScheduleRespawn),
+    // а не в зале со штрафом опыта.
+    const _m = deps.modes || require('../modes').modes;
+    if (_m && _m._a3 && _m._a3.live && _m._a3.alive.has(s.socket.id)) return;
     const _dead = s.room && s.room.players.get(s.socket.id);
     if (_dead && _dead.hp <= 0) _dead._respawnAt = Date.now();
     return s.act('respawn', 'itemError', _respawnFn);

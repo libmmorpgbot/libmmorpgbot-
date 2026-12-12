@@ -286,12 +286,11 @@ let _clanActivity = null;
 // attemptsLeft is only refreshed by an explicit sync (opening the panel, a
 // registration, a match ending) — the frequent queue-count pushes leave it
 // alone, so it starts as null meaning "not known yet" rather than 0.
-let _a3State = { phase: 'idle', nextAt: 0, queued: 0, needed: 6, live: false, minLevel: 15, reward: 10, attemptsLeft: null, maxAttempts: 3 };
+let _a3State = { phase: 'idle', nextAt: 0, queued: 0, needed: 4, max: 20, gatherAt: 0, liveCount: 0, live: false, minLevel: 15, reward: 10, attemptsLeft: null, maxAttempts: 3 };
 let _a3Registered = false;
 let _a3InMatch = false;
 let _a3Team = null;
 let _a3Mates = { A: [], B: [] };
-let _a3Score = { a: 3, b: 3 };
 // Wall-clock time the current round ends, or 0 outside a live fight — drives
 // the on-screen match countdown (see showArena3Timer, js/ui.js).
 let _a3RoundEndAt = 0;

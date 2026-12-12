@@ -8574,6 +8574,24 @@ function _boxCandidates(rarity) {
     d.slot !== 'weapon' || (d.forClass && player && d.forClass.includes(player.type)));
 }
 
+// Сундук Арены Хаоса: всё содержимое известно заранее — Liberty, шесть
+// баф-зелий по N штук и звёздные осколки.
+function _chestContentsHtml(c) {
+  const def = id => (typeof CRAFT_MATS !== 'undefined' && CRAFT_MATS.find(d => d.id === id))
+    || (typeof ITEM_DEF !== 'undefined' && ITEM_DEF.find(d => d.id === id));
+  const cell = (id, n) => {
+    const d = def(id);
+    return d ? `<span title="${d.name}" style="display:inline-flex;align-items:center;gap:2px;margin:3px 5px">${_itemIcon(d, 26)}<b>×${n}</b></span>` : '';
+  };
+  const bps = typeof CHEST_BUFF_POTION_IDS !== 'undefined' ? CHEST_BUFF_POTION_IDS : [];
+  return `<div class="box-odds-row">
+      <div class="box-odds-hdr" style="color:#7ee0c0">${_nexumIconHtml(18)} ${c.nexum || 0} Liberty</div>
+    </div>
+    ${c.buffPotions ? `<div class="box-odds-row"><div class="box-odds-hdr">${t('chestBuffs')} ×${c.buffPotions}</div>
+      <div class="box-odds-icons">${bps.map(id => cell(id, c.buffPotions)).join('')}</div></div>` : ''}
+    ${c.shards ? `<div class="box-odds-row"><div class="box-odds-icons">${cell(typeof CHEST_SHARD_ID !== 'undefined' ? CHEST_SHARD_ID : 'star_shard', c.shards)}</div></div>` : ''}`;
+}
+
 function openBoxModal(idx) {
   if (!player) return;
   const it = player.inventory[idx];
@@ -8585,7 +8603,9 @@ function openBoxModal(idx) {
 
   // Fixed-payout bag (nexumReward, no odds): there's nothing to roll, so the
   // "contents" line just names the Liberty amount instead of a rarity table.
-  const contentsHtml = boxDef.nexumReward
+  const contentsHtml = boxDef.contents
+    ? _chestContentsHtml(boxDef.contents)
+    : boxDef.nexumReward
     ? `<div class="box-odds-row">
         <div class="box-odds-hdr" style="color:#7ee0c0">${_nexumIconHtml(18)} ${boxDef.nexumReward} Liberty</div>
       </div>`
@@ -8613,7 +8633,7 @@ function openBoxModal(idx) {
       </div>
       <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
     </div>
-    <div style="font-size:11px;color:#968a7a">${boxDef.nexumReward ? '' : t('boxOpensRandomHint')}</div>
+    <div style="font-size:11px;color:#968a7a">${boxDef.nexumReward || boxDef.contents ? '' : t('boxOpensRandomHint')}</div>
     <div class="box-odds-list">${contentsHtml}</div>
     <div class="imod-btns">
       <button class="imod-btn imod-equip" onclick="openLootBox(${idx})">${t('openBtn')}</button>
@@ -8642,8 +8662,14 @@ function openLootBox(idx) {
 // itemId, rowId} for an ordinary roll. Resolved to a full item def here
 // rather than trusting a pre-built one, same "server names it, client looks
 // it up" rule as everywhere else items are granted.
-function onBoxOpened({ itemId, nexumReward } = {}) {
+function onBoxOpened({ itemId, nexumReward, contents } = {}) {
   if (!player) return;
+  if (contents) {
+    dmgNum(player.x, player.y - 30, '+' + (contents.nexum || 0) + ' Liberty', '#7ee0c0');
+    if (contents.buffPotions) setTimeout(() => player && dmgNum(player.x, player.y - 50, '+' + t('chestBuffs') + ' ×' + contents.buffPotions, '#ffd36b'), 350);
+    if (contents.shards) setTimeout(() => player && dmgNum(player.x, player.y - 70, '+' + contents.shards + '× ' + ((ITEM_DEF.find(d => d.id === 'star_shard') || CRAFT_MATS.find(d => d.id === 'star_shard') || {}).name || 'shard'), '#c9a7ff'), 700);
+    return;
+  }
   if (nexumReward) {
     dmgNum(player.x, player.y - 30, '+' + nexumReward + ' Liberty', '#7ee0c0');
     return;
@@ -10916,23 +10942,28 @@ function _renderEventsBody() {
   _evtSetHTML(document.getElementById('events-panel-body'), _evtPageHTML(_eventTab, _evtModel(_eventTab)));
 }
 
-// ── 3v3 arena ───────────────────────────────────────────────────────────────
-// Queue-driven inside a daily window. Everything here comes from _a3State,
-// pushed by the server (see _initArena3Handlers in js/network.js).
+// ── Арена Хаоса (бывшая 3х3) ────────────────────────────────────────────────
+// Запись в окне 21:00–22:00 МСК. Всё — из _a3State, который присылает сервер
+// (_initArena3Handlers, js/network.js).
 function _arena3Model() {
-  const st = (typeof _a3State !== 'undefined' && _a3State) || { phase: 'idle', nextAt: 0, queued: 0, needed: 6, minLevel: 15, reward: 10 };
+  const st = (typeof _a3State !== 'undefined' && _a3State) || { phase: 'idle', nextAt: 0, queued: 0, needed: 4, max: 20, minLevel: 15, reward: 10 };
   const inMatch = typeof _a3InMatch !== 'undefined' && _a3InMatch;
   const open = st.phase === 'reg';
   const tooLow = _evtLvl() < (st.minLevel || 15);
   // null means the panel hasn't synced yet — don't lock the button on a count
   // we haven't actually been told.
   const spent = _evtKnown(st.attemptsLeft) && st.attemptsLeft <= 0;
+  const gather = st.gatherAt && st.gatherAt > Date.now()
+    ? tVars('a3GatherFmt', { t: _evtEtaUntil(st.gatherAt) }) : '';
   const queue = { label: t('evtStatQueue'), value: `${st.queued}/${st.needed}` };
 
   let pill, stat, action;
   if (inMatch) {
+    const myId = typeof socket !== 'undefined' && socket ? socket.id : null;
+    const tbl = typeof _chaosTable !== 'undefined' ? _chaosTable : [];
+    const i = tbl.findIndex(r => r.id === myId);
     pill = _evtPill('mine', t('evtPillInMatch'));
-    stat = { label: t('evtStatScore'), value: tVars('a3ScoreFmt', { a: _a3Score.a, b: _a3Score.b }), text: true };
+    stat = { label: t('evtStatScore'), value: tVars('a3MyScoreFmt', { k: i >= 0 ? tbl[i].kills : 0, p: i >= 0 ? i + 1 : '–', n: tbl.length || '–' }), text: true };
     action = _evtBtn(t('a3PhaseFighting'));
   } else if (!open) {
     const eta = _evtEtaUntil(st.nextAt);
@@ -10949,11 +10980,11 @@ function _arena3Model() {
     action = _evtBtn(t('a3NoAttempts'));
   } else if (_a3Registered) {
     pill = _evtPill('mine', t('evtPillQueued'));
-    stat = { ...queue, note: t('a3PhaseQueued') };
+    stat = { ...queue, note: gather || t('a3PhaseQueued') };
     action = _evtBtn(t('dbLeaveBtn'), 'netArena3Unregister()', 'db-leave');
   } else {
     pill = _evtPill('open', t('evtPillReg'));
-    stat = { ...queue, note: t('a3PhaseIdle') };
+    stat = { ...queue, note: gather || t('a3PhaseIdle') };
     action = _evtBtn(t('dbJoinBtn'), 'netArena3Register()');
   }
 
@@ -10962,20 +10993,15 @@ function _arena3Model() {
     facts: [
       [t('evtFactLevel'), `${st.minLevel}+`],
       [t('evtFactWhen'), t('eventSchedA3')],
-      [t('evtFactPlayers'), '3 × 3'],
+      [t('evtFactPlayers'), `${st.needed}–${st.max || 20}`],
       _evtAttemptsFact(st),
     ],
     rules: [
       t('a3RuleSchedule'), tVars('a3Rule1', { n: st.needed }), t('a3Rule2'), t('a3Rule3'), t('a3Rule4'),
-      t('a3RuleBoss'), t('a3RuleDuration'), tVars('a3Rule5', { n: st.minLevel }), tVars('a3Rule6', { n: st.maxAttempts }),
+      t('a3RuleBonus'), t('a3RuleDuration'), t('a3RuleChest'), tVars('a3Rule5', { n: st.minLevel }), tVars('a3Rule6', { n: st.maxAttempts }),
     ],
     rewardsHdr: t('a3RewardHdr'),
-    rewards: `<div class="db-rewards">
-        <div class="db-reward-row">
-          <img src="/images/nexum-coin_v2.png" alt="">
-          <span>Liberty</span><span class="db-reward-qty">+${st.reward}</span>
-        </div>
-      </div>`,
+    rewards: typeof chaosRewardsHtml === 'function' ? chaosRewardsHtml(st.reward) : '',
   };
 }
 
@@ -12073,20 +12099,6 @@ function closeRace10Result() {
 function onArena3State() {
   _updateEventsBtnHighlight();
   if (_eventsPanelOpen() && _eventTab === 'a3') _renderEventsBody();
-}
-
-function showArena3Result(won, wedged, reward) {
-  const modal = document.getElementById('a3-result-modal');
-  if (!modal) return;
-  document.getElementById('a3-result-icon').textContent  = won ? '👑' : (wedged ? '⏳' : '💀');
-  document.getElementById('a3-result-title').textContent = won ? t('a3Victory') : (wedged ? t('a3NoResult') : t('a3Defeat'));
-  document.getElementById('a3-result-title').style.color = won ? '#ffd18a' : '#f07886';
-  document.getElementById('a3-result-sub').textContent   = won ? t('a3VictorySub') : (wedged ? t('a3NoResultSub') : t('a3DefeatSub'));
-  document.getElementById('a3-result-rewards').innerHTML = reward
-    ? `<div class="db-reward-row"><img src="/images/nexum-coin_v2.png" alt="">
-       <span>Liberty</span><span class="db-reward-qty">+${reward}</span></div>`
-    : '';
-  modal.style.display = 'flex';
 }
 
 function closeArena3Result() {

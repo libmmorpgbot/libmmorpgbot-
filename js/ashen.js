@@ -218,6 +218,16 @@ const AE_BIOME = {
     tall: [['snowpine', 0.8], ['dead', 0.08], ['icecrystal', 0.12]], short: [['snowrock', 0.7], ['icecrystal', 0.3]],
     flat: [['snowdrift', 0.7], ['icepatch', 0.3]], dark: '4,10,28', da: 0.44, rock: ['#6a7682', '#465260'], snow: 1, water: 'ice', rocks: [['snowrock', 1]],
   },
+  // Арена Хаоса: кровавая яма гладиаторов в катакомбах — плиты пола из
+  // атласа (как в логове), кровь и кости на полу, вдоль стен колонны, статуи,
+  // жаровни, знамёна и шипы. Самая тёмная вуаль из всех: залы светятся
+  // только огнём у стен.
+  pit: {
+    base: '#1a1012', pal: ['#26171a', '#120a0c', '#2e1b1e', '#170d0f'], road: ['#2a1a1c', '#140b0c'],
+    tall: [['column', 0.28], ['statue', 0.12], ['brazier', 0.16], ['banner', 0.16], ['spike', 0.14], ['pillar', 0.14]],
+    short: [['bonepile', 0.35], ['rock', 0.25], ['torch', 0.25], ['spike', 0.15]],
+    flat: [['blood', 0.4], ['bones', 0.22], ['skull', 0.22], ['candles', 0.16]], dark: '22,0,2', da: 0.66, rock: ['#3a2a2c', '#1e1415'], lair: 1,
+  },
   abyss: {
     base: '#241012', pal: ['#2e1416', '#170809', '#3a1a1a', '#120607'], road: ['#3e2220', '#1e0e0e'],
     tall: [['spike', 0.4], ['rock', 0.25], ['bonepile', 0.2], ['crystalR', 0.1], ['column', 0.05]], short: [['rock', 0.4], ['bonepile', 0.35], ['spike', 0.25]],

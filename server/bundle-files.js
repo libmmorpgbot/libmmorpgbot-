@@ -36,6 +36,7 @@ module.exports = [
   'js/skins.js',
   'js/charselect.js',
   'js/network.js',
+  'js/chaos.js',
   'js/quests.js',
   'js/clans.js',
   'js/helpers.js',
