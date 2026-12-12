@@ -1943,6 +1943,9 @@ function render(dt, ts) {
   // has finished (the grace window keeps drawing during the CSS transition); the
   // last frame stays on the hidden canvas and is revealed intact on close.
   if (state === 'playing' && activeTab !== 0 && ts >= _menuGraceUntil) return;
+  // Окно «Скины» (js/skins.js) — тоже непрозрачное и на весь экран: мир под
+  // ним не виден, а рисовать его каждый кадр отнимало кадры у самого окна.
+  if (typeof _skinsPanelOpen === 'function' && _skinsPanelOpen()) return;
   // Энергосбережение (js/ui.js enterPowerSave): экран закрыт чёрным окном,
   // рисовать мир и HUD незачем.
   if (typeof _psOn !== 'undefined' && _psOn) return;
