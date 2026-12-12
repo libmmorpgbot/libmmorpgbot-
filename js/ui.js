@@ -3215,11 +3215,9 @@ function _dropRow(icon, label, valHtml, color, bookId) {
 // anything smaller than that to all zeros — this picks enough decimal
 // places to keep the first couple of significant digits instead, however
 // small v is.
-// Шансы дропа — с общим множителем DROP_CHANCE_MULT (shared/definitions.js),
-// как бросает сервер: min(100%, v) × M. `raw` — для валют (Liberty), их
-// множитель не трогает.
-function _pctSmall(v, raw) {
-  if (!raw && typeof DROP_CHANCE_MULT !== 'undefined') v = Math.min(100, v) * DROP_CHANCE_MULT;
+// gear === 'gear' — шанс снаряжения: ×GEAR_DROP_MULT, как бросает сервер.
+function _pctSmall(v, gear) {
+  if (gear === 'gear' && typeof GEAR_DROP_MULT !== 'undefined') v = Math.min(100, v) * GEAR_DROP_MULT;
   if (!(v > 0)) return '0%';
   const leadingZeros = Math.max(0, -Math.floor(Math.log10(v)));
   const digits = Math.min(15, leadingZeros + 3);
@@ -3302,7 +3300,7 @@ function _farmDropBodyHtml(e, { noGems = false } = {}) {
          Теперь платит, и панель обязана называть то же число, по которому
          идёт бросок. */ ''}
     ${(typeof FARM_LIBERTY_CHANCE !== 'undefined' && FARM_LIBERTY_CHANCE > 0)
-      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_LIBERTY_CHANCE * 100, true), '#e8c15a')
+      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_LIBERTY_CHANCE * 100), '#e8c15a')
       : ''}
     ${_zoneOreRow(FARM_LVL_MIN)}
     ${_farmSpeciesShardRows(e.eid)}
@@ -3380,7 +3378,7 @@ function _farmHighGearSections(eid, swap = null) {
     if (!pool.length) return '';
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;
-    const per = _pctSmall(FARM_HIGH_GEAR_CHANCE[baseRarity] / pool.length * 100);
+    const per = _pctSmall(FARM_HIGH_GEAR_CHANCE[baseRarity] / pool.length * 100, 'gear');
     const rows = pool.map(it => _dropRow(_itemIcon(it, 16), it.name, per, rc)).join('');
     return `<div class="fi-drops-hdr" style="margin-top:8px">${tVars('gearRarityFmt', { rn })}</div><div class="fi-drops">${rows}</div>`;
   }).join('');
@@ -3415,7 +3413,7 @@ function _farmHighZoneRows(e, opts = {}) {
     ${_dropRow('✨', t('clanPerkXp'), `<b style="color:#b4eb84">${e.xp}</b>`, '#b4eb84')}
     ${_dropRow('🪙', t('npcGoldLbl'), `${e.gold}g · 30%`)}
     ${(liberty && typeof FARM_HIGH_LIBERTY_CHANCE !== 'undefined' && FARM_HIGH_LIBERTY_CHANCE > 0)
-      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_HIGH_LIBERTY_CHANCE * 100, true), '#e8c15a')
+      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_HIGH_LIBERTY_CHANCE * 100), '#e8c15a')
       : ''}
     ${_zoneOreRow(oreLvl)}
     ${normStone  ? _dropRow(_mi(normStone, 16),  normStone.name,  _pctSmall(FARM_HIGH_NORM_STONE_CHANCE * 100),  '#f17e8b') : ''}
@@ -3591,7 +3589,7 @@ function _dungeonFullGearRows() {
     if (!pool.length) return '';
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;
-    const per = _pctSmall(FARM_HIGH_GEAR_CHANCE[rarity] / pool.length * 100);
+    const per = _pctSmall(FARM_HIGH_GEAR_CHANCE[rarity] / pool.length * 100, 'gear');
     const rows = pool.map(it => _dropRow(_itemIcon(it, 16), it.name, per, rc)).join('');
     return `<div class="fi-drops-hdr" style="margin-top:8px">${tVars('gearRarityFmt', { rn })}</div><div class="fi-drops">${rows}</div>`;
   }).join('');
@@ -3687,7 +3685,7 @@ function _dungeonBossItemHtml() {
           <span>ATK <b>${Math.round(st.atk * DUNGEON_BOSS_MULT / DUNGEON_BOSS_ATK_DIV)}</b></span>
           <span>DEF <b>${st.def * DUNGEON_BOSS_MULT}</b></span>
         </div>
-        <div style="padding:4px 0 8px;color:#83725a;font-size:11px;line-height:1.5">${tVars('dungeonBossDropNote', { p: _pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE * 100) })}</div>
+        <div style="padding:4px 0 8px;color:#83725a;font-size:11px;line-height:1.5">${tVars('dungeonBossDropNote', { p: _pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE * 100, 'gear') })}</div>
         ${_dungeonBossDropHtml()}
       </div>
     </div>`;
@@ -3718,7 +3716,7 @@ function _dungeonBossDropHtml() {
     _dropRow('✨', t('clanPerkXp'), `<b style="color:#b4eb84">${xp}</b>`, '#b4eb84'),
     _dropRow('🪙', t('npcGoldLbl'), `${gold}g · 100%`),
     (typeof WORLD_LIBERTY_CHANCE !== 'undefined' && WORLD_LIBERTY_CHANCE > 0)
-      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(WORLD_LIBERTY_CHANCE * 100, true), '#e8c15a') : '',
+      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(WORLD_LIBERTY_CHANCE * 100), '#e8c15a') : '',
     _zoneOreRow(WORLD_BOSS_LEVEL),
     row(mat('norm_stone'), pc(FARM_HIGH_NORM_STONE_CHANCE), '#f17e8b'),
     row(mat('bless_stone'), pc(FARM_HIGH_BLESS_STONE_CHANCE), '#efc680'),
@@ -3735,16 +3733,16 @@ function _dungeonBossDropHtml() {
   const box = id => (typeof BOX_DEF !== 'undefined' ? BOX_DEF : []).find(b => b.id === id);
   const bu = box('box_uncommon'), br = box('box_rare');
   const chests = [
-    bu ? _dropRow(_itemIcon(bu, 16), bu.name, `<b style="color:#90d653">${_pctSmall(50)}</b>`, '#90d653') : '',
-    br ? _dropRow(_itemIcon(br, 16), br.name, `<b style="color:#a58950">${_pctSmall(10)}</b>`, '#a58950') : '',
-    row(mat('norm_stone'), `<b style="color:#f17e8b">${_pctSmall(10)}</b>`, '#f17e8b'),
-    row(mat('bless_stone'), `<b style="color:#efc680">${_pctSmall(1)}</b>`, '#efc680'),
+    bu ? _dropRow(_itemIcon(bu, 16), bu.name, '<b style="color:#90d653">50%</b>', '#90d653') : '',
+    br ? _dropRow(_itemIcon(br, 16), br.name, '<b style="color:#a58950">10%</b>', '#a58950') : '',
+    row(mat('norm_stone'), '<b style="color:#f17e8b">10%</b>', '#f17e8b'),
+    row(mat('bless_stone'), '<b style="color:#efc680">1%</b>', '#efc680'),
   ].join('');
 
   // Уникальный сет: один бросок, вещь — любая из всех классов и слотов.
   const setPool = ITEM_DEF.filter(d => d.uniqueSet);
-  const setPer = _pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE / Math.max(1, setPool.length) * 100);
-  const setRows = _dropRow('🎲', t('dungeonBossSetAny'), `<b style="color:#f5c542">${_pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE * 100)}</b>`, '#f5c542')
+  const setPer = _pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE / Math.max(1, setPool.length) * 100, 'gear');
+  const setRows = _dropRow('🎲', t('dungeonBossSetAny'), `<b style="color:#f5c542">${_pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE * 100, 'gear')}</b>`, '#f5c542')
     + setPool.map(it => _dropRow(_itemIcon(it, 16), it.name, setPer, '#f5c542')).join('');
 
   // Снаряжение — по броску на редкость, пул без деления по видам.
@@ -3754,7 +3752,7 @@ function _dungeonBossDropHtml() {
     if (!pool.length) return '';
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;
-    const per = _pctSmall(Math.min(1, FARM_HIGH_GEAR_CHANCE[rarity] * M) / pool.length * 100);
+    const per = _pctSmall(Math.min(1, FARM_HIGH_GEAR_CHANCE[rarity] * M) / pool.length * 100, 'gear');
     return sec(tVars('gearRarityFmt', { rn }), pool.map(it => _dropRow(_itemIcon(it, 16), it.name, per, rc)).join(''));
   }).join('');
 
@@ -3836,8 +3834,8 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   // Mirrors _zoneMult in _rollMobLoot (server/index.js) exactly: arms 1-2
   // (levels 1-40) get every drop chance below cut to a third.
   const zoneMult = (typeof EARLY_ZONE_ARMS !== 'undefined' && EARLY_ZONE_ARMS.has(floor)) ? EARLY_ZONE_DROP_MULT : 1;
-  function _pctText(v, raw) {
-    if (!raw && typeof DROP_CHANCE_MULT !== 'undefined') v = Math.min(100, v) * DROP_CHANCE_MULT;
+  function _pctText(v, gear) {
+    if (gear === 'gear' && typeof GEAR_DROP_MULT !== 'undefined') v = Math.min(100, v) * GEAR_DROP_MULT;
     if (v <= 0) return '0%';
     if (v >= 1)   return v.toFixed(1).replace(/\.0$/, '') + '%';
     if (v >= 0.1) return v.toFixed(2).replace(/\.?0+$/, '') + '%';
@@ -3854,7 +3852,7 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   const gramRow = (typeof GRAM_DROP_CHANCE !== 'undefined' && GRAM_DROP_CHANCE > 0 && typeof GRAM_PER_LEVEL !== 'undefined')
     ? `<div class="fi-drop">
         <span class="fi-drop-lbl">GRAM</span>
-        <span class="fi-drop-val">${(lvl * GRAM_PER_LEVEL).toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} · ${_pctText(GRAM_DROP_CHANCE * 100, true)}</span>
+        <span class="fi-drop-val">${(lvl * GRAM_PER_LEVEL).toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} · ${_pctText(GRAM_DROP_CHANCE * 100)}</span>
       </div>`
     : '';
 
@@ -3870,10 +3868,10 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   const _normStone = CRAFT_MATS.find(m=>m.id==='norm_stone');
   const _blessStone = CRAFT_MATS.find(m=>m.id==='bless_stone');
   const stoneRow = isBoss
-    ? _dropRow(_itemIcon(_boxUncommon, 16), _boxUncommon.name, `&times;1 · <b style="color:#90d653">${_pctSmall(50)}</b>`, '#90d653')
-    + _dropRow(_itemIcon(_boxRare, 16), _boxRare.name, `&times;1 · <b style="color:#a58950">${_pctSmall(10)}</b>`, '#a58950')
-    + _dropRow(_mi(_normStone, 16), _normStone.name, `&times;1 · <b style="color:#f17e8b">${_pctSmall(10)}</b>`, '#f17e8b')
-    + _dropRow(_mi(_blessStone, 16), _blessStone.name, `&times;1 · <b style="color:#efc680">${_pctSmall(1)}</b>`, '#efc680')
+    ? _dropRow(_itemIcon(_boxUncommon, 16), _boxUncommon.name, `&times;1 · <b style="color:#90d653">50%</b>`, '#90d653')
+    + _dropRow(_itemIcon(_boxRare, 16), _boxRare.name, `&times;1 · <b style="color:#a58950">10%</b>`, '#a58950')
+    + _dropRow(_mi(_normStone, 16), _normStone.name, `&times;1 · <b style="color:#f17e8b">10%</b>`, '#f17e8b')
+    + _dropRow(_mi(_blessStone, 16), _blessStone.name, `&times;1 · <b style="color:#efc680">1%</b>`, '#efc680')
     : '';
 
   // Recipe drops (non-boss only) — one roll picks at most one of the 4
@@ -3946,7 +3944,7 @@ function _monsterDropBodyHtml(e, floor, lvl) {
     // the unique weapons are craft-only and must not be advertised as drops.
     const candidates = ITEM_DEF.filter(d => d.rarity === rarity && !d.noDrop && GEAR_SLOTS.includes(d.slot));
     const perItemPct = candidates.length ? pct / candidates.length : 0;
-    const rows = candidates.map(it => _dropRow(_itemIcon(it, 16), it.name, `&times;1 · <b style="color:${rc}">${_pctText(perItemPct)}</b>`, rc)).join('');
+    const rows = candidates.map(it => _dropRow(_itemIcon(it, 16), it.name, `&times;1 · <b style="color:${rc}">${_pctText(perItemPct, 'gear')}</b>`, rc)).join('');
     gearSection = `<div class="fi-drops-hdr" style="margin-top:8px">${tVars('gearRarityFmt', { rn })}</div><div class="fi-drops">${rows}</div>`;
   }
 
@@ -11994,7 +11992,7 @@ function _farm2AdvBookRows(mult = 1) {
 function _farm2UniqueWeaponRows(mult = 1) {
   const pool = (typeof ITEM_DEF !== 'undefined' ? ITEM_DEF : []).filter(d => d.unique && d.rarity === 'epic');
   if (!pool.length) return '';
-  const perWeaponPct = _pctSmall(FARM2_UNIQUE_WEAPON_CHANCE * mult / pool.length * 100);
+  const perWeaponPct = _pctSmall(FARM2_UNIQUE_WEAPON_CHANCE * mult / pool.length * 100, 'gear');
   return pool.map(w => _dropRow(_itemIcon(w, 16), w.name, perWeaponPct, '#ff8a3d')).join('');
 }
 
@@ -12012,7 +12010,7 @@ function _farm2DropRows(mult = 1, xpPerKill = null) {
   const legRec  = typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS.find(m => m.id === 'recl') : null;
 
   const rows = [
-    _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM2_LIBERTY_CHANCE * mult * 100, true), '#e8c15a'),
+    _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM2_LIBERTY_CHANCE * mult * 100), '#e8c15a'),
     boxRare     ? _dropRow(_itemIcon(boxRare, 16),     boxRare.name,     _pctSmall(FARM2_BOX_RARE_CHANCE * mult * 100),     '#a58950') : '',
     boxUncommon ? _dropRow(_itemIcon(boxUncommon, 16), boxUncommon.name, _pctSmall(FARM2_BOX_UNCOMMON_CHANCE * mult * 100), '#90d653') : '',
     normStone   ? _dropRow(_itemIcon(normStone, 16),   normStone.name,   _pctSmall(FARM2_NORM_STONE_CHANCE * mult * 100),   '#f17e8b') : '',

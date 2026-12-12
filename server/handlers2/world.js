@@ -41,8 +41,8 @@ const { query } = require('../db');
 const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
-  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS, dropHit,
-  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
+  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
+  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF, GEAR_DROP_MULT,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
@@ -56,9 +56,6 @@ const _STICKER_IDS = new Set(STICKER_DEF.map(d => d.id));
 // and a rare box is worth real money on the market. V8's generator has a state
 // recoverable from a handful of outputs.
 const rand = () => require('crypto').randomInt(2 ** 30) / (2 ** 30);
-// Бросок дропа: шанс ×DROP_CHANCE_MULT (shared/definitions.js). Валюты
-// (Liberty, GRAM) и «оставить легендарку» на Троне идут через rand напрямую.
-const drop = chance => dropHit(chance, rand);
 
 const fail = (msg, code) => { throw Object.assign(new Error(msg), { userMessage: msg, code }); };
 
@@ -575,7 +572,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Монета удачи — в Мире и на Троне LIBERTY (все монстры Трона, не только
     // боссы), свой бросок поверх таблицы зоны (боссу — с тем же множителем,
     // что и вся его таблица).
-    if ((result.openWorld || result.dungeonBoss || result.throne) && drop((WORLD_CLOVER_CHANCE || 0) * worldMult)) {
+    if ((result.openWorld || result.dungeonBoss || result.throne) && rand() < (WORLD_CLOVER_CHANCE || 0) * worldMult) {
       const coin = CRAFT_MATS.find(m => m.id === 'clover_coin');
       if (coin) out.items.push({ id: coin.id, name: coin.name, rarity: coin.rarity, qty: 1 });
     }
@@ -591,7 +588,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
       if (star && qty > 0) out.items.push({ id: star.id, name: star.name, rarity: star.rarity, qty });
     }
     // Император LIBERTY (Трон) — часть уникального сета на 100%, не броском.
-    if ((result.dungeonBoss && drop(DUNGEON_BOSS_UNIQUE_SET_CHANCE || 0)) || result.epicBoss) {
+    if ((result.dungeonBoss && rand() < (DUNGEON_BOSS_UNIQUE_SET_CHANCE || 0) * GEAR_DROP_MULT) || result.epicBoss) {
       const pool = ITEM_DEF.filter(d => d.uniqueSet);
       if (pool.length) {
         const it = pool[Math.floor(rand() * pool.length)];
@@ -603,7 +600,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     if (result.openWorld && result.spot) {
       const sp = WORLD_SPOTS.find(x => x.id === result.spot);
       for (const cls of (sp && sp.scrolls) || []) {
-        if (!drop(WORLD_SCROLL_CHANCE || 0)) continue;
+        if (rand() >= (WORLD_SCROLL_CHANCE || 0)) continue;
         const sc = CRAFT_MATS.find(m => m.id === `dungeon_scroll_${cls}`);
         if (sc) out.items.push({ id: sc.id, name: sc.name, rarity: sc.rarity, qty: 1 });
       }
@@ -627,7 +624,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Руда — часть дропа: бонус к дропу ниже бросает её второй раз вместе с
     // таблицей зоны (rollOre там же), а не только таблицу.
     const rollOre = () => {
-      if (!drop(oreDropChance(result.rlvl) * dropMult)) return;
+      if (rand() >= oreDropChance(result.rlvl) * dropMult) return;
       const ore = CRAFT_MATS.find(m => m.id === 'ore_common');
       // Через ту же scratch-корзину и тот же список, что и остальная добыча:
       // дальше её разбирает репозиторий, и руда обязана проходить те же
@@ -657,7 +654,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
 
     if (result.isBoss && !result.farmZone2) {
       // crypto, not Math.random: a rare box is worth real money on the market.
-      const hit = drop;
+      const hit = chance => rand() < chance;
       if (hit(0.50)) { out.boxUncommon = 1; out.items.push({ id: 'box_uncommon', qty: 1 }); }
       if (hit(0.10)) { out.boxRare = 1;     out.items.push({ id: 'box_rare', qty: 1 }); }
       if (hit(0.10)) { out.normStone = 1;   out.items.push({ id: 'norm_stone', qty: 1 }); }

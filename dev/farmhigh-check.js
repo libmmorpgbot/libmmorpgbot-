@@ -45,7 +45,7 @@
 const {
   FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_SPECIES,
   FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_XP_MULT,
-  FARM_HIGH_GEAR_CHANCE, FARM_HIGH_LIBERTY_CHANCE, FARM_HIGH_NORM_STONE_CHANCE,
+  FARM_HIGH_GEAR_CHANCE, GEAR_DROP_MULT, FARM_HIGH_LIBERTY_CHANCE, FARM_HIGH_NORM_STONE_CHANCE,
   FARM_HIGH_BLESS_STONE_CHANCE, FARM_BLESS_STONE_CHANCE,
   FARM_HIGH_EPIC_RECIPE_CHANCE, FARM_HIGH_LEGENDARY_RECIPE_CHANCE,
   FARM_HIGH_SKILL_BOOK_CHANCE, FARM_HIGH_ADV_SKILL_BOOK_CHANCE, FARM_HIGH_PASSIVE_BOOK_CHANCE,
@@ -72,13 +72,9 @@ const pct = v => +(v * 100).toFixed(7);
 // Один бросок зоны при заданном значении Math.random(). Одно значение проходит
 // через ВСЕ ворота сразу, поэтому за раз срабатывает не одна категория — но
 // нам и нужно только «есть ли среди выпавшего вот эта».
-// v — в шкале ставок каталога: бросок сравнивается с ставкой ×DROP_CHANCE_MULT
-// (общий множитель дропа, shared/definitions.js), поэтому v переводится в ту же
-// шкалу, и пороги ниже по-прежнему проверяются на самих ставках.
-const { DROP_CHANCE_MULT } = require('../shared/definitions');
 function rollAt(eid, v) {
   const real = Math.random;
-  Math.random = () => v * DROP_CHANCE_MULT;
+  Math.random = () => v;
   try { return loot._rollFarmHighLoot([], eid); } finally { Math.random = real; }
 }
 // Ставка проверяется с двух сторон: чуть ниже — обязано выпасть, чуть выше —
@@ -165,7 +161,8 @@ head('и бросок идёт ИМЕННО по ним');
 
 const sp0 = FARM_HIGH_SPECIES[0];
 for (const rarity of Object.keys(FARM_HIGH_GEAR_CHANCE)) {
-  ok(gateHolds(sp0, FARM_HIGH_GEAR_CHANCE[rarity], hasGear(rarity)),
+  // снаряжение бросается со ставкой ×GEAR_DROP_MULT (shared/definitions.js)
+  ok(gateHolds(sp0, FARM_HIGH_GEAR_CHANCE[rarity] * GEAR_DROP_MULT, hasGear(rarity)),
     `снаряжение ${rarity} выпадает ровно на своём пороге`);
 }
 ok(gateHolds(sp0, FARM_HIGH_SKILL_BOOK_CHANCE, hasBook('skillKey')), 'книга 1-й профессии — на своём');
@@ -191,7 +188,7 @@ head('«раскидай дроп по разным монстрам»');
 
 // Пул делится, ставка — нет. Если бы делилась ставка, зона отдавала бы всё
 // вшестеро реже заказанного.
-const everyoneRolls = FARM_HIGH_SPECIES.every(sp => hasGear('epic')(rollAt(sp, FARM_HIGH_GEAR_CHANCE.epic * 0.999)));
+const everyoneRolls = FARM_HIGH_SPECIES.every(sp => hasGear('epic')(rollAt(sp, FARM_HIGH_GEAR_CHANCE.epic * GEAR_DROP_MULT * 0.999)));
 ok(everyoneRolls, 'epic-снаряжение роняет КАЖДЫЙ вид зоны — делится набор, а не шанс');
 
 const slotOf = id => (ITEM_DEF.find(d => d.id === id) || {}).slot;
