@@ -494,6 +494,18 @@ function dropGrowthLevel(lvl) {
 // before (each arm from 11 onward = one rarity tier).
 const COMMON_ITEM_MAX_LEVEL = 10;
 const BOSS_ITEM_DROP_MULT  = 20;
+// ── Общий множитель шансов дропа ────────────────────────────────────────────
+// «Во всех локациях снизь шансы в 2.5 раза на дроп» — владелец. Каждый бросок
+// предмета с монстра (снаряжение, материалы, камни, ключи, книги, рецепты,
+// руда, свитки, самоцветы и монета кодекса, боссовые сундуки) идёт с шансом
+// min(1, шанс) × DROP_CHANCE_MULT: сервер — dropHit ниже (server/game/loot.js,
+// server/handlers2/world.js, server/offline-farm.js), клиент — в таблицах дропа
+// (_pctSmall / _pctText, js/ui.js). Валюты (золото, Liberty, GRAM) и то, что
+// выдаётся без броска (звёздные осколки, часть сета с Императора), не задеты.
+const DROP_CHANCE_MULT = 1 / 2.5;
+function dropHit(chance, rnd) {
+  return rnd() < Math.min(1, chance) * DROP_CHANCE_MULT;
+}
 function itemRarityForLevel(lvl) {
   lvl = Math.max(1, lvl || 1);
   if (lvl <= COMMON_ITEM_MAX_LEVEL) return 'common';
@@ -6597,7 +6609,7 @@ if (typeof module !== 'undefined') module.exports = {
   SKINS, skinById, SKIN_RARITIES, SKIN_STATS, SKIN_STAR_MAX, SKIN_STAR_STEP, SKIN_DUP_REFUND, skinBonusFor, GACHA_BANNERS, GACHA_SALES, gachaSaleOf, gachaCost, SKIN_OTHER_CLASS_PCT, skinTotalBonus,
   WSKIN_KIND_OF_CLS, WSKIN_KIND_NAME, WSKIN_MODELS, WSKIN_FX, WSKINS, wskinById, SKIN_WEAPON, WSKIN_DUP_REFUND, WSKIN_STATS, wskinBonusFor, WSKIN_THEME_PASSIVE, WSKIN_KIND_PASSIVE, wskinPassiveIds, wskinPassivesOf, wskinPassiveBonus, WSKIN_PALETTES, wskinRecolorPx, wskinIconPath, skinVisual, parseSkinVisual,
   SKIN_SKILL_KEY, SKIN_SKILL_CLS, SKIN_SKILL_DEF, skinSkillDesc, skinSkillDefOf, skinSkillImg, SKIN_GRANT_LEVEL_BY_STARS, SKIN_GRANTS, skinGrantLevel, skinSkillOf, skinPassiveOf, skinPassiveBonus, anyPassiveDefById,
-  GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT,
+  GEM_CODEX, GEM_CODEX_KEY, GEM_CODEX_MAX, SNOW_CODEX_MAX, gemCodexEntry, gemCodexMax, gemCodexItem, gemCodexCount, gemCodexBonusFor, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_MOB_STAT_MULT, DROP_CHANCE_MULT, dropHit,
   PET_CRAFT_RECIPES, BUFF_POTION_CRAFT_RECIPES, MAT_UPGRADE_RECIPES,
   MAT_UPGRADE_MAX_BATCH,
   ADV_SKILL_BOOK_CRAFT, BOOK_EXCHANGE, isExchangeBook, bookExchangeTargets, advBooksForClass,

@@ -34,7 +34,7 @@ const {
   OFFLINE_FARM_MAX_HOURS, OFFLINE_FARM_FREE_HOURS, OFFLINE_FARM_MIN_SEC,
   offlineFarmLocations, offlineFarmLocation, offlineFarmRate,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonTicketPeriodOn,
-  FARM_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, GRAM_DROP_CHANCE, GRAM_PER_LEVEL,
+  FARM_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, GRAM_DROP_CHANCE, GRAM_PER_LEVEL, dropHit,
   clanBonusOf, oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, seasonDayKey,
 } = require('../shared/definitions');
 
@@ -233,7 +233,7 @@ function simulate(loc, snap, kills, bonus = {}) {
 
   const ore = _MAT_BY_ID.get('ore_common');
   const rollOre = (m) => {
-    if (ore && rand() < oreDropChance(m.rlvl)) push({ id: ore.id, name: ore.name, rarity: ore.rarity, qty: 1 });
+    if (ore && dropHit(oreDropChance(m.rlvl), rand)) push({ id: ore.id, name: ore.name, rarity: ore.rarity, qty: 1 });
   };
 
   let xp = 0, gold = 0, gram = 0;

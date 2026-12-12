@@ -72,9 +72,13 @@ const pct = v => +(v * 100).toFixed(7);
 // Один бросок зоны при заданном значении Math.random(). Одно значение проходит
 // через ВСЕ ворота сразу, поэтому за раз срабатывает не одна категория — но
 // нам и нужно только «есть ли среди выпавшего вот эта».
+// v — в шкале ставок каталога: бросок сравнивается с ставкой ×DROP_CHANCE_MULT
+// (общий множитель дропа, shared/definitions.js), поэтому v переводится в ту же
+// шкалу, и пороги ниже по-прежнему проверяются на самих ставках.
+const { DROP_CHANCE_MULT } = require('../shared/definitions');
 function rollAt(eid, v) {
   const real = Math.random;
-  Math.random = () => v;
+  Math.random = () => v * DROP_CHANCE_MULT;
   try { return loot._rollFarmHighLoot([], eid); } finally { Math.random = real; }
 }
 // Ставка проверяется с двух сторон: чуть ниже — обязано выпасть, чуть выше —
