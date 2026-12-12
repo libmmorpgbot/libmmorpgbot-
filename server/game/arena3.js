@@ -1,17 +1,66 @@
 'use strict';
-// 3v3 Arena (Арена 3х3) queue/deploy/eliminate, moved out of server/index.js
-// verbatim as a factory (createArena3(deps)) — same pattern as death-battle.js.
-// The cross-mode glue that reaches into this module's `_a3` state from outside
-// — _socketTid, _pvpFrozen, _pvpEliminate — lives in server/modes.js, since it
-// also reaches into Death Battle/race10/Fear/Coop state the same way. The
-// reconnect glue this header used to name (_reclaimQueues/_rekeyQueue) did not
-// survive the split of index.js and no longer exists; _a3Rekey below is what
-// covers this mode now.
+// ── Арена Хаоса: каждый сам за себя ─────────────────────────────────────────
+// Сменила арену 3х3 (решение владельца). Раз в день: регистрация 15:00–15:05
+// МСК, потом один бой на 5 минут. Этаж тот же (pvpArena) — поэтому
+// и внутренние имена прежние: _a3*, события arena3*, файл arena3.js. Снаружи
+// на это смотрят server/modes.js (_pvpFrozen/_pvpEliminate, удержание при
+// разрыве), handlers2/modes.js (запись, подбор бонусов, кто кого может бить),
+// handlers2/world.js (возврат после реконнекта) и соседние режимы (проверка
+// «уже в арене» через _a3.queue/_a3.teams).
+//
+// Как идёт матч:
+//   запись 15:00–15:05 МСК → закрылась, записалось не меньше
+//   CHAOS_MIN_PLAYERS → все записавшиеся, до CHAOS_MAX_PLAYERS, в лабиринт
+//   (generatePvpArena, server/game/dungeon.js), каждый в свой зал →
+//   CHAOS_FREEZE_MS стоят → CHAOS_ROUND_MS бой.
+//   Убийство — +1 очко убийце и строка в ленте убийств у всех участников.
+//   Убитый через CHAOS_RESPAWN_MS встаёт в самом дальнем от соперников зале и
+//   CHAOS_SPAWN_PROTECT_MS неуязвим (Room._pvpHurt), пока сам не ударит.
+//   Каждую минуту на полу появляются бонусы (CHAOS_BONUSES).
+//   Конец — места по убийствам (потом меньше смертей, потом кто раньше
+//   набрал), награды по местам (socket.data._a3GrantPlace, mode-rewards.js).
+//
+// Равные условия: на время боя у каждого статы его класса на одном уровне с
+// БМ ровно CHAOS_EQUAL_BM (chaosEqualStats, shared/definitions.js) — их ставит
+// Room.setChaosStats и держит лок, пока игрок на этаже.
 const {
   ARENA3_DAYS_MSK, ARENA3_HOURS_MSK, ARENA3_WINDOW_MS,
-  EVENT_NOTIFY_BEFORE_MS, nextEventStartAt,
+  EVENT_NOTIFY_BEFORE_MS, nextEventStartAt, SKILL_MAX_LEVEL,
+  CHAOS_MIN_PLAYERS, CHAOS_MAX_PLAYERS, CHAOS_FREEZE_MS, CHAOS_ROUND_MS,
+  CHAOS_RESPAWN_MS, CHAOS_SPAWN_PROTECT_MS,
+  CHAOS_BONUS_EVERY_MS, CHAOS_BONUS_PER_WAVE, CHAOS_BONUS_MAX, CHAOS_BONUS_PICK_R, CHAOS_BONUSES, CHAOS_BONUS_TYPES,
+  CHAOS_EQUAL_LEVEL, chaosEqualStats, CHAOS_PLACE_CHESTS, CHAOS_PART_NEXUM,
 } = require('../../shared/definitions');
 const { FLOOR_IDS } = require('../game/floors');
+
+// «Болванка» класса для равных условий: уровень CHAOS_EQUAL_LEVEL, все навыки
+// на максимуме во второй профессии, ни снаряжения, ни улучшений, ни пассивок,
+// ни кодекса, ни клана, ни зелий. stats.compute — чистая функция, базы не
+// трогает (тот же приём, что у «Опробовать персонажа», handlers2/trial.js).
+const _eqCache = new Map();
+function chaosStatsFor(type) {
+  if (_eqCache.has(type)) return _eqCache.get(type);
+  const stats = require('../db/repos/stats');
+  const keys = ['Q', 'W', 'E', 'R'];
+  const row = {
+    char_class: type, lvl: CHAOS_EQUAL_LEVEL, xp: 0, hp: 999999, codex: {}, buffs: {},
+    upg_atk: 0, upg_def: 0, upg_hp: 0, upg_atk_speed: 0,
+    upg_crit_chance: 0, upg_crit_power: 0, upg_hp_regen: 0,
+    upg_cp: 0, upg_xp: 0, upg_drop: 0,
+    equipped: [], passives: {},
+    skill_levels: Object.fromEntries(keys.map(k => [k, SKILL_MAX_LEVEL])),
+    adv_learned: Object.fromEntries(keys.map(k => [k, true])),
+    adv_active: Object.fromEntries(keys.map(k => [k, true])),
+    clan_level: 0,
+  };
+  const st = chaosEqualStats(stats.compute(row));
+  // Ни заимствованного навыка руны, ни навыка скина — пятый и шестой слот у
+  // всех пусты.
+  st.foreignSkill = null;
+  st.skinSkill = null;
+  _eqCache.set(type, st);
+  return st;
+}
 
 module.exports = function createArena3(deps) {
   const {
@@ -20,275 +69,235 @@ module.exports = function createArena3(deps) {
     DAILY_DUNGEON_ATTEMPTS, _arena3AttemptsLeft, _lockArena3Daily,
   } = deps;
 
-  // ── 3v3 Arena (Арена 3х3) ───────────────────────────────────────────────────
-  // Queue-driven team PvP: six players sign up, get split at random into two
-  // teams of three, and are dropped into the three-lane arena (see pvpArena in
-  // server/game/dungeon.js). Allies cannot damage each other; the team with
-  // anyone left standing wins. Unlike the death battle this has no scheduled
-  // slot — it fires whenever six people are waiting.
-  const ARENA3_TEAM_SIZE   = 3;
-  const ARENA3_NEEDED      = ARENA3_TEAM_SIZE * 2;
-  const ARENA3_MIN_LEVEL   = 15;
-  const ARENA3_FREEZE_MS   = 10 * 1000;   // shorter than the death battle's: six known players, no scatter to take in
-  const ARENA3_REWARD      = 10;          // Liberty (Nexum) per winner
-
-  // A real match clock now (it used to be a 30-minute operational guard only,
-  // back when the rules said a match ran until one side was wiped out however
-  // long that took). Counted from when the fight itself starts (_a3.fightAt),
-  // not from deploy — the freeze countdown doesn't eat into it. If nobody wipes
-  // the other team or drops their guard boss to 0 before this runs out, the
-  // match ends with no winner and no reward (see the wedged path in _a3Finish).
-  const ARENA3_ROUND_MS    = 3 * 60 * 1000;
+  // Прежние имена — их читают снаружи (handlers2/modes.js, routes/admin2.js).
+  const ARENA3_NEEDED    = CHAOS_MIN_PLAYERS;
+  const ARENA3_MIN_LEVEL = 15;
+  const ARENA3_FREEZE_MS = CHAOS_FREEZE_MS;
+  const ARENA3_ROUND_MS  = CHAOS_ROUND_MS;
+  const ARENA3_REWARD    = CHAOS_PART_NEXUM;
 
   const _a3 = {
-    phase: 'idle',       // 'idle' → 'reg' (21:00–22:00 MSK window) → 'idle'
-    queue: new Map(),   // socketId -> { name, lvl }
+    phase: 'idle',       // 'idle' → 'reg' (регистрация 15:00–15:05 МСК) → 'idle'
+    queue: new Map(),    // socketId -> { name, lvl, tid }
     live: false,
-    starting: false,    // guards the async attempt re-check inside _a3TryStart
-    teams: new Map(),   // socketId -> 'A' | 'B'
-    alive: new Map(),   // socketId -> { name, team }
-    names: new Map(),   // socketId -> name, kept for the result screen after elimination
+    starting: false,     // async-деплой в процессе — второй не начинается
+    // Участники идущего матча. teams — «кто в бою» (значение 'FFA'): по нему
+    // соседние режимы и handlers2 проверяют «уже в арене», поэтому имя прежнее.
+    teams: new Map(),
+    alive: new Map(),    // socketId -> { name } — на арене сейчас (мёртвый, ждущий возрождения, тоже)
+    names: new Map(),    // socketId -> name — для итога и ленты убийств
+    score: new Map(),    // socketId -> { name, kills, deaths, lastKillAt, left }
+    bonuses: new Map(),  // id -> { id, type, x, y }
+    bonusSeq: 0,
+    gatherAt: 0,         // когда кончится сбор (0 — сбора нет)
     fightAt: 0,
-    roundEndAt: 0,       // fightAt + ARENA3_ROUND_MS — pushed to clients so they can show a countdown
-    freezeTimer: null,
-    roundTimer: null,
+    roundEndAt: 0,
+    respawn: new Map(),  // socketId -> timer
+    gatherTimer: null, freezeTimer: null, roundTimer: null, bonusTimer: null,
     openTimer: null, closeTimer: null, notifyTimer: null,
   };
 
-  // Next scheduled window open, in UTC ms — every day, 21:00 Moscow. Same
-  // nextEventStartAt helper the death battle/world boss/race10 schedules use.
   function _a3NextOpenAt(from = Date.now()) {
     return nextEventStartAt(ARENA3_DAYS_MSK, ARENA3_HOURS_MSK, from);
   }
 
   function _a3PublicState() {
     return {
+      mode: 'chaos',
       phase:   _a3.phase,
       nextAt:  _a3NextOpenAt(),
       queued: _a3.queue.size,
       needed: ARENA3_NEEDED,
+      max: CHAOS_MAX_PLAYERS,
+      gatherAt: _a3.gatherAt,
       live: _a3.live,
+      liveCount: _a3.teams.size,
+      roundEndAt: _a3.live ? _a3.roundEndAt : 0,
       minLevel: ARENA3_MIN_LEVEL,
       reward: ARENA3_REWARD,
+      chests: CHAOS_PLACE_CHESTS,
+      roundMs: CHAOS_ROUND_MS,
       maxAttempts: DAILY_DUNGEON_ATTEMPTS,
     };
   }
 
-  // Only the people waiting or fighting care about this, so it goes to them
-  // rather than the whole floor.
+  // Всем — счётчик записавшихся меняется от чужих действий (см. прежний
+  // комментарий об «счётчик записанных неправильно считается»). Флаг
+  // registered — только тем, для кого он правда.
   function _a3Broadcast() {
     const st = _a3PublicState();
-    // To EVERYONE, not just to the queue and the players in a live match. The
-    // queue size is the one number on this panel that changes because of what
-    // other people do, and it was only ever pushed to people who had already
-    // signed up — so anyone sitting on the panel deciding whether to join saw
-    // whatever count happened to be in their last gameStart or arena3Sync and
-    // watched it never move. That is the "счётчик записанных неправильно
-    // считается" report: the figure was not wrong when it was sent, it was
-    // simply never sent again.
-    //
-    // Safe to send without a `registered` field: the client only overwrites its
-    // own flag when the field is actually present (see the arena3State handler,
-    // js/network.js), so a broadcast cannot un-register anybody. The per-socket
-    // push below is what carries the flag to the people it is true for.
     io.emit('arena3State', st);
     _a3.queue.forEach((_, sid) => io.to(sid).emit('arena3State', { ...st, registered: true }));
   }
 
-  // Arms the next daily window (21:00 MSK) plus its 30-minute warning. Called
-  // at boot and after every window closes — same shape as _race10Schedule.
+  // Всем участникам идущего матча.
+  function _a3Emit(ev, payload) {
+    _a3.teams.forEach((_, sid) => io.to(sid).emit(ev, payload));
+  }
+
   function _a3Schedule() {
     clearTimeout(_a3.openTimer);
     clearTimeout(_a3.notifyTimer);
     _a3.phase = 'idle';
     const openAt = _a3NextOpenAt();
     _a3.openTimer = safeTimeout('a3Open', () => _a3OpenWindow(openAt), Math.max(0, openAt - Date.now()));
-    // Сдвиг на длительность самого прохода. Telegram принимает около тридцати
-    // сообщений в секунду, и четыре тысячи адресатов — это больше двух минут:
-    // предупреждение «за 30 минут», отправленное ровно за тридцать, доходило до
-    // конца очереди за двадцать восемь. Начинаем раньше на столько, сколько
-    // проход занимает, — и последний получает свои тридцать.
+    // Предупреждение раньше на длительность самой рассылки (см. историю файла).
     const warnIn = openAt - EVENT_NOTIFY_BEFORE_MS - broadcastLeadMs() - Date.now();
     if (warnIn > 0) _a3.notifyTimer = safeTimeout('a3Notify', () => notifyEventSoon('a3', openAt), warnIn);
   }
 
-  // Opens the hour-long registration window. Like race10, the queue keeps
-  // trying for the whole hour — more than one match can fire if enough
-  // players keep signing up.
   function _a3OpenWindow(openAt) {
     _a3.phase = 'reg';
     notifyEventStarted('a3', openAt);
     clearTimeout(_a3.closeTimer);
     _a3.closeTimer = safeTimeout('a3Close', _a3CloseWindow, ARENA3_WINDOW_MS);
+    // gatherAt — когда закроется регистрация и начнётся бой (отсчёт в панели).
+    _a3.gatherAt = Date.now() + ARENA3_WINDOW_MS;
     _a3Broadcast();
-    _a3TryStartSafe();
   }
 
-  // Closes the window at 22:00 MSK. Anyone still only queued is bumped back to
-  // "not registered" — a match already under way keeps running on its own
-  // ARENA3_ROUND_MS clock regardless.
+  // 15:05 МСК: регистрация закрыта — один бой со всеми записавшимися. Не
+  // набралось CHAOS_MIN_PLAYERS — события сегодня нет. Кто не попал в бой
+  // (больше CHAOS_MAX_PLAYERS, ушёл со связи), снимается с записи.
   function _a3CloseWindow() {
     _a3.phase = 'idle';
-    [..._a3.queue.keys()].forEach(sid => {
-      io.to(sid).emit('arena3Registered', { registered: false });
-      io.to(sid).emit('arena3Error', { msg: 'Окно арены 3х3 закрылось — до встречи в 21:00' });
-    });
-    _a3.queue.clear();
-    _a3Schedule();
-    _a3Broadcast();
+    _a3CancelGather();
+    const ready = _a3Ready();
+    const leftovers = (msg) => {
+      [..._a3.queue.keys()].forEach(sid => {
+        io.to(sid).emit('arena3Registered', { registered: false });
+        io.to(sid).emit('arena3Error', { msg });
+      });
+      _a3.queue.clear();
+      _a3Schedule();
+      _a3Broadcast();
+    };
+    if (_a3.live || ready.length < ARENA3_NEEDED) {
+      leftovers(`Не набралось ${ARENA3_NEEDED} игроков — Арена Хаоса завтра в 15:00`);
+      return;
+    }
+    _a3Launch()
+      .catch(err => console.error('_a3Launch:', err))
+      .finally(() => leftovers('Мест на арене не хватило — до встречи завтра в 15:00'));
   }
 
+  // Заморозка перед боем — ни бить, ни получать (modes._pvpFrozen).
   function _a3Frozen(socketId) {
-    return _a3.live && Date.now() < _a3.fightAt && _a3.alive.has(socketId);
+    return _a3.live && Date.now() < _a3.fightAt && _a3.teams.has(socketId);
   }
-
-  // True only for two players on the SAME side of a running match — that is the
-  // one case where PvP has to be refused inside the arena.
-  function _a3Allies(a, b) {
-    if (!_a3.live) return false;
-    const ta = _a3.teams.get(a), tb = _a3.teams.get(b);
-    return !!ta && ta === tb;
-  }
-  // ...and this is the opposite: two players on OPPOSITE sides, who must be able
-  // to hit each other even if they share a party or a clan.
+  // Каждый сам за себя: союзников нет, а соперник — любой другой участник,
+  // даже из своей группы или клана.
+  function _a3Allies() { return false; }
   function _a3Enemies(a, b) {
-    if (!_a3.live) return false;
-    const ta = _a3.teams.get(a), tb = _a3.teams.get(b);
-    return !!ta && !!tb && ta !== tb;
+    return _a3.live && a !== b && _a3.teams.has(a) && _a3.teams.has(b);
   }
 
-  // _a3TryStart is async now (it re-checks daily attempts against the DB), and
-  // every caller fires it without waiting — this keeps a failed launch from
-  // surfacing as an unhandled rejection and taking the process down.
   function _a3TryStartSafe() { _a3TryStart().catch(err => console.error('_a3TryStart:', err)); }
 
-  async function _a3TryStart() {
-    // _a3.starting covers the await below: without it two callers could both
-    // pass the _a3.live check while the attempt re-check is in flight and
-    // deploy two matches into the one arena.
+  function _a3CancelGather() {
+    clearTimeout(_a3.gatherTimer);
+    _a3.gatherTimer = null;
+    _a3.gatherAt = 0;
+  }
+
+  // Кто из очереди ещё на связи и стоит в мире. Остальные выбывают из
+  // очереди сразу — иначе счётчик врал бы (см. историю файла).
+  function _a3Ready() {
+    const ready = [..._a3.queue.keys()].filter(sid =>
+      io.sockets.sockets.get(sid) && _findPlayerAnyFloor(sid));
+    const pruned = [..._a3.queue.keys()].filter(sid => !ready.includes(sid));
+    pruned.forEach(sid => _a3.queue.delete(sid));
+    if (pruned.length) _a3Broadcast();
+    return ready;
+  }
+
+  // Бой один в день и стартует только по закрытию регистрации
+  // (_a3CloseWindow). Запись и прочие места, что зовут это, ничего не
+  // запускают — функция оставлена ради прежних вызовов.
+  async function _a3TryStart() {}
+
+  async function _a3Launch() {
     if (_a3.live || _a3.starting) return;
     const room = getRoom(FLOOR_IDS.pvpArena);
     if (!room) return;
-    // Only entrants still connected and still standing in the world can be
-    // deployed; anyone else is dropped from the queue rather than counted.
-    // Registration never required being on any particular floor, so this
-    // checks wherever each one actually is, not just the hub.
-    const ready = [..._a3.queue.keys()].filter(sid =>
-      io.sockets.sockets.get(sid) && _findPlayerAnyFloor(sid));
-    const _pruned = [..._a3.queue.keys()].filter(sid => !ready.includes(sid));
-    _pruned.forEach(sid => _a3.queue.delete(sid));
-    // This dropped players from the queue silently — _a3PublicState().queued
-    // (a plain _a3.queue.size) kept reporting the pre-prune count to everyone
-    // still waiting until the next registration/unregistration happened to
-    // re-broadcast. That's exactly "показывает больше чем зарегистрировано":
-    // the count stays inflated by however many quietly disconnected, and if
-    // that's what pushed it over ARENA3_NEEDED, the match then also never
-    // starts — the ready count right below is the honest one, but nobody
-    // downstream saw it until someone else registered.
-    if (_pruned.length) _a3Broadcast();
-    if (ready.length < ARENA3_NEEDED) return;
-
+    const ready = _a3Ready();
+    if (ready.length < ARENA3_NEEDED) { _a3Broadcast(); return; }
     _a3.starting = true;
     try {
       await _a3Deploy(ready, room);
     } catch (err) {
-      // _a3.live встаёт в середине деплоя, до расстановки по базам. Если
-      // оттуда что-то бросит, арена остаётся «идущей» без единого участника и
-      // без таймеров, а каждый следующий запуск отбивается первой же строкой
-      // этой функции (`if (_a3.live ...) return`) — то есть режим не
-      // запустится больше никогда, до перезапуска процесса. Откатываем.
+      // _a3.live встаёт посреди деплоя — без отката режим не запустился бы
+      // больше никогда, до перезапуска (см. историю файла).
       console.error('_a3Deploy:', err);
-      if (!_a3.alive.size) _a3Rollback();
+      if (!_a3.teams.size) _a3Rollback();
     } finally {
       _a3.starting = false;
     }
   }
 
-  // Снимает признаки идущего боя, не трогая участников — общий хвост для
-  // отката сорвавшегося деплоя и для нормального финиша.
+  // Снимает признаки идущего боя и все его часы.
   function _a3Rollback() {
     _a3.live = false;
     _a3.fightAt = 0;
     _a3.roundEndAt = 0;
     clearTimeout(_a3.freezeTimer);
     clearTimeout(_a3.roundTimer);
+    clearInterval(_a3.bonusTimer);
+    _a3.bonusTimer = null;
+    for (const t of _a3.respawn.values()) clearTimeout(t);
+    _a3.respawn.clear();
+    _a3.bonuses.clear();
   }
 
-  async function _a3Deploy(ready, room) {
-    const picked = ready.slice(0, ARENA3_NEEDED);
+  function _a3Roster() {
+    return [..._a3.names.entries()].map(([id, name]) => ({ id, name }));
+  }
 
-    // Attempts are re-checked against fresh DB state right before launch, not
-    // just at sign-up: someone can burn their last attempt in another session
-    // while sitting in this queue. Anyone out of attempts is dropped and the
-    // launch is retried with whoever is left.
+  // Таблица мест: убийства ↓, смерти ↑, кто раньше набрал ↑.
+  function _a3Ranking() {
+    return [..._a3.score.entries()]
+      .map(([id, r]) => ({ id, ...r }))
+      .sort((a, b) => (b.kills - a.kills) || (a.deaths - b.deaths) || ((a.lastKillAt || Infinity) - (b.lastKillAt || Infinity)));
+  }
+  function _a3ScorePayload() {
+    return { table: _a3Ranking().filter(r => !r.left).map(r => ({ id: r.id, name: r.name, kills: r.kills, deaths: r.deaths })) };
+  }
+  function _a3PushScore() { _a3Emit('arena3Score', _a3ScorePayload()); }
+
+  async function _a3Deploy(ready, room) {
+    const picked = ready.slice(0, CHAOS_MAX_PLAYERS);
+
+    // Попытки — заново по базе прямо перед стартом (см. историю файла).
     const spent = await Promise.all(picked.map(sid => _arena3AttemptsLeft(sid)));
     const outOfAttempts = picked.filter((sid, i) => spent[i] <= 0);
+    outOfAttempts.forEach(sid => {
+      _a3.queue.delete(sid);
+      io.to(sid).emit('arena3Error', { msg: 'Попытка на арену сегодня уже потрачена' });
+      io.to(sid).emit('arena3Registered', { registered: false });
+    });
     if (outOfAttempts.length) {
-      outOfAttempts.forEach(sid => {
-        _a3.queue.delete(sid);
-        io.to(sid).emit('arena3Error', { msg: 'Попытки на арену на сегодня закончились' });
-        io.to(sid).emit('arena3Registered', { registered: false });
-      });
-      _a3Broadcast();
-      // Each pass removes at least one entrant, so this can't loop forever.
-      // Deferred so _a3.starting has been cleared by the caller's finally.
-      setImmediate(_a3TryStartSafe);
-      return;
+      const ok = new Set(picked.filter((sid, i) => spent[i] > 0));
+      picked.splice(0, picked.length, ...[...ok]);
+      if (picked.length < 2) { _a3Broadcast(); return; }
     }
-    // Fisher-Yates, so the split is genuinely random rather than "first three to
-    // press the button are one team".
-    for (let i = picked.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [picked[i], picked[j]] = [picked[j], picked[i]];
-    }
-    const teamA = picked.slice(0, ARENA3_TEAM_SIZE);
-    const teamB = picked.slice(ARENA3_TEAM_SIZE);
 
     _a3.live = true;
-    _a3.teams.clear(); _a3.alive.clear(); _a3.names.clear();
-    _a3.fightAt = Date.now() + ARENA3_FREEZE_MS;
-    _a3.roundEndAt = _a3.fightAt + ARENA3_ROUND_MS;
+    _a3.teams.clear(); _a3.alive.clear(); _a3.names.clear(); _a3.score.clear(); _a3.bonuses.clear();
+    _a3.fightAt = Date.now() + CHAOS_FREEZE_MS;
+    _a3.roundEndAt = _a3.fightAt + CHAOS_ROUND_MS;
 
-    // pvpArenaDeploy below needs everyone already present in room.players to
-    // lay out the two bases — force each entrant's own connection onto the
-    // pvpArena floor first (bypassing any gate: this is a matchmade deploy,
-    // not a walk-in, and there is none to bypass anyway — see _doEnterLocation).
-    //
-    // Each one is joined AT the base slot it is about to be given, not at the
-    // floor's default spawn. That default is the middle of the arena
-    // (generateArena3's `spawn` is the centre tile), and joining is also what
-    // builds gameStart — so gameStart went out saying "you are in the middle of
-    // the map", pvpArenaDeploy moved them to their base a moment later, and
-    // arena3Started reported the real spot. The client applies arena3Started
-    // immediately but defers gameStart behind the world-map fetch on a first
-    // visit to this floor, so the stale centre position won by arriving last
-    // and both teams appeared standing on each other in the middle. Exactly the
-    // Bloody Tower's bug, on a different floor.
-    //
-    // Indexed by how many have actually joined, not by position in the source
-    // list: pvpArenaDeploy indexes the array it RECEIVES, so a player who fails
-    // to join would otherwise shift everyone behind them onto a different slot
-    // than the one they were placed at.
-    const _ar = room.pvpArenaSlots();
-    const _joinTeam = (ids, spots) => {
-      const out = [];
-      ids.forEach(sid => {
-        const pos = (spots && spots.length) ? spots[out.length % spots.length] : undefined;
-        if (io.sockets.sockets.get(sid)?.data?._forceEnterLocation?.('pvpArena', { pos })) out.push(sid);
-      });
-      return out;
-    };
-    const joinedA = _joinTeam(teamA, _ar.teamA);
-    const joinedB = _joinTeam(teamB, _ar.teamB);
+    // Каждого — сразу в его зал, а не в середину карты: иначе gameStart (по
+    // дефолтному спавну) и arena3Started спорили бы о том, где он стоит
+    // (см. историю файла — «оба отряда в середине»).
+    const spots = room.pvpArenaSlots().teamA;
+    const joined = [];
+    picked.forEach(sid => {
+      const pos = spots.length ? spots[joined.length % spots.length] : undefined;
+      if (io.sockets.sockets.get(sid)?.data?._forceEnterLocation?.('pvpArena', { pos })) joined.push(sid);
+    });
+    const placed = room.pvpArenaDeploy(joined);
 
-    const placed = room.pvpArenaDeploy(joinedA, joinedB);
-    // ── попытка списывается ДО старта, и её ответ теперь читают ─────────────
-    // _lockArena3Daily — это takeAttempt (server/modes.js), условный UPDATE
-    // «...WHERE used < cap». Он возвращает false и когда попытки кончились, и
-    // когда база не ответила, — а звали его без await, ответ выбрасывали.
-    // Проверку _arena3AttemptsLeft выше отделяет от него минимум один await,
-    // то есть ровно тот зазор, ради которого она и написана, не закрывался
-    // ничем: гонка с другой сессией или блип базы = бесплатный бой, молча.
+    // Попытка списывается до старта, и ответ читается (см. историю файла).
     const charged = await Promise.all(placed.map(p => _lockArena3Daily(p.socketId)));
     const paid = placed.filter((_, i) => charged[i]);
     placed.filter((_, i) => !charged[i]).forEach(({ socketId }) => {
@@ -298,166 +307,210 @@ module.exports = function createArena3(deps) {
       io.to(socketId).emit('arena3Error', { msg: 'Не удалось списать попытку — бой не начат' });
     });
 
-    // Someone can vanish between the readiness filter above and the deploy, and
-    // now a failed charge lands here too. A side with nobody on it would never
-    // trigger the win check — no one is left to be killed — and with no match
-    // timer that would hold the arena until the round guard fired. Put everyone
-    // back and wait instead.
-    if (paid.filter(p => p.team === 'A').length === 0 ||
-        paid.filter(p => p.team === 'B').length === 0) {
+    // Драться одному не с кем — всех обратно, ждём дальше.
+    if (paid.length < 2) {
       paid.forEach(({ socketId }) => _returnToHub(socketId));
       _a3Rollback();
       _a3Broadcast();
-      // Очередь никуда не делась — без этого полный состав мог простоять до
-      // чьей-нибудь следующей регистрации. Так же, как ветка «кончились
-      // попытки» выше; отложено, чтобы _a3.starting успел сняться в finally.
       setImmediate(_a3TryStartSafe);
       return;
     }
-    paid.forEach(({ socketId, team }) => {
+
+    paid.forEach(({ socketId }) => {
       const name = _a3.queue.get(socketId)?.name || '?';
-      _a3.teams.set(socketId, team);
-      _a3.alive.set(socketId, { name, team });
+      _a3.teams.set(socketId, 'FFA');
+      _a3.alive.set(socketId, { name });
       _a3.names.set(socketId, name);
+      _a3.score.set(socketId, { name, kills: 0, deaths: 0, lastKillAt: 0, left: false });
       _a3.queue.delete(socketId);
-      // ── очков сезона арена 3х3 НЕ даёт ────────────────────────────────────
-      // Решение владельца. Здесь начислялись очки «за участие», ниже — «за
-      // победу»; оба вызова сняты. Сезон считает вещи, а не бои: заточку,
-      // сжигание, книги. Три на три от них не зависит и в зачёт не идёт.
-      //
-      // Строки оставлены пустыми намеренно — чтобы следующий читатель видел,
-      // что начисление отсюда УБРАЛИ, а не забыли добавить.
     });
-    // Rosters are only known once everyone is placed, so this is a second pass.
-    const roster = paid.map(p => ({ id: p.socketId, name: _a3.names.get(p.socketId), team: p.team }));
-    paid.forEach(({ socketId, x, y, hp, team }) => {
+    const roster = _a3Roster();
+    paid.forEach(({ socketId }) => {
+      const me = _a3EqualizeIn(room, socketId);
       io.to(socketId).emit('arena3Started', {
-        x, y, hp, team, fightAt: _a3.fightAt, roundEndAt: _a3.roundEndAt, roster,
+        mode: 'chaos', x: me.x, y: me.y, hp: me.hp, maxHp: me.maxHp, eq: me.eq,
+        fightAt: _a3.fightAt, roundEndAt: _a3.roundEndAt, roster,
+        bonuses: [], score: _a3ScorePayload(),
       });
-      logPlayer(_socketTid(socketId), _a3.names.get(socketId), 'arena3_start', { team });
+      logPlayer(_socketTid(socketId), _a3.names.get(socketId), 'arena3_start', { mode: 'chaos', players: paid.length });
     });
 
     clearTimeout(_a3.freezeTimer);
     _a3.freezeTimer = safeTimeout('a3Freeze', () => {
       if (!_a3.live) return;
-      _a3.alive.forEach((_, sid) => io.to(sid).emit('arena3Fight', { roundEndAt: _a3.roundEndAt }));
-    }, ARENA3_FREEZE_MS);
+      _a3Emit('arena3Fight', { roundEndAt: _a3.roundEndAt });
+      _a3SpawnBonuses();
+      clearInterval(_a3.bonusTimer);
+      _a3.bonusTimer = setInterval(() => { if (_a3.live) _a3SpawnBonuses(); }, CHAOS_BONUS_EVERY_MS);
+      if (_a3.bonusTimer.unref) _a3.bonusTimer.unref();
+    }, CHAOS_FREEZE_MS);
 
     clearTimeout(_a3.roundTimer);
-    _a3.roundTimer = safeTimeout('a3Round', () => _a3Finish(null, true), ARENA3_FREEZE_MS + ARENA3_ROUND_MS);
+    _a3.roundTimer = safeTimeout('a3Round', () => {
+      _a3Finish().catch(err => console.error('_a3Finish:', err));
+    }, CHAOS_FREEZE_MS + CHAOS_ROUND_MS);
     _a3Broadcast();
   }
 
-  // Knocks one player out. Safe to call for anyone not in a match — a normal PvP
-  // kill elsewhere, an unrelated disconnect — it returns immediately.
-  // killerSocketId (only set by an actual pvpAttack/pvpSkillAttack hit, see
-  // _pvpEliminate) records the kill/death pair; a monster/disconnect
-  // elimination leaves it undefined and records nothing.
-  function _a3Eliminate(socketId, killerSocketId) {
-    if (!_a3.live) return false;
-    const rec = _a3.alive.get(socketId);
-    if (!rec) return false;
-    _a3.alive.delete(socketId);
-    const spot = _returnToHub(socketId);
-    io.to(socketId).emit('arena3Eliminated', { x: spot?.x, y: spot?.y });
-    if (killerSocketId) {
-      const killerRec = _a3.alive.get(killerSocketId);
-      const victimTid = _socketTid(socketId), killerTid = _socketTid(killerSocketId);
-      if (victimTid) _recordPvpHistory(victimTid, 'death', 'arena3', killerRec?.name || null);
-      if (killerTid) _recordPvpHistory(killerTid, 'kill', 'arena3', rec?.name || null);
+  // Ставит участнику равные статы в комнате арены и полное здоровье.
+  // Возвращает то, что нужно его клиенту.
+  function _a3EqualizeIn(room, socketId) {
+    const p = room.players.get(socketId);
+    if (!p) return { x: 0, y: 0, hp: 0, maxHp: 0, eq: null };
+    const st = chaosStatsFor(p.type);
+    room.setChaosStats(socketId, st);
+    const maxHp = room._maxHpOf(p);
+    room.setPlayerHp(socketId, maxHp);
+    return {
+      x: p.x, y: p.y, hp: p.hp, maxHp,
+      // Клиенту — показать на своих панелях те же числа, что бьют.
+      eq: { level: st.level, atk: st.atk, def: st.def, maxHp: st.maxHp, critChance: st.critChance, critPower: st.critPower, atkSpeed: st.atkSpeed, bm: 30000 },
+    };
+  }
+
+  // ── бонусы на полу ───────────────────────────────────────────────────────
+  function _a3SpawnBonuses() {
+    const room = getRoom(FLOOR_IDS.pvpArena);
+    if (!room || !_a3.live) return;
+    const spots = room.pvpArenaSlots().teamA;
+    const taken = new Set([..._a3.bonuses.values()].map(b => b.x + ',' + b.y));
+    const free = spots.filter(sp => !taken.has(sp.x + ',' + sp.y));
+    const add = [];
+    for (let i = 0; i < CHAOS_BONUS_PER_WAVE && free.length && _a3.bonuses.size < CHAOS_BONUS_MAX; i++) {
+      const sp = free.splice(Math.floor(Math.random() * free.length), 1)[0];
+      const type = CHAOS_BONUS_TYPES[Math.floor(Math.random() * CHAOS_BONUS_TYPES.length)];
+      const b = { id: ++_a3.bonusSeq, type, x: sp.x, y: sp.y };
+      _a3.bonuses.set(b.id, b);
+      add.push(b);
     }
-    _a3AfterLoss();
+    if (add.length) _a3Emit('arena3Bonuses', { add, all: [..._a3.bonuses.values()] });
+  }
+
+  // Подбор — по позиции игрока на сервере, а не по слову клиента.
+  function _a3Pickup(socketId, bonusId) {
+    if (!_a3.live || Date.now() < _a3.fightAt || !_a3.alive.has(socketId)) return null;
+    const b = _a3.bonuses.get(Number(bonusId));
+    if (!b) return null;
+    const room = getRoom(FLOOR_IDS.pvpArena);
+    const p = room && room.players.get(socketId);
+    if (!p || p.hp <= 0) return null;
+    const r = CHAOS_BONUS_PICK_R + 30;   // запас на задержку пакета движения
+    if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 > r * r) return null;
+    _a3.bonuses.delete(b.id);
+    const def = CHAOS_BONUSES[b.type] || {};
+    const now = Date.now();
+    let until = 0;
+    if (b.type === 'heal') room.setPlayerHp(socketId, room._maxHpOf(p));
+    else {
+      until = now + (def.ms || 0);
+      if (b.type === 'rage') p._chaosRageUntil = until;
+      if (b.type === 'shield') p._chaosShieldUntil = until;
+      if (b.type === 'haste') p._chaosHasteUntil = until;
+    }
+    const name = _a3.names.get(socketId) || '?';
+    _a3Emit('arena3Bonuses', { remove: [b.id], by: name, type: b.type, byId: socketId });
+    io.to(socketId).emit('arena3BonusTaken', { type: b.type, until, ms: def.ms || 0 });
+    return b;
+  }
+
+  // ── смерть ───────────────────────────────────────────────────────────────
+  // Зовётся из modes._pvpEliminate на каждую смерть игрока где угодно и
+  // отвечает true, только если это участник идущего матча (тогда смерть —
+  // дело арены, а не открытого мира). Здесь смерть — не выбывание: очко
+  // убийце, строка в ленту, возрождение через CHAOS_RESPAWN_MS.
+  function _a3Eliminate(socketId, killerSocketId) {
+    if (!_a3.live || !_a3.alive.has(socketId)) return false;
+    if (_a3.respawn.has(socketId)) return true;   // уже мёртв, ждёт
+    const victim = _a3.score.get(socketId);
+    if (victim) victim.deaths++;
+    const killer = killerSocketId && killerSocketId !== socketId ? _a3.score.get(killerSocketId) : null;
+    if (killer && _a3.alive.has(killerSocketId)) {
+      killer.kills++;
+      killer.lastKillAt = Date.now();
+      const victimTid = _socketTid(socketId), killerTid = _socketTid(killerSocketId);
+      if (victimTid) _recordPvpHistory(victimTid, 'death', 'arena3', killer.name || null);
+      if (killerTid) _recordPvpHistory(killerTid, 'kill', 'arena3', (victim && victim.name) || null);
+    }
+    _a3Emit('arena3Kill', {
+      killer: killer ? killer.name : null, killerId: killer ? killerSocketId : null,
+      victim: (victim && victim.name) || '?', victimId: socketId,
+      kills: killer ? killer.kills : 0,
+    });
+    _a3PushScore();
+    io.to(socketId).emit('arena3Dead', { respawnAt: Date.now() + CHAOS_RESPAWN_MS, by: killer ? killer.name : null });
+    _a3ScheduleRespawn(socketId, CHAOS_RESPAWN_MS);
     return true;
   }
 
-  // Общий хвост выбывания — счёт обеим сторонам и проверка «одну из них
-  // вайпнули». Один на два вызывающих (_a3Eliminate и _a3ReleaseRun), потому
-  // что вторая копия этих двух десятков строк разошлась бы с первой ровно на
-  // том, ради чего её и копировали.
-  function _a3AfterLoss() {
-    const aliveA = [..._a3.alive.values()].filter(r => r.team === 'A').length;
-    const aliveB = [..._a3.alive.values()].filter(r => r.team === 'B').length;
-    // Sent relative to each recipient — "mine" is always their own side, so the
-    // client can always render itself as the blue half of the score and the
-    // opponent as the red half, regardless of which internal team (A/B) either
-    // side actually got assigned.
-    _a3.alive.forEach((_, sid) => {
-      const mine  = _a3.teams.get(sid) === 'A' ? aliveA : aliveB;
-      const enemy = _a3.teams.get(sid) === 'A' ? aliveB : aliveA;
-      io.to(sid).emit('arena3Score', { mine, enemy });
-    });
-    if (aliveA === 0 || aliveB === 0) {
-      // Финиш асинхронный (он ждёт выдачу наград), а зовут его отсюда
-      // синхронно — без catch отказ базы в награде дошёл бы до
-      // uncaughtException, то есть уронил бы сервер всем онлайн.
-      _a3Finish(aliveA === 0 && aliveB === 0 ? null : (aliveA === 0 ? 'B' : 'A'), false)
-        .catch(err => console.error('_a3Finish:', err));
-    }
+  function _a3ScheduleRespawn(socketId, ms) {
+    clearTimeout(_a3.respawn.get(socketId));
+    const timer = setTimeout(() => {
+      _a3.respawn.delete(socketId);
+      if (!_a3.live || !_a3.alive.has(socketId)) return;
+      const room = getRoom(FLOOR_IDS.pvpArena);
+      const r = room && room.chaosRespawn(socketId, CHAOS_SPAWN_PROTECT_MS);
+      if (!r) return;
+      io.to(socketId).emit('arena3Respawn', { ...r, protectMs: CHAOS_SPAWN_PROTECT_MS });
+    }, ms);
+    if (timer.unref) timer.unref();
+    _a3.respawn.set(socketId, timer);
   }
 
-  // Ушёл из боя сам — камнем телепорта или переходом в другую локацию (см.
-  // modes.leaveInstanceFloor, откуда это и зовётся). Такого выхода для арены
-  // не существовало вовсе, и стоил он дороже, чем в башне: ушедший оставался в
-  // _a3.alive, его сторону становилось невозможно вайпнуть, победа по
-  // элиминации — недостижима, и бой обязан был домотать все три минуты до
-  // 'wedged', без награды вообще никому. Один человек камнем телепорта ломал
-  // бой пятерым.
-  //
-  // Уход — это отказ от боя, а не смерть в нём: запись выбрасывается и из
-  // teams с names тоже, так что ни награды за победу своей стороны, ни строки
-  // результата ушедший не получает. Перемещать его отсюда нельзя — функция
-  // работает из середины уже идущего перехода между этажами, и уносит его сам
-  // вызывающий; остальных _a3Finish ниже отправляет домой как обычно.
-  function _a3ReleaseRun(socketId) {
-    if (!_a3.alive.has(socketId)) return false;
+  // Ушёл из боя совсем — камнем телепорта, переходом или не вернулся после
+  // разрыва. Очки в таблице остаются (их видят остальные), но место и
+  // награда — только тем, кто достоял до конца.
+  function _a3Drop(socketId) {
+    if (!_a3.teams.has(socketId)) return false;
+    clearTimeout(_a3.respawn.get(socketId));
+    _a3.respawn.delete(socketId);
     _a3.alive.delete(socketId);
     _a3.teams.delete(socketId);
-    _a3.names.delete(socketId);
-    io.to(socketId).emit('arena3Eliminated', {});
-    _a3AfterLoss();
+    const sc = _a3.score.get(socketId);
+    if (sc) sc.left = true;
+    _a3PushScore();
+    // Остался один — драться не с кем, матч заканчивается.
+    if (_a3.live && _a3.teams.size < 2) _a3Finish().catch(err => console.error('_a3Finish:', err));
     return true;
   }
 
-  // Реконнект под новым socket id, пока старая запись ещё не убрана — то же
-  // самое, что _race10Rekey делает для башни. Для арены этого не было вообще
-  // (_reclaimQueues/_rekeyQueue, на которые ссылается шапка этого файла, не
-  // пережили распил index.js и не существуют), поэтому реконнект во время
-  // окна регистрации молча терял запись, а мёртвый socketId висел в очереди и
-  // завышал счётчик «записалось» до ближайшего _a3TryStart — это и есть
-  // «показывает больше чем зарегистрировано» с другой стороны.
-  // ── переподключение посреди боя ───────────────────────────────────────
-  // Раньше разрыв соединения был выбыванием на месте: свернул Телеграм,
-  // погас экран — и команда осталась вдвоём. Теперь место держится
-  // A3_RECONNECT_GRACE_MS (столько же, сколько у Башни, турнира, Страха и
-  // группы): вернулся — _a3ResumeOnLogin переносит запись на новый сокет, и
-  // _resumeArena3Match (handlers2/world.js) ставит обратно на базу команды;
-  // не вернулся — выбывает, как раньше.
+  // Из modes.leaveInstanceFloor: игрок уже уходит с этажа сам, переносить его
+  // отсюда нельзя (см. историю файла).
+  function _a3ReleaseRun(socketId) {
+    if (!_a3.teams.has(socketId)) return false;
+    io.to(socketId).emit('arena3Eliminated', {});
+    return _a3Drop(socketId);
+  }
+
+  // ── разрыв связи посреди боя ─────────────────────────────────────────────
+  // Место держится A3_RECONNECT_GRACE_MS: вернулся — _a3ResumeOnLogin, и
+  // handlers2/world.js ставит его в зал заново; нет — выбывает.
   const A3_RECONNECT_GRACE_MS = 45000;
   const _a3Held = new Map();   // telegramId -> { oldSid, timer }
   function _a3HoldOnDisconnect(socketId, telegramId) {
-    if (!_a3.live || !_a3.alive.has(socketId)) return false;
-    if (telegramId == null) return _a3Eliminate(socketId);
+    if (!_a3.live || !_a3.teams.has(socketId)) return false;
+    if (telegramId == null) return _a3Drop(socketId);
     const tid = String(telegramId);
     const prior = _a3Held.get(tid);
     if (prior) clearTimeout(prior.timer);
+    clearTimeout(_a3.respawn.get(socketId));
+    _a3.respawn.delete(socketId);
     const timer = setTimeout(() => {
       const h = _a3Held.get(tid);
       if (!h || h.oldSid !== socketId) return;
       _a3Held.delete(tid);
-      _a3Eliminate(socketId);
+      _a3Drop(socketId);
     }, A3_RECONNECT_GRACE_MS);
     if (timer.unref) timer.unref();
     _a3Held.set(tid, { oldSid: socketId, timer });
     return true;
   }
-  // true — бой ждал этого игрока, запись уже на newSid.
   function _a3ResumeOnLogin(telegramId, newSid) {
     if (telegramId == null) return false;
     const h = _a3Held.get(String(telegramId));
     if (!h) return false;
     clearTimeout(h.timer);
     _a3Held.delete(String(telegramId));
-    if (!_a3.live || !_a3.alive.has(h.oldSid)) return false;
+    if (!_a3.live || !_a3.teams.has(h.oldSid)) return false;
     _a3Rekey(h.oldSid, newSid);
     return true;
   }
@@ -466,85 +519,69 @@ module.exports = function createArena3(deps) {
     _a3Held.clear();
   }
 
-  function _a3Rekey(oldSocketId, newSocketId) {
-    if (oldSocketId === newSocketId) return;
-    if (_a3.queue.has(oldSocketId)) {
-      _a3.queue.set(newSocketId, _a3.queue.get(oldSocketId));
-      _a3.queue.delete(oldSocketId);
-    }
-    const entry = _a3.alive.get(oldSocketId);
-    if (_a3.teams.has(oldSocketId)) {
-      _a3.teams.set(newSocketId, _a3.teams.get(oldSocketId));
-      _a3.teams.delete(oldSocketId);
-    }
-    if (_a3.names.has(oldSocketId)) {
-      _a3.names.set(newSocketId, _a3.names.get(oldSocketId));
-      _a3.names.delete(oldSocketId);
-    }
-    if (!entry) return;
-    _a3.alive.delete(oldSocketId);
-    _a3.alive.set(newSocketId, entry);
+  // Вернувшийся после разрыва уже на этаже арены (handlers2/world.js сделал
+  // forceFloor) — равные статы заново (запись в комнате новая) и в зал.
+  function _a3ResumePlace(socketId) {
+    const room = getRoom(FLOOR_IDS.pvpArena);
+    if (!room || !_a3.live || !_a3.teams.has(socketId)) return null;
+    const { eq } = _a3EqualizeIn(room, socketId);
+    const r = room.chaosRespawn(socketId, CHAOS_SPAWN_PROTECT_MS);
+    return r && { ...r, eq };
   }
 
-  async function _a3Finish(winner, wedged) {
+  function _a3Rekey(oldSocketId, newSocketId) {
+    if (oldSocketId === newSocketId) return;
+    for (const m of [_a3.queue, _a3.teams, _a3.names, _a3.alive, _a3.score]) {
+      if (m.has(oldSocketId)) { m.set(newSocketId, m.get(oldSocketId)); m.delete(oldSocketId); }
+    }
+    if (_a3.respawn.has(oldSocketId)) {
+      clearTimeout(_a3.respawn.get(oldSocketId));
+      _a3.respawn.delete(oldSocketId);
+    }
+  }
+
+  // ── конец матча ──────────────────────────────────────────────────────────
+  async function _a3Finish() {
     if (!_a3.live) return;
-    // Кто на удержании — тому итог и награда при входе (не сейчас: соединения нет).
     const heldTid = new Map([..._a3Held].map(([tid, h]) => [h.oldSid, tid]));
     _a3DropHeld();
     _a3Rollback();
-    // The match is decided by wiping the other side — there are no guard
-    // bosses to knock down as a shortcut any more, so this needs nothing torn
-    // down between rounds.
-    // ── снимки и очистка ДО расселения, и это обязательный порядок ──────────
-    // _returnToHub уводит игрока через forceFloor, а тот зовёт
-    // modes.leaveInstanceFloor — то есть _a3ReleaseRun, который честно
-    // выбрасывает уходящего из alive/teams/names. Для финиша это не
-    // «ушёл сам»: снимаем копии и чистим карты здесь, а по дороге домой
-    // Release уже ничего не найдёт и станет no-op. Обратный порядок стоил бы
-    // победителям их награды, а всем остальным — экрана результата.
-    const survivors = [..._a3.alive.keys()];
-    const teams = new Map(_a3.teams);
-    const names = new Map(_a3.names);
-    _a3.teams.clear(); _a3.alive.clear(); _a3.names.clear();
-    // Everyone still standing goes home too — the match is over for them as
-    // well, they just didn't die to get there.
-    survivors.forEach(sid => _returnToHub(sid));
+    // Снимки и очистка ДО расселения: _returnToHub зовёт leaveInstanceFloor →
+    // _a3ReleaseRun, и он не должен счесть финиш уходом (см. историю файла).
+    const ranking = _a3Ranking().filter(r => !r.left && _a3.teams.has(r.id));
+    const total = ranking.length;
+    const table = ranking.slice(0, 10).map(r => ({ name: r.name, kills: r.kills, deaths: r.deaths }));
+    const everyone = [..._a3.teams.keys()];
+    _a3.teams.clear(); _a3.alive.clear(); _a3.names.clear(); _a3.score.clear();
+    everyone.forEach(sid => _returnToHub(sid));
 
-    for (const [sid, team] of teams) {
-      const won = !!winner && team === winner;
-      const s = io.sockets.sockets.get(sid);
-      if (!s && heldTid.has(sid)) {
-        require('../modes').modes.queuePendingReward(heldTid.get(sid),
-          won ? { kind: 'arena3', result: { won, winner, wedged: !!wedged, team } } : null);
+    for (let i = 0; i < ranking.length; i++) {
+      const r = ranking[i];
+      const place = i + 1;
+      const result = { mode: 'chaos', place, total, kills: r.kills, deaths: r.deaths, table };
+      const s = io.sockets.sockets.get(r.id);
+      if (!s && heldTid.has(r.id)) {
+        require('../modes').modes.queuePendingReward(heldTid.get(r.id), { kind: 'arena3', result });
+        continue;
       }
-      let reward = 0;
-      if (won && s?.data?._a3GrantWin) {
-        reward = await s.data._a3GrantWin();
-      }
-      // Every player on the winning side gets the full amount — it is a team
-      // result, not a pot split three ways.
-      // Очков за победу тоже нет — см. выше.
-      io.to(sid).emit('arena3Result', { won, winner, wedged: !!wedged, reward, team });
-      logPlayer(_socketTid(sid), names.get(sid), 'arena3_end',
-        { team, result: winner ? (won ? 'win' : 'lose') : (wedged ? 'wedged' : 'draw'), reward });
-      // Team result, independent of whether this player personally got
-      // eliminated mid-match (already its own 'death' row from _a3Eliminate if
-      // so) — a wedged/no-winner match records neither.
-      if (winner) {
-        const tid = _socketTid(sid);
-        if (tid) _recordPvpHistory(tid, won ? 'win' : 'lose', 'arena3', null);
-      }
+      let reward = { chest: null, nexum: 0 };
+      if (s?.data?._a3GrantPlace) reward = await s.data._a3GrantPlace(place, r.kills);
+      io.to(r.id).emit('arena3Result', { ...result, reward });
+      logPlayer(_socketTid(r.id), r.name, 'arena3_end', { mode: 'chaos', place, total, kills: r.kills, deaths: r.deaths, reward });
+      const tid = _socketTid(r.id);
+      if (tid) _recordPvpHistory(tid, place === 1 ? 'win' : 'lose', 'arena3', null);
     }
     _a3Broadcast();
-    // A queue that filled up while this match ran starts the next one straight
-    // away rather than waiting for someone to press register again.
     _a3TryStartSafe();
   }
 
   return {
-    ARENA3_TEAM_SIZE, ARENA3_NEEDED, ARENA3_MIN_LEVEL, ARENA3_FREEZE_MS, ARENA3_REWARD, ARENA3_ROUND_MS,
+    ARENA3_NEEDED, ARENA3_MIN_LEVEL, ARENA3_FREEZE_MS, ARENA3_REWARD, ARENA3_ROUND_MS,
     _a3, _a3NextOpenAt, _a3PublicState, _a3Broadcast, _a3Schedule, _a3OpenWindow, _a3CloseWindow,
     _a3Frozen, _a3Allies, _a3Enemies, _a3TryStartSafe, _a3TryStart, _a3Deploy, _a3Eliminate, _a3Finish,
-    _a3ReleaseRun, _a3Rekey, _a3HoldOnDisconnect, _a3ResumeOnLogin,
+    _a3ReleaseRun, _a3Rekey, _a3HoldOnDisconnect, _a3ResumeOnLogin, _a3ResumePlace, _a3Pickup,
+    _a3ScorePayload, chaosStatsFor,
   };
 };
+
+module.exports.chaosStatsFor = chaosStatsFor;

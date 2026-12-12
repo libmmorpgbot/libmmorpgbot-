@@ -58,22 +58,19 @@ const HUB_X0 = MARGIN, HUB_Y0 = MARGIN;
 // across) has room to be kited and its 62 loot piles still land well inside
 // the walls.
 const ARENA = 40;
-// ── 3v3 PvP arena ───────────────────────────────────────────────────────────
-// Its own floor now (generatePvpArena, below). Two team bases facing each
-// other across a single central corridor — one lane, so both teams meet
-// head-on instead of splitting into side skirmishes. Sealed off the same way
-// every other special zone is: the only way in is being placed there by the
-// match, and the only way out is dying or the match ending. Players only —
-// the match is decided by wiping the other side, with nothing else on the
-// floor to hit.
-const A3_W = 60, A3_H = 27;
-const A3_BASE_W = 10;                       // depth of each team's starting box
-const A3_LANE_YS = [13];                    // single corridor row, relative to the floor's own Y0
-// Spawn rows are kept separate from the (now singular) lane row so a team's
-// 3 players still land on 3 distinct tiles inside their own base instead of
-// stacking on the one lane spawn.
-const A3_SPAWN_YS = [4, 13, 22];
-const A3_LANE_HW = 1;                       // half-width: 3 tiles for the corridor
+// ── Арена Хаоса (каждый сам за себя) ────────────────────────────────────────
+// Свой этаж (generatePvpArena, ниже). Лабиринт: сетка CHAOS_GRID × CHAOS_GRID
+// залов, связанных коридорами в три клетки. Связи — случайное остовное дерево
+// (до любого зала можно дойти) плюс CHAOS_EXTRA_LINKS лишних проходов, чтобы
+// были обходы и засады. Залы разного размера, в больших — колонны-укрытия.
+// «Нужно искать друг друга»: из зала видно только его и вход в коридоры.
+// Карта одна и та же при каждом запуске (seededRng с постоянным зерном): так
+// её можно заранее отрендерить, как прочие локации (js/loc-bake.js).
+const CHAOS_GRID = 6;            // залов по стороне
+const CHAOS_CELL = 13;           // клеток на зал вместе с его коридорами
+const CHAOS_ROOM_MIN = 7, CHAOS_ROOM_MAX = 10;
+const CHAOS_EXTRA_LINKS = 9;
+const CHAOS_SEED = 0x0c4a05;
 
 // ── Турнир (32-player double elimination tournament) ────────────────────────
 // One private 1v1 pit per match now (generateTournamentPit, below), same
@@ -1393,39 +1390,85 @@ function generateArena() {
 // set back inside each base so a match never starts with the two teams
 // already in contact.
 function generatePvpArena() {
-  const w = A3_W + MARGIN * 2, h = A3_H + MARGIN * 2;
+  const rng = seededRng(CHAOS_SEED);
+  const N = CHAOS_GRID, C = CHAOS_CELL;
+  const w = N * C + MARGIN * 2, h = N * C + MARGIN * 2;
   const grid = Array.from({ length: h }, () => new Array(w).fill(WALL));
-  function inBounds(gx, gy) { return gx >= 0 && gx < w && gy >= 0 && gy < h; }
-  function paintFloor(gx, gy) { if (inBounds(gx, gy)) grid[gy][gx] = FLOOR; }
-  function paintRect(x0, y0, x1, y1) {
-    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) paintFloor(gx, gy);
+  const paint = (x0, y0, x1, y1, v = FLOOR) => {
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+      if (gx > 0 && gy > 0 && gx < w - 1 && gy < h - 1) grid[gy][gx] = v;
+    }
+  };
+
+  // Залы: квадрат случайного размера в центре своей ячейки.
+  const cells = [];
+  for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) {
+    const size = CHAOS_ROOM_MIN + Math.floor(rng() * (CHAOS_ROOM_MAX - CHAOS_ROOM_MIN + 1));
+    const ox = MARGIN + cx * C + Math.floor((C - size) / 2);
+    const oy = MARGIN + cy * C + Math.floor((C - size) / 2);
+    cells.push({ cx, cy, x: ox, y: oy, size, mx: ox + (size >> 1), my: oy + (size >> 1) });
+  }
+  const at = (cx, cy) => cells[cy * N + cx];
+
+  // Остовное дерево — обход в глубину со случайным порядком соседей.
+  const links = new Set();
+  const key = (a, b) => (a < b ? a + ':' + b : b + ':' + a);
+  const seen = new Set([0]);
+  const stack = [0];
+  while (stack.length) {
+    const i = stack[stack.length - 1];
+    const c = cells[i];
+    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .map(([dx, dy]) => [c.cx + dx, c.cy + dy])
+      .filter(([x, y]) => x >= 0 && y >= 0 && x < N && y < N)
+      .map(([x, y]) => y * N + x)
+      .filter(j => !seen.has(j));
+    if (!nb.length) { stack.pop(); continue; }
+    const j = nb[Math.floor(rng() * nb.length)];
+    seen.add(j); links.add(key(i, j)); stack.push(j);
+  }
+  // Лишние проходы — обходные пути.
+  for (let k = 0, tries = 0; k < CHAOS_EXTRA_LINKS && tries < 500; tries++) {
+    const i = Math.floor(rng() * cells.length), c = cells[i];
+    const [dx, dy] = rng() < 0.5 ? [1, 0] : [0, 1];
+    if (c.cx + dx >= N || c.cy + dy >= N) continue;
+    const kk = key(i, (c.cy + dy) * N + c.cx + dx);
+    if (links.has(kk)) continue;
+    links.add(kk); k++;
   }
 
-  const X0 = MARGIN, Y0 = MARGIN;
-  const a3 = {
-    x: X0, y: Y0, size: A3_W,
-    cx: X0 + Math.floor(A3_W / 2), cy: Y0 + Math.floor(A3_H / 2),
-    isPvpArena: true,
-  };
-  paintRect(X0, Y0, X0 + A3_BASE_W - 1, Y0 + A3_H - 1);                       // left base
-  paintRect(X0 + A3_W - A3_BASE_W, Y0, X0 + A3_W - 1, Y0 + A3_H - 1);         // right base
-  A3_LANE_YS.forEach(dy => {
-    const cy = Y0 + dy;
-    paintRect(X0 + A3_BASE_W, cy - A3_LANE_HW, X0 + A3_W - A3_BASE_W - 1, cy + A3_LANE_HW);
-  });
+  // Коридоры (3 клетки) — от середины зала до середины соседа, с изломом
+  // посередине, если залы не на одной линии.
+  for (const kk of links) {
+    const [i, j] = kk.split(':').map(Number);
+    const a = cells[i], b = cells[j];
+    if (a.cy === b.cy) {
+      const y = Math.round((a.my + b.my) / 2);
+      paint(Math.min(a.mx, b.mx), y - 1, Math.max(a.mx, b.mx), y + 1);
+    } else {
+      const x = Math.round((a.mx + b.mx) / 2);
+      paint(x - 1, Math.min(a.my, b.my), x + 1, Math.max(a.my, b.my));
+    }
+  }
+  for (const c of cells) paint(c.x, c.y, c.x + c.size - 1, c.y + c.size - 1);
 
+  // Колонны 2×2 в углах больших залов — укрытия. Середина зала свободна:
+  // там встают игроки и лежат бонусы.
+  for (const c of cells) {
+    if (c.size < 9 || rng() < 0.35) continue;
+    const o = 2, e = c.size - 4;
+    for (const [px, py] of [[o, o], [e, o], [o, e], [e, e]]) paint(c.x + px, c.y + py, c.x + px + 1, c.y + py + 1, WALL);
+  }
+
+  const center = at(N >> 1, N >> 1);
+  const px = (tx) => tx * TILE + TILE / 2;
+  // Точки появления и бонусов — середины залов (они всегда пол).
+  const spots = cells.map(c => ({ x: px(c.mx), y: px(c.my) }));
   return {
-    grid, rooms: [a3], w, h,
-    spawn: { x: a3.cx * TILE + TILE / 2, y: a3.cy * TILE + TILE / 2 },
-    pvpArena: {
-      cx: a3.cx * TILE + TILE / 2, cy: a3.cy * TILE + TILE / 2,
-      teamA: A3_SPAWN_YS.map(dy => ({
-        x: (X0 + 4) * TILE + TILE / 2, y: (Y0 + dy) * TILE + TILE / 2,
-      })),
-      teamB: A3_SPAWN_YS.map(dy => ({
-        x: (X0 + A3_W - 5) * TILE + TILE / 2, y: (Y0 + dy) * TILE + TILE / 2,
-      })),
-    },
+    grid, w, h,
+    rooms: cells.map(c => ({ x: c.x, y: c.y, size: c.size, cx: c.mx, cy: c.my, isPvpArena: true })),
+    spawn: { x: px(center.mx), y: px(center.my) },
+    pvpArena: { cx: px(center.mx), cy: px(center.my), spots, teamA: spots, teamB: [] },
     enemies: [],
   };
 }

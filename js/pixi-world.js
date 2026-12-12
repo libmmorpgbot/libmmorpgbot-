@@ -2021,6 +2021,7 @@ const _WD_RARITY_HEX = {
   common: 0x9aa0a6, uncommon: 0x6fc46f, rare: 0x5aa8e6, epic: 0xb06fe0, legendary: 0xe0a24a,
 };
 function _drawWorldDrops(ts) {
+  _drawChaosBonuses(ts);
   if (!worldDrops || !worldDrops.size) return;
   const s = Math.sin(ts * 0.0054);
   const bob = s * 3;
@@ -2037,6 +2038,23 @@ function _drawWorldDrops(ts) {
     _dropSprite(_texGlow, d.x, y, 46, col, a * 0.30);
     _dropSprite(_texGemFill, d.x, y, 18, col, a * 0.9);
     _dropSprite(_texGemEdge, d.x, y, 18, 0xffffff, a * 0.55);
+  });
+}
+
+// Бонусы Арены Хаоса (js/chaos.js): пульсирующий ореол цвета бонуса и
+// камень в середине — видно издалека в тёмном лабиринте.
+function _drawChaosBonuses(ts) {
+  if (typeof _chaosBonuses === 'undefined' || !_chaosBonuses.size) return;
+  const s = Math.sin(ts * 0.006);
+  _chaosBonuses.forEach(b => {
+    if (b.x < _vL || b.x > _vR || b.y < _vT || b.y > _vB) return;
+    const def = (typeof CHAOS_BONUSES !== 'undefined' && CHAOS_BONUSES[b.type]) || {};
+    const col = parseInt(String(def.color || '#ffffff').slice(1), 16);
+    const y = b.y + s * 4;
+    _dropSprite(_texGlow, b.x, b.y, 90 + s * 12, col, 0.45);
+    _dropSprite(_texGlow, b.x, y, 40, 0xffffff, 0.35);
+    _dropSprite(_texGemFill, b.x, y, 26, col, 0.95);
+    _dropSprite(_texGemEdge, b.x, y, 26, 0xffffff, 0.7);
   });
 }
 

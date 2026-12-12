@@ -61,7 +61,8 @@ const BANNED = ['artifact', 'cloak', 'pet', 'wings'];
   const { id } = await tx(t => players.ensure(t, `${TAG}-a`, `${TAG}_игрок`));
   made.push(id);
 
-  for (const box of BOX_DEF) {
+  // Сундуки Арены Хаоса (contents) — без случайного предмета, их проверяет chaos-check.
+  for (const box of BOX_DEF.filter(b => !b.contents)) {
     const seen = new Map();
     const bad = new Set();
     for (let i = 0; i < OPENS; i++) {

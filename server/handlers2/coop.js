@@ -122,7 +122,7 @@ module.exports = function registerCoopFarm2(s, safeOn, deps) {
       // а «Возродиться» потом отправляет в зал посреди забега.
       if (cp.hp <= 0) return s.socket.emit('coopError', { msg: 'Сначала возродитесь' });
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('coopError', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('coopError', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('coopError', { msg: 'Вы сейчас в Кровавой Башне' });
@@ -182,7 +182,7 @@ module.exports = function registerCoopFarm2(s, safeOn, deps) {
       // а «Возродиться» потом отправляет в зал посреди забега.
       if (cp.hp <= 0) return s.socket.emit('coopError', { msg: 'Сначала возродитесь' });
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('coopError', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('coopError', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('coopError', { msg: 'Вы сейчас в Кровавой Башне' });
@@ -555,7 +555,7 @@ module.exports = function registerCoopFarm2(s, safeOn, deps) {
       const cp = s.room.players.get(s.socket.id);
       if (!cp) return s.socket.emit('farm2Error', { msg: 'Выберите персонажа' });
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('farm2Error', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('farm2Error', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('farm2Error', { msg: 'Вы сейчас в Кровавой Башне' });
@@ -591,7 +591,7 @@ module.exports = function registerCoopFarm2(s, safeOn, deps) {
       const cp = s.room.players.get(s.socket.id);
       if (!cp) return s.socket.emit('farm2Error', { msg: 'Выберите персонажа' });
       if (_a3.queue.has(s.socket.id) || (_a3.live && _a3.teams.has(s.socket.id))) {
-        return s.socket.emit('farm2Error', { msg: 'Вы сейчас на арене 3х3' });
+        return s.socket.emit('farm2Error', { msg: 'Вы сейчас на Арене Хаоса' });
       }
       if (_race10.queue.has(s.socket.id) || (_race10.live && _race10.alive.has(s.socket.id))) {
         return s.socket.emit('farm2Error', { msg: 'Вы сейчас в Кровавой Башне' });

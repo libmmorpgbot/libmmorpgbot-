@@ -1268,6 +1268,8 @@ function update(dt, realDt) {
     });
   }
 
+  if (typeof chaosUpdate === 'function') chaosUpdate();
+
   if (typeof fxUpdate === 'function') fxUpdate(dt);
   {
     let j = 0;
@@ -1837,6 +1839,8 @@ function _getOtherClanIconCv(iconId) {
 // makes that visible instead of players discovering it by swinging at a
 // teammate. Returns null outside a match, so normal play is untouched.
 function _a3NameColor(id) {
+  // Арена Хаоса: союзников нет — все участники красные.
+  if (typeof chaosNameColor === 'function') { const c = chaosNameColor(id); if (c) return c; }
   if (typeof _a3Team === 'undefined' || !_a3Team) return null;
   const mine = (_a3Mates[_a3Team] || []).includes(id);
   if (mine) return '#6fc7ff';
@@ -2000,6 +2004,7 @@ function render(dt, ts) {
   // видно поверх мира, а не наоборот.
   if (player && dungeon) _drawPlayerNameOnUI();
   if (dungeon) _drawOtherPlayerNamesOnUI();
+  if (dungeon && typeof chaosDrawBonusLabels === 'function') chaosDrawBonusLabels(ctx);
   drawAutoLeashRing();
   drawDecalLabels();
 
@@ -3658,6 +3663,9 @@ function playerDie() {
   // Окна смерти больше нет: сразу возрождение в городе (сервер переносит
   // в зал — обработчик respawn, server/handlers2/world.js).
   if (modal) modal.style.display = 'none';
+  // Арена Хаоса: возрождение — дело сервера (arena3Respawn через 3 с, в
+  // другом зале), без города и без штрафа опыта.
+  if (player && player.buffs && typeof _a3InMatch !== 'undefined' && _a3InMatch) { delete player.buffs.deathPenalty; return; }
   respawnPlayer();
 }
 

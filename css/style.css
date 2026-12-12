@@ -6695,3 +6695,49 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 /* Рейтинг мороза: что в него входит (_openFrostPanel, js/ui.js). */
 .frp-rating-note { margin: -4px 0 10px; font-size: 11.5px; line-height: 1.4; color: #8fb8cc; }
 
+
+/* ── Арена Хаоса: табло, лента убийств, экран возрождения (js/chaos.js) ── */
+#chaos-hud {
+  position: fixed; top: 156px; right: 8px; z-index: 236; display: none;
+  pointer-events: none; min-width: 140px; max-width: 170px;
+  padding: 6px 8px; border-radius: 8px;
+  background: rgba(19,10,12,.78); border: 1px solid rgba(232,87,79,.55);
+  color: #e8d8c0; font-size: 12px; line-height: 1.35;
+}
+#chaos-hud .chaos-hdr { color: #ff8a7a; font-weight: 700; font-size: 12px; margin-bottom: 2px; }
+#chaos-hud .chaos-me { color: #ffd36b; font-weight: 700; margin-bottom: 4px; }
+.chaos-row { display: flex; gap: 6px; align-items: center; }
+.chaos-row.me { color: #ffd36b; }
+.chaos-row .chaos-pl { width: 14px; color: #a99; text-align: right; }
+.chaos-row .chaos-nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chaos-row .chaos-k { font-weight: 700; color: #ff8a7a; }
+.chaos-buffs { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+.chaos-buff { border: 1px solid; border-radius: 6px; padding: 0 5px; font-size: 11px; }
+#chaos-feed {
+  position: fixed; top: 300px; left: 50%; transform: translateX(-50%);
+  z-index: 237; display: none; flex-direction: column; align-items: center; gap: 3px;
+  pointer-events: none; max-width: 92vw;
+}
+.chaos-feed-row {
+  padding: 3px 12px; border-radius: 7px; font-size: 13px; color: #eee;
+  background: rgba(15,8,10,.8); border: 1px solid rgba(255,255,255,.12);
+  transition: opacity .8s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 92vw;
+}
+.chaos-feed-row b.k { color: #ff8a7a; }
+.chaos-feed-row b.v { color: #d0c0b0; }
+.chaos-feed-row.mine { border-color: #ffd36b; box-shadow: 0 0 8px rgba(255,211,107,.35); }
+.chaos-feed-row.me-dead { border-color: #e8574f; }
+.chaos-feed-row.fade { opacity: 0; }
+#chaos-dead {
+  position: fixed; inset: 0; z-index: 234; display: none;
+  align-items: center; justify-content: center; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(80,0,0,.25), rgba(30,0,0,.6));
+}
+.chaos-dead-box { text-align: center; color: #f0d0c0; text-shadow: 0 2px 6px #000; }
+.chaos-dead-t { font-size: 20px; font-weight: 700; color: #ff8a7a; }
+.chaos-dead-s { font-size: 14px; margin-top: 6px; }
+.chaos-dead-n { font-size: 46px; font-weight: 800; color: #ffd36b; }
+.chaos-res-table { color: #e8d8c0; margin-top: 10px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.12); font-size: 13px; }
+.chaos-note { font-size: 11px; color: #e0b070; margin-top: 4px; }
+.chaos-reward-row small { display: block; color: #a89a88; font-size: 11px; }
+.chaos-place { display: inline-block; min-width: 22px; font-weight: 800; color: #ffd36b; }

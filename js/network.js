@@ -1269,12 +1269,13 @@ function netConnect(onReady) {
       _race10Registered = !!r10s.registered;
       if (typeof onRace10State === 'function') onRace10State();
     }
-    // 3v3 arena: same idea — joining before/during the 21:00–22:00 MSK window
+    // 3v3 arena: same idea — joining before/during the 15:00–15:05 MSK sign-up
     // shows the live phase and countdown instead of "not known yet".
     if (a3s) {
       _a3State = {
-        queued: a3s.queued || 0, needed: a3s.needed || 6, live: !!a3s.live,
+        queued: a3s.queued || 0, needed: a3s.needed || 4, max: a3s.max || 20, live: !!a3s.live,
         minLevel: a3s.minLevel || 15, reward: a3s.reward || 10,
+        gatherAt: a3s.gatherAt || 0, liveCount: a3s.liveCount || 0,
         maxAttempts: a3s.maxAttempts || 3, attemptsLeft: null,
         phase: a3s.phase || 'idle', nextAt: a3s.nextAt || 0,
       };
@@ -5319,15 +5320,15 @@ function netArena3Sync()       { if (socket?.connected) socket.emit('arena3Sync'
 // Sent once the result modal is closed — see closeArena3Result (js/ui.js).
 function netArena3Return()     { if (socket?.connected) socket.emit('arena3Return'); }
 
-// ── 3v3 Arena ───────────────────────────────────────────────────────────────
-// The match runs inside the normal world room — the arena is a walled-off part
-// of the map, so movement, combat and rendering all keep working unchanged.
-// These handlers only track which side the player is on and drive the UI.
+// ── Арена Хаоса (бывшая 3х3) ─────────────────────────────────────────────────
+// Бой — на обычном этаже (pvpArena, лабиринт). Обработчики ниже только
+// ведут состояние и показ (js/chaos.js).
 function _initArena3Handlers(s) {
   s.on('arena3State', (st) => {
     _a3State = {
-      queued: st.queued || 0, needed: st.needed || 6, live: !!st.live,
+      queued: st.queued || 0, needed: st.needed || 4, max: st.max || 20, live: !!st.live,
       minLevel: st.minLevel || 15, reward: st.reward || 10,
+      gatherAt: st.gatherAt || 0, liveCount: st.liveCount || 0,
       maxAttempts: st.maxAttempts || _a3State.maxAttempts || 3,
       // Absent on the frequent queue pushes — keep whatever the last sync
       // told us rather than resetting the counter to "unknown" every time
@@ -5352,28 +5353,25 @@ function _initArena3Handlers(s) {
     if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
   });
 
-  s.on('arena3Started', ({ x, y, hp, team, fightAt, roundEndAt, roster }) => {
+  // Арена Хаоса: в лабиринт, у всех равные статы (d.eq). Повторно приходит
+  // после реконнекта (resumed) — тогда без заморозки, если бой уже идёт.
+  s.on('arena3Started', (d = {}) => {
     if (!player) return;
     _a3InMatch = true;
     _a3Registered = false;
-    _a3Team = team;
+    _a3Team = null;
     _a3Mates = { A: [], B: [] };
-    (roster || []).forEach(r => { if (_a3Mates[r.team]) _a3Mates[r.team].push(r.id); });
-    _a3RoundEndAt = 0; // countdown only starts once the freeze ends — see arena3Fight below
-    _a3Score = { a: 3, b: 3 };
-    if (hp) player.hp = hp;
     pvpMode = true;
-    _dbFightAt = fightAt || 0;   // same freeze overlay as the death battle
-    if (typeof _teleportTo === 'function') _teleportTo(x, y, t('a3ArenaLbl'));
-    else { player.x = x; player.y = y; }
-    if (typeof showEventBossBanner === 'function') {
-      // Always "Синие" here — this line is always about the RECIPIENT's own
-      // side, and a player's own team always renders as blue (see _a3NameColor,
-      // js/game.js) regardless of which internal team (A/B) they were dealt.
-      showEventBossBanner(tVars('a3StartedFmt', { team: t('a3TeamA') }), '#e8574f');
-    }
-    if (typeof Sound !== 'undefined') Sound.bossSpawn();
-    if (typeof showDeathBattleFreeze === 'function') showDeathBattleFreeze(_dbFightAt);
+    if (typeof chaosOnStarted === 'function') chaosOnStarted(d);
+    const frozen = d.fightAt && d.fightAt > Date.now();
+    _dbFightAt = frozen ? d.fightAt : 0;
+    _a3RoundEndAt = frozen ? 0 : (d.roundEndAt || 0);
+    if (typeof _teleportTo === 'function') _teleportTo(d.x, d.y, t('a3ArenaLbl'));
+    else { player.x = d.x; player.y = d.y; }
+    if (!d.resumed && typeof showEventBossBanner === 'function') showEventBossBanner(t('a3StartedMsg'), '#e8574f');
+    if (!d.resumed && typeof Sound !== 'undefined') Sound.bossSpawn();
+    if (frozen && typeof showDeathBattleFreeze === 'function') showDeathBattleFreeze(_dbFightAt);
+    if (!frozen && _a3RoundEndAt && typeof showArena3Timer === 'function') showArena3Timer(_a3RoundEndAt);
     if (typeof onArena3State === 'function') onArena3State();
   });
 
@@ -5386,21 +5384,25 @@ function _initArena3Handlers(s) {
     if (typeof Sound !== 'undefined') Sound.bossSpawn();
   });
 
-  // mine/enemy are already relative to this socket (see the arena3Score emit
-  // in server/index.js) — stored as a/b so the existing blue-left/red-right
-  // display code (js/ui.js) doesn't need to change.
-  s.on('arena3Score', ({ mine, enemy }) => {
-    _a3Score = { a: mine || 0, b: enemy || 0 };
+  s.on('arena3Score', (d) => {
+    if (typeof chaosOnScore === 'function') chaosOnScore(d);
     if (typeof onArena3State === 'function') onArena3State();
   });
+  // Лента убийств: «X убил Y» у всех участников.
+  s.on('arena3Kill', (d) => { if (typeof chaosOnKill === 'function') chaosOnKill(d); });
+  s.on('arena3Dead', (d) => { if (typeof chaosOnDead === 'function') chaosOnDead(d); });
+  s.on('arena3Respawn', (d) => { if (typeof chaosOnRespawn === 'function') chaosOnRespawn(d); });
+  s.on('arena3Bonuses', (d) => { if (typeof chaosOnBonuses === 'function') chaosOnBonuses(d); });
+  s.on('arena3BonusTaken', (d) => { if (typeof chaosOnBonusTaken === 'function') chaosOnBonusTaken(d); });
 
-  // Knocked out: back to the world immediately. The result screen still comes
-  // later, when the match itself finishes.
-  s.on('arena3Eliminated', ({ x, y }) => {
+  // Ушёл из боя сам (камень телепорта, переход) — сервер уже уводит.
+  s.on('arena3Eliminated', ({ x, y } = {}) => {
     _dbFightAt = 0;
     _a3RoundEndAt = 0;
+    _a3InMatch = false;
     if (typeof hideDeathBattleFreeze === 'function') hideDeathBattleFreeze();
     if (typeof hideArena3Timer === 'function') hideArena3Timer();
+    if (typeof chaosReset === 'function') chaosReset();
     pvpMode = false;
     if (player && x != null && y != null) {
       if (typeof _teleportTo === 'function') _teleportTo(x, y, t('centralHall'));
@@ -5410,7 +5412,7 @@ function _initArena3Handlers(s) {
     if (typeof onArena3State === 'function') onArena3State();
   });
 
-  s.on('arena3Result', ({ won, wedged, reward }) => {
+  s.on('arena3Result', (d = {}) => {
     _a3InMatch = false;
     _a3Team = null;
     _a3Mates = { A: [], B: [] };
@@ -5418,16 +5420,11 @@ function _initArena3Handlers(s) {
     _dbFightAt = 0;
     if (typeof hideDeathBattleFreeze === 'function') hideDeathBattleFreeze();
     if (typeof hideArena3Timer === 'function') hideArena3Timer();
+    if (typeof chaosReset === 'function') chaosReset();
     pvpMode = false;
-    // No local balance bump here: the server's _a3GrantWin already sent an
-    // authoritative 'nexumBalanceUpdate' for this exact reward just before
-    // this event (see server/index.js), so adding `reward` again on top of it
-    // double-counted the win — displaying balance+20 for a real +10, which
-    // then "corrected" itself back down on the next legitimate sync and
-    // looked like Liberty being taken away.
-    if (typeof showArena3Result === 'function') showArena3Result(!!won, !!wedged, reward || 0);
-    // The attempt was spent when the match started; re-sync so the panel shows
-    // the new count instead of the one from before the match.
+    // Баланс Liberty сервер присылает сам (nexumBalanceUpdate) — здесь не
+    // прибавлять, иначе показало бы вдвое.
+    if (typeof chaosShowResult === 'function') chaosShowResult(d);
     if (typeof netArena3Sync === 'function') netArena3Sync();
     if (typeof onArena3State === 'function') onArena3State();
   });

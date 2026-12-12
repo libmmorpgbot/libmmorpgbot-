@@ -41,7 +41,7 @@ const { query } = require('../db');
 const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
-  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
+  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS, dropHit,
   DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
@@ -56,6 +56,9 @@ const _STICKER_IDS = new Set(STICKER_DEF.map(d => d.id));
 // and a rare box is worth real money on the market. V8's generator has a state
 // recoverable from a handful of outputs.
 const rand = () => require('crypto').randomInt(2 ** 30) / (2 ** 30);
+// Бросок дропа: шанс ×DROP_CHANCE_MULT (shared/definitions.js). Валюты
+// (Liberty, GRAM) и «оставить легендарку» на Троне идут через rand напрямую.
+const drop = chance => dropHit(chance, rand);
 
 const fail = (msg, code) => { throw Object.assign(new Error(msg), { userMessage: msg, code }); };
 
@@ -352,41 +355,26 @@ module.exports = function registerWorld(s, safeOn, deps) {
     if (m._trResumeOnLogin(s.telegramId, s.socket.id)) plog.log(s.playerId, 'tournamentResume', {});
   }
 
-  // ── бой 3х3, переживший реконнект ────────────────────────────────────────
-  // _a3Rekey (server/world.js) переносит состав боя на новый socket id, но сам
-  // никого не ставит: pvpArena, как и race10, не STANDABLE, поэтому
-  // sendGameStart выше уже увёл эту сессию в хаб. Оставить так — получить
-  // участника, который числится живым, стоит в хабе и которого невозможно
-  // убить: его сторону не вайпнуть, бой домотает все три минуты до 'wedged'
-  // без награды никому. Ровно тот срыв, от которого закрывают добровольный
-  // уход (modes.leaveInstanceFloor), только через другую дверь.
+  // ── Арена Хаоса, пережившая реконнект ────────────────────────────────────
+  // _a3ResumeOnLogin переносит участника на новый socket id, но pvpArena не
+  // STANDABLE, и sendGameStart уже увёл сессию в хаб. Вернуть на арену,
+  // уравнять статы заново (запись в комнате новая) и поставить в дальний зал.
   function _resumeArena3Match() {
     const m = deps.modes || require('../modes').modes;
     if (!m || !m._a3 || !m._a3.live) return;
-    // Бой держал место после разрыва (_a3HoldOnDisconnect) — перенести запись
-    // со старого сокета на этот, иначе alive ниже его не найдёт.
     if (typeof m._a3ResumeOnLogin === 'function') m._a3ResumeOnLogin(s.telegramId, s.socket.id);
-    const run = m._a3.alive.get(s.socket.id);
-    if (!run) return;
+    if (!m._a3.alive.has(s.socket.id)) return;
     const p = s.forceFloor('pvpArena');
     if (!p) return;
-    // Своя база, а не середина карты: forceFloor без pos оставил бы игрока на
-    // дефолтном спавне этажа — центральной клетке арены, то есть прямо в
-    // коридоре между двумя командами.
-    const slots = typeof s.room.pvpArenaSlots === 'function' ? s.room.pvpArenaSlots() : null;
-    const spots = slots && (run.team === 'A' ? slots.teamA : slots.teamB);
-    if (spots && spots.length) { p.x = spots[0].x; p.y = spots[0].y; }
-    // pvpArenaDeploy включает PvP каждому участнику, а запись, созданную
-    // заново при входе в хаб, никто не включал — без этого вернувшийся не
-    // может ни ударить, ни быть ударенным.
-    p.pvpMode = true;
-    p._profileRev++;
+    const r = m._a3ResumePlace(s.socket.id);
+    if (!r) return;
     s.socket.emit('arena3Started', {
-      x: p.x, y: p.y, hp: p.hp, team: run.team,
+      mode: 'chaos', resumed: true, x: r.x, y: r.y, hp: r.hp, maxHp: r.maxHp, eq: r.eq,
       fightAt: m._a3.fightAt, roundEndAt: m._a3.roundEndAt,
-      roster: [...m._a3.names.entries()].map(([id, name]) => ({ id, name, team: m._a3.teams.get(id) })),
+      roster: [...m._a3.names.entries()].map(([id, name]) => ({ id, name })),
+      bonuses: [...m._a3.bonuses.values()], score: m._a3ScorePayload(),
     });
-    plog.log(s.playerId, 'arena3Resume', { team: run.team });
+    plog.log(s.playerId, 'arena3Resume', {});
   }
 
   // Login, a floor change and a respawn are the same event to the client: a
@@ -584,9 +572,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
       !(it && it.rarity === 'legendary' && ITEM_DEF.some(d => d.id === it.id))
       || rand() < (THRONE_LEGENDARY_DROP_MULT ?? 1));
     out.items = throneCut(rollTable(scratch) || []);
-    // Монета удачи — только в Мире, свой бросок поверх таблицы зоны (Владыке
-    // — с тем же множителем, что и вся его таблица).
-    if ((result.openWorld || result.dungeonBoss) && rand() < (WORLD_CLOVER_CHANCE || 0) * worldMult) {
+    // Монета удачи — в Мире и на Троне LIBERTY (все монстры Трона, не только
+    // боссы), свой бросок поверх таблицы зоны (боссу — с тем же множителем,
+    // что и вся его таблица).
+    if ((result.openWorld || result.dungeonBoss || result.throne) && drop((WORLD_CLOVER_CHANCE || 0) * worldMult)) {
       const coin = CRAFT_MATS.find(m => m.id === 'clover_coin');
       if (coin) out.items.push({ id: coin.id, name: coin.name, rarity: coin.rarity, qty: 1 });
     }
@@ -602,7 +591,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
       if (star && qty > 0) out.items.push({ id: star.id, name: star.name, rarity: star.rarity, qty });
     }
     // Император LIBERTY (Трон) — часть уникального сета на 100%, не броском.
-    if ((result.dungeonBoss && rand() < (DUNGEON_BOSS_UNIQUE_SET_CHANCE || 0)) || result.epicBoss) {
+    if ((result.dungeonBoss && drop(DUNGEON_BOSS_UNIQUE_SET_CHANCE || 0)) || result.epicBoss) {
       const pool = ITEM_DEF.filter(d => d.uniqueSet);
       if (pool.length) {
         const it = pool[Math.floor(rand() * pool.length)];
@@ -614,7 +603,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     if (result.openWorld && result.spot) {
       const sp = WORLD_SPOTS.find(x => x.id === result.spot);
       for (const cls of (sp && sp.scrolls) || []) {
-        if (rand() >= (WORLD_SCROLL_CHANCE || 0)) continue;
+        if (!drop(WORLD_SCROLL_CHANCE || 0)) continue;
         const sc = CRAFT_MATS.find(m => m.id === `dungeon_scroll_${cls}`);
         if (sc) out.items.push({ id: sc.id, name: sc.name, rarity: sc.rarity, qty: 1 });
       }
@@ -638,7 +627,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Руда — часть дропа: бонус к дропу ниже бросает её второй раз вместе с
     // таблицей зоны (rollOre там же), а не только таблицу.
     const rollOre = () => {
-      if (rand() >= oreDropChance(result.rlvl) * dropMult) return;
+      if (!drop(oreDropChance(result.rlvl) * dropMult)) return;
       const ore = CRAFT_MATS.find(m => m.id === 'ore_common');
       // Через ту же scratch-корзину и тот же список, что и остальная добыча:
       // дальше её разбирает репозиторий, и руда обязана проходить те же
@@ -668,7 +657,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
 
     if (result.isBoss && !result.farmZone2) {
       // crypto, not Math.random: a rare box is worth real money on the market.
-      const hit = chance => rand() < chance;
+      const hit = drop;
       if (hit(0.50)) { out.boxUncommon = 1; out.items.push({ id: 'box_uncommon', qty: 1 }); }
       if (hit(0.10)) { out.boxRare = 1;     out.items.push({ id: 'box_rare', qty: 1 }); }
       if (hit(0.10)) { out.normStone = 1;   out.items.push({ id: 'norm_stone', qty: 1 }); }
@@ -1352,6 +1341,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
   // Здесь всё синхронно — отметка ложится раньше, чем придёт любой следующий
   // пакет этого сокета. Только мёртвому: живому она ничего не значит.
   safeOn('respawn', () => {
+    // Арена Хаоса: убитый встаёт в лабиринте сам (arena3.js, _a3ScheduleRespawn),
+    // а не в зале со штрафом опыта.
+    const _m = deps.modes || require('../modes').modes;
+    if (_m && _m._a3 && _m._a3.live && _m._a3.alive.has(s.socket.id)) return;
     const _dead = s.room && s.room.players.get(s.socket.id);
     if (_dead && _dead.hp <= 0) _dead._respawnAt = Date.now();
     return s.act('respawn', 'itemError', _respawnFn);

@@ -3215,7 +3215,11 @@ function _dropRow(icon, label, valHtml, color, bookId) {
 // anything smaller than that to all zeros — this picks enough decimal
 // places to keep the first couple of significant digits instead, however
 // small v is.
-function _pctSmall(v) {
+// Шансы дропа — с общим множителем DROP_CHANCE_MULT (shared/definitions.js),
+// как бросает сервер: min(100%, v) × M. `raw` — для валют (Liberty), их
+// множитель не трогает.
+function _pctSmall(v, raw) {
+  if (!raw && typeof DROP_CHANCE_MULT !== 'undefined') v = Math.min(100, v) * DROP_CHANCE_MULT;
   if (!(v > 0)) return '0%';
   const leadingZeros = Math.max(0, -Math.floor(Math.log10(v)));
   const digits = Math.min(15, leadingZeros + 3);
@@ -3298,7 +3302,7 @@ function _farmDropBodyHtml(e, { noGems = false } = {}) {
          Теперь платит, и панель обязана называть то же число, по которому
          идёт бросок. */ ''}
     ${(typeof FARM_LIBERTY_CHANCE !== 'undefined' && FARM_LIBERTY_CHANCE > 0)
-      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_LIBERTY_CHANCE * 100), '#e8c15a')
+      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_LIBERTY_CHANCE * 100, true), '#e8c15a')
       : ''}
     ${_zoneOreRow(FARM_LVL_MIN)}
     ${_farmSpeciesShardRows(e.eid)}
@@ -3411,7 +3415,7 @@ function _farmHighZoneRows(e, opts = {}) {
     ${_dropRow('✨', t('clanPerkXp'), `<b style="color:#b4eb84">${e.xp}</b>`, '#b4eb84')}
     ${_dropRow('🪙', t('npcGoldLbl'), `${e.gold}g · 30%`)}
     ${(liberty && typeof FARM_HIGH_LIBERTY_CHANCE !== 'undefined' && FARM_HIGH_LIBERTY_CHANCE > 0)
-      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_HIGH_LIBERTY_CHANCE * 100), '#e8c15a')
+      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM_HIGH_LIBERTY_CHANCE * 100, true), '#e8c15a')
       : ''}
     ${_zoneOreRow(oreLvl)}
     ${normStone  ? _dropRow(_mi(normStone, 16),  normStone.name,  _pctSmall(FARM_HIGH_NORM_STONE_CHANCE * 100),  '#f17e8b') : ''}
@@ -3714,7 +3718,7 @@ function _dungeonBossDropHtml() {
     _dropRow('✨', t('clanPerkXp'), `<b style="color:#b4eb84">${xp}</b>`, '#b4eb84'),
     _dropRow('🪙', t('npcGoldLbl'), `${gold}g · 100%`),
     (typeof WORLD_LIBERTY_CHANCE !== 'undefined' && WORLD_LIBERTY_CHANCE > 0)
-      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(WORLD_LIBERTY_CHANCE * 100), '#e8c15a') : '',
+      ? _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(WORLD_LIBERTY_CHANCE * 100, true), '#e8c15a') : '',
     _zoneOreRow(WORLD_BOSS_LEVEL),
     row(mat('norm_stone'), pc(FARM_HIGH_NORM_STONE_CHANCE), '#f17e8b'),
     row(mat('bless_stone'), pc(FARM_HIGH_BLESS_STONE_CHANCE), '#efc680'),
@@ -3731,10 +3735,10 @@ function _dungeonBossDropHtml() {
   const box = id => (typeof BOX_DEF !== 'undefined' ? BOX_DEF : []).find(b => b.id === id);
   const bu = box('box_uncommon'), br = box('box_rare');
   const chests = [
-    bu ? _dropRow(_itemIcon(bu, 16), bu.name, '<b style="color:#90d653">50%</b>', '#90d653') : '',
-    br ? _dropRow(_itemIcon(br, 16), br.name, '<b style="color:#a58950">10%</b>', '#a58950') : '',
-    row(mat('norm_stone'), '<b style="color:#f17e8b">10%</b>', '#f17e8b'),
-    row(mat('bless_stone'), '<b style="color:#efc680">1%</b>', '#efc680'),
+    bu ? _dropRow(_itemIcon(bu, 16), bu.name, `<b style="color:#90d653">${_pctSmall(50)}</b>`, '#90d653') : '',
+    br ? _dropRow(_itemIcon(br, 16), br.name, `<b style="color:#a58950">${_pctSmall(10)}</b>`, '#a58950') : '',
+    row(mat('norm_stone'), `<b style="color:#f17e8b">${_pctSmall(10)}</b>`, '#f17e8b'),
+    row(mat('bless_stone'), `<b style="color:#efc680">${_pctSmall(1)}</b>`, '#efc680'),
   ].join('');
 
   // Уникальный сет: один бросок, вещь — любая из всех классов и слотов.
@@ -3832,7 +3836,8 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   // Mirrors _zoneMult in _rollMobLoot (server/index.js) exactly: arms 1-2
   // (levels 1-40) get every drop chance below cut to a third.
   const zoneMult = (typeof EARLY_ZONE_ARMS !== 'undefined' && EARLY_ZONE_ARMS.has(floor)) ? EARLY_ZONE_DROP_MULT : 1;
-  function _pctText(v) {
+  function _pctText(v, raw) {
+    if (!raw && typeof DROP_CHANCE_MULT !== 'undefined') v = Math.min(100, v) * DROP_CHANCE_MULT;
     if (v <= 0) return '0%';
     if (v >= 1)   return v.toFixed(1).replace(/\.0$/, '') + '%';
     if (v >= 0.1) return v.toFixed(2).replace(/\.?0+$/, '') + '%';
@@ -3849,7 +3854,7 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   const gramRow = (typeof GRAM_DROP_CHANCE !== 'undefined' && GRAM_DROP_CHANCE > 0 && typeof GRAM_PER_LEVEL !== 'undefined')
     ? `<div class="fi-drop">
         <span class="fi-drop-lbl">GRAM</span>
-        <span class="fi-drop-val">${(lvl * GRAM_PER_LEVEL).toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} · ${_pctText(GRAM_DROP_CHANCE * 100)}</span>
+        <span class="fi-drop-val">${(lvl * GRAM_PER_LEVEL).toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} · ${_pctText(GRAM_DROP_CHANCE * 100, true)}</span>
       </div>`
     : '';
 
@@ -3865,10 +3870,10 @@ function _monsterDropBodyHtml(e, floor, lvl) {
   const _normStone = CRAFT_MATS.find(m=>m.id==='norm_stone');
   const _blessStone = CRAFT_MATS.find(m=>m.id==='bless_stone');
   const stoneRow = isBoss
-    ? _dropRow(_itemIcon(_boxUncommon, 16), _boxUncommon.name, `&times;1 · <b style="color:#90d653">50%</b>`, '#90d653')
-    + _dropRow(_itemIcon(_boxRare, 16), _boxRare.name, `&times;1 · <b style="color:#a58950">10%</b>`, '#a58950')
-    + _dropRow(_mi(_normStone, 16), _normStone.name, `&times;1 · <b style="color:#f17e8b">10%</b>`, '#f17e8b')
-    + _dropRow(_mi(_blessStone, 16), _blessStone.name, `&times;1 · <b style="color:#efc680">1%</b>`, '#efc680')
+    ? _dropRow(_itemIcon(_boxUncommon, 16), _boxUncommon.name, `&times;1 · <b style="color:#90d653">${_pctSmall(50)}</b>`, '#90d653')
+    + _dropRow(_itemIcon(_boxRare, 16), _boxRare.name, `&times;1 · <b style="color:#a58950">${_pctSmall(10)}</b>`, '#a58950')
+    + _dropRow(_mi(_normStone, 16), _normStone.name, `&times;1 · <b style="color:#f17e8b">${_pctSmall(10)}</b>`, '#f17e8b')
+    + _dropRow(_mi(_blessStone, 16), _blessStone.name, `&times;1 · <b style="color:#efc680">${_pctSmall(1)}</b>`, '#efc680')
     : '';
 
   // Recipe drops (non-boss only) — one roll picks at most one of the 4
@@ -8569,6 +8574,24 @@ function _boxCandidates(rarity) {
     d.slot !== 'weapon' || (d.forClass && player && d.forClass.includes(player.type)));
 }
 
+// Сундук Арены Хаоса: всё содержимое известно заранее — Liberty, шесть
+// баф-зелий по N штук и звёздные осколки.
+function _chestContentsHtml(c) {
+  const def = id => (typeof CRAFT_MATS !== 'undefined' && CRAFT_MATS.find(d => d.id === id))
+    || (typeof ITEM_DEF !== 'undefined' && ITEM_DEF.find(d => d.id === id));
+  const cell = (id, n) => {
+    const d = def(id);
+    return d ? `<span title="${d.name}" style="display:inline-flex;align-items:center;gap:2px;margin:3px 5px">${_itemIcon(d, 26)}<b>×${n}</b></span>` : '';
+  };
+  const bps = typeof CHEST_BUFF_POTION_IDS !== 'undefined' ? CHEST_BUFF_POTION_IDS : [];
+  return `<div class="box-odds-row">
+      <div class="box-odds-hdr" style="color:#7ee0c0">${_nexumIconHtml(18)} ${c.nexum || 0} Liberty</div>
+    </div>
+    ${c.buffPotions ? `<div class="box-odds-row"><div class="box-odds-hdr">${t('chestBuffs')} ×${c.buffPotions}</div>
+      <div class="box-odds-icons">${bps.map(id => cell(id, c.buffPotions)).join('')}</div></div>` : ''}
+    ${c.shards ? `<div class="box-odds-row"><div class="box-odds-icons">${cell(typeof CHEST_SHARD_ID !== 'undefined' ? CHEST_SHARD_ID : 'star_shard', c.shards)}</div></div>` : ''}`;
+}
+
 function openBoxModal(idx) {
   if (!player) return;
   const it = player.inventory[idx];
@@ -8580,7 +8603,9 @@ function openBoxModal(idx) {
 
   // Fixed-payout bag (nexumReward, no odds): there's nothing to roll, so the
   // "contents" line just names the Liberty amount instead of a rarity table.
-  const contentsHtml = boxDef.nexumReward
+  const contentsHtml = boxDef.contents
+    ? _chestContentsHtml(boxDef.contents)
+    : boxDef.nexumReward
     ? `<div class="box-odds-row">
         <div class="box-odds-hdr" style="color:#7ee0c0">${_nexumIconHtml(18)} ${boxDef.nexumReward} Liberty</div>
       </div>`
@@ -8608,7 +8633,7 @@ function openBoxModal(idx) {
       </div>
       <button class="npc-close" onclick="closeInvItemModal()" style="touch-action:manipulation">✕</button>
     </div>
-    <div style="font-size:11px;color:#968a7a">${boxDef.nexumReward ? '' : t('boxOpensRandomHint')}</div>
+    <div style="font-size:11px;color:#968a7a">${boxDef.nexumReward || boxDef.contents ? '' : t('boxOpensRandomHint')}</div>
     <div class="box-odds-list">${contentsHtml}</div>
     <div class="imod-btns">
       <button class="imod-btn imod-equip" onclick="openLootBox(${idx})">${t('openBtn')}</button>
@@ -8637,8 +8662,14 @@ function openLootBox(idx) {
 // itemId, rowId} for an ordinary roll. Resolved to a full item def here
 // rather than trusting a pre-built one, same "server names it, client looks
 // it up" rule as everywhere else items are granted.
-function onBoxOpened({ itemId, nexumReward } = {}) {
+function onBoxOpened({ itemId, nexumReward, contents } = {}) {
   if (!player) return;
+  if (contents) {
+    dmgNum(player.x, player.y - 30, '+' + (contents.nexum || 0) + ' Liberty', '#7ee0c0');
+    if (contents.buffPotions) setTimeout(() => player && dmgNum(player.x, player.y - 50, '+' + t('chestBuffs') + ' ×' + contents.buffPotions, '#ffd36b'), 350);
+    if (contents.shards) setTimeout(() => player && dmgNum(player.x, player.y - 70, '+' + contents.shards + '× ' + ((ITEM_DEF.find(d => d.id === 'star_shard') || CRAFT_MATS.find(d => d.id === 'star_shard') || {}).name || 'shard'), '#c9a7ff'), 700);
+    return;
+  }
   if (nexumReward) {
     dmgNum(player.x, player.y - 30, '+' + nexumReward + ' Liberty', '#7ee0c0');
     return;
@@ -10911,23 +10942,28 @@ function _renderEventsBody() {
   _evtSetHTML(document.getElementById('events-panel-body'), _evtPageHTML(_eventTab, _evtModel(_eventTab)));
 }
 
-// ── 3v3 arena ───────────────────────────────────────────────────────────────
-// Queue-driven inside a daily window. Everything here comes from _a3State,
-// pushed by the server (see _initArena3Handlers in js/network.js).
+// ── Арена Хаоса (бывшая 3х3) ────────────────────────────────────────────────
+// Регистрация 15:00–15:05 МСК, потом один бой. Всё — из _a3State, который присылает сервер
+// (_initArena3Handlers, js/network.js).
 function _arena3Model() {
-  const st = (typeof _a3State !== 'undefined' && _a3State) || { phase: 'idle', nextAt: 0, queued: 0, needed: 6, minLevel: 15, reward: 10 };
+  const st = (typeof _a3State !== 'undefined' && _a3State) || { phase: 'idle', nextAt: 0, queued: 0, needed: 4, max: 20, minLevel: 15, reward: 10 };
   const inMatch = typeof _a3InMatch !== 'undefined' && _a3InMatch;
   const open = st.phase === 'reg';
   const tooLow = _evtLvl() < (st.minLevel || 15);
   // null means the panel hasn't synced yet — don't lock the button on a count
   // we haven't actually been told.
   const spent = _evtKnown(st.attemptsLeft) && st.attemptsLeft <= 0;
+  const gather = st.gatherAt && st.gatherAt > Date.now()
+    ? tVars('a3GatherFmt', { t: _evtEtaUntil(st.gatherAt) }) : '';
   const queue = { label: t('evtStatQueue'), value: `${st.queued}/${st.needed}` };
 
   let pill, stat, action;
   if (inMatch) {
+    const myId = typeof socket !== 'undefined' && socket ? socket.id : null;
+    const tbl = typeof _chaosTable !== 'undefined' ? _chaosTable : [];
+    const i = tbl.findIndex(r => r.id === myId);
     pill = _evtPill('mine', t('evtPillInMatch'));
-    stat = { label: t('evtStatScore'), value: tVars('a3ScoreFmt', { a: _a3Score.a, b: _a3Score.b }), text: true };
+    stat = { label: t('evtStatScore'), value: tVars('a3MyScoreFmt', { k: i >= 0 ? tbl[i].kills : 0, p: i >= 0 ? i + 1 : '–', n: tbl.length || '–' }), text: true };
     action = _evtBtn(t('a3PhaseFighting'));
   } else if (!open) {
     const eta = _evtEtaUntil(st.nextAt);
@@ -10944,11 +10980,11 @@ function _arena3Model() {
     action = _evtBtn(t('a3NoAttempts'));
   } else if (_a3Registered) {
     pill = _evtPill('mine', t('evtPillQueued'));
-    stat = { ...queue, note: t('a3PhaseQueued') };
+    stat = { ...queue, note: gather || t('a3PhaseQueued') };
     action = _evtBtn(t('dbLeaveBtn'), 'netArena3Unregister()', 'db-leave');
   } else {
     pill = _evtPill('open', t('evtPillReg'));
-    stat = { ...queue, note: t('a3PhaseIdle') };
+    stat = { ...queue, note: gather || t('a3PhaseIdle') };
     action = _evtBtn(t('dbJoinBtn'), 'netArena3Register()');
   }
 
@@ -10957,20 +10993,14 @@ function _arena3Model() {
     facts: [
       [t('evtFactLevel'), `${st.minLevel}+`],
       [t('evtFactWhen'), t('eventSchedA3')],
-      [t('evtFactPlayers'), '3 × 3'],
-      _evtAttemptsFact(st),
+      [t('evtFactPlayers'), `${st.needed}–${st.max || 36}`],
     ],
     rules: [
       t('a3RuleSchedule'), tVars('a3Rule1', { n: st.needed }), t('a3Rule2'), t('a3Rule3'), t('a3Rule4'),
-      t('a3RuleBoss'), t('a3RuleDuration'), tVars('a3Rule5', { n: st.minLevel }), tVars('a3Rule6', { n: st.maxAttempts }),
+      t('a3RuleBonus'), t('a3RuleDuration'), t('a3RuleChest'), tVars('a3Rule5', { n: st.minLevel }),
     ],
     rewardsHdr: t('a3RewardHdr'),
-    rewards: `<div class="db-rewards">
-        <div class="db-reward-row">
-          <img src="/images/nexum-coin_v2.png" alt="">
-          <span>Liberty</span><span class="db-reward-qty">+${st.reward}</span>
-        </div>
-      </div>`,
+    rewards: typeof chaosRewardsHtml === 'function' ? chaosRewardsHtml(st.reward) : '',
   };
 }
 
@@ -11982,7 +12012,7 @@ function _farm2DropRows(mult = 1, xpPerKill = null) {
   const legRec  = typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS.find(m => m.id === 'recl') : null;
 
   const rows = [
-    _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM2_LIBERTY_CHANCE * mult * 100), '#e8c15a'),
+    _dropRow(_nexumIconHtml(16), t('libertyLbl'), _pctSmall(FARM2_LIBERTY_CHANCE * mult * 100, true), '#e8c15a'),
     boxRare     ? _dropRow(_itemIcon(boxRare, 16),     boxRare.name,     _pctSmall(FARM2_BOX_RARE_CHANCE * mult * 100),     '#a58950') : '',
     boxUncommon ? _dropRow(_itemIcon(boxUncommon, 16), boxUncommon.name, _pctSmall(FARM2_BOX_UNCOMMON_CHANCE * mult * 100), '#90d653') : '',
     normStone   ? _dropRow(_itemIcon(normStone, 16),   normStone.name,   _pctSmall(FARM2_NORM_STONE_CHANCE * mult * 100),   '#f17e8b') : '',
@@ -12068,20 +12098,6 @@ function closeRace10Result() {
 function onArena3State() {
   _updateEventsBtnHighlight();
   if (_eventsPanelOpen() && _eventTab === 'a3') _renderEventsBody();
-}
-
-function showArena3Result(won, wedged, reward) {
-  const modal = document.getElementById('a3-result-modal');
-  if (!modal) return;
-  document.getElementById('a3-result-icon').textContent  = won ? '👑' : (wedged ? '⏳' : '💀');
-  document.getElementById('a3-result-title').textContent = won ? t('a3Victory') : (wedged ? t('a3NoResult') : t('a3Defeat'));
-  document.getElementById('a3-result-title').style.color = won ? '#ffd18a' : '#f07886';
-  document.getElementById('a3-result-sub').textContent   = won ? t('a3VictorySub') : (wedged ? t('a3NoResultSub') : t('a3DefeatSub'));
-  document.getElementById('a3-result-rewards').innerHTML = reward
-    ? `<div class="db-reward-row"><img src="/images/nexum-coin_v2.png" alt="">
-       <span>Liberty</span><span class="db-reward-qty">+${reward}</span></div>`
-    : '';
-  modal.style.display = 'flex';
 }
 
 function closeArena3Result() {
