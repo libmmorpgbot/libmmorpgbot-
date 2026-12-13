@@ -57,14 +57,20 @@ SELECT '    username: ' || p.username || ', id: ' || p.id || ', bm: ' || p.bm
     || E'\n    ledger: '  || (SELECT count(*) FROM ledger  WHERE player_id = p.id)
     || ', gram_tx: '      || (SELECT count(*) FROM gram_tx WHERE player_id = p.id)
     || ', лотов: '        || (SELECT count(*) FROM market_listings WHERE seller_id = p.id AND status = 'active')
-    || ', клан: '         || COALESCE((SELECT role FROM clan_members WHERE player_id = p.id), '—')
+    || ', клан: '         || COALESCE((SELECT role::text FROM clan_members WHERE player_id = p.id), '—')
   FROM players p WHERE p.telegram_id = :'tg';
 SQL
 }
 
-SRC=$(psql "$URL" -tA -v tg="$FROM" -c "SELECT username FROM players WHERE telegram_id = :'tg'")
+# Через stdin, а не -c: psql подставляет :'tg' только в тексте из файла/stdin.
+uname() {
+  psql "$URL" -tA -v ON_ERROR_STOP=1 -v tg="$1" -f - <<'SQL'
+SELECT username FROM players WHERE telegram_id = :'tg';
+SQL
+}
+SRC=$(uname "$FROM")
 [ -n "$SRC" ] || { echo "  Игрок с telegram_id=$FROM не найден." >&2; exit 1; }
-DST=$(psql "$URL" -tA -v tg="$TO" -c "SELECT username FROM players WHERE telegram_id = :'tg'")
+DST=$(uname "$TO")
 
 echo "  Переносится (telegram_id=$FROM):"; show "$FROM"; echo
 if [ -n "$DST" ]; then
