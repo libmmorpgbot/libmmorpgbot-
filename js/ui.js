@@ -3127,7 +3127,33 @@ function updateFloorUI() {
       ? _levelAccordionItem(lvl, [_liveEnemy(boss, lvl, localLvl, true, maxLocalLvl)], floor, true)
       : _levelAccordionItem(lvl, regular.map(base => _liveEnemy(base, lvl, localLvl, false, maxLocalLvl)), floor, false);
   }
+  // Трон: кроме монстров рукава 4 и Демона — ещё три босса со своим дропом.
+  if (dungeon && dungeon.throne) html += _throneBossItemsHtml();
   grid.innerHTML = html;
+}
+
+// Боссы Трона (generateThrone, server/game/dungeon.js) с их таблицами:
+// Владыка Мира, Владыка Бездны и Император LIBERTY. Демон — уже в списке
+// выше, строкой последнего уровня рукава.
+function _throneBossItemsHtml() {
+  const color = (typeof _WORLD_TIER_COLOR !== 'undefined' && _WORLD_TIER_COLOR.boss) || '#ff8a6a';
+  const list = [
+    { kind: 'world', name: typeof WORLD_BOSS_SPOT !== 'undefined' ? WORLD_BOSS_SPOT.bossName : 'Владыка Мира', color: '#c060ff' },
+    { kind: 'abyss', name: typeof ABYSS_BOSS_NAME !== 'undefined' ? ABYSS_BOSS_NAME : 'Владыка Бездны', color: '#ff4a5e' },
+    { kind: 'epic',  name: typeof THRONE_EPIC_NAME !== 'undefined' ? THRONE_EPIC_NAME : 'Император LIBERTY', color: '#ffd76a' },
+  ];
+  return list.map(b => `
+    <div class="mon-item">
+      <div class="mon-hdr" onclick="_toggleMonster(this)">
+        <span class="dot" style="background:${b.color}"></span>
+        <div class="mon-titles">
+          <span class="mon-lvl" style="color:${color}">${t('worldTierBoss')} · ${t('levelAbbrev')} ${WORLD_BOSS_LEVEL}</span>
+          <div class="mon-name-row"><span class="mon-name">${b.name}</span><span class="fi-boss-tag">${t('bossTag')}</span></div>
+        </div>
+        <span class="mon-chevron">›</span>
+      </div>
+      <div class="mon-body">${_dungeonBossDropHtml({ kind: b.kind, throne: true })}</div>
+    </div>`).join('');
 }
 
 // Builds the enemy instance exactly as it would spawn at this level (same
@@ -3555,14 +3581,16 @@ function _worldSpotListHtml() {
     : tVars('worldBossRespawnFmt', { m: Math.max(1, Math.ceil(((bs.respawnAt || 0) - Date.now()) / 60000)) });
   const boss = `
     <div class="mon-item">
-      <div class="mon-hdr">
+      <div class="mon-hdr" onclick="_toggleMonster(this)">
         <span class="dot" style="background:${_WORLD_TIER_COLOR.boss}"></span>
         <div class="mon-titles">
           <span class="mon-lvl" style="color:${_WORLD_TIER_COLOR.boss}">${t('worldTierBoss')} · ${t('levelAbbrev')} ${WORLD_BOSS_LEVEL}</span>
           <div class="mon-name-row"><span class="mon-name">${WORLD_BOSS_SPOT.bossName} — ${WORLD_BOSS_SPOT.name}</span></div>
         </div>
+        <span class="mon-chevron">›</span>
       </div>
       <div style="padding:0 8px 8px;color:#83725a;font-size:11px">${bossLine}</div>
+      <div class="mon-body">${_dungeonBossDropHtml({ kind: 'world' })}</div>
     </div>`;
   if (abyss) {
     const ah = tVars('abyssSpotsHint', { e: ABYSS_ENTRY_LEVEL, l: ABYSS_MOB_LEVEL, m: ABYSS_MOB_STAT_MULT });
@@ -3691,12 +3719,21 @@ function _dungeonBossItemHtml() {
     </div>`;
 }
 
-// Весь дроп Владыки Подземелья — ровно то, что бросает сервер (rollLoot,
-// server/handlers2/world.js): таблица Мира (_rollFarmHighLoot) с
-// WORLD_BOSS_DROP_MULT к каждому шансу и полными пулами (его eid нет в
-// таблицах деления по видам), монета удачи с тем же множителем, Liberty,
-// руда по уровню, боссовые сундуки и камни, уникальный сет и очки клану.
-function _dungeonBossDropHtml() {
+// Весь дроп босса-Владыки — ровно то, что бросает сервер (rollLoot,
+// server/handlers2/world.js): таблица Мира (_rollFarmHighLoot, у Владыки
+// Бездны — _rollAbyssLoot) с WORLD_BOSS_DROP_MULT к каждому шансу и полными
+// пулами (их eid нет в таблицах деления по видам), монета удачи с тем же
+// множителем, Liberty, руда по уровню, боссовые сундуки и камни, очки клану.
+// opts.kind:
+//   'dungeon' — Владыка Подземелья: + звёздные осколки и бросок части сета;
+//   'world'   — Владыка Мира;
+//   'abyss'   — Владыка Бездны (Трон): эпик → легендарное, свиток любого класса;
+//   'epic'    — Император LIBERTY (Трон): + часть сета на 100%.
+// opts.throne — убит на Троне: опыт ×THRONE_XP_MULT, легендарное
+// снаряжение ×THRONE_LEGENDARY_DROP_MULT.
+function _dungeonBossDropHtml(opts = {}) {
+  const kind = opts.kind || 'dungeon';
+  const throne = !!opts.throne;
   const M = typeof WORLD_BOSS_DROP_MULT !== 'undefined' ? WORLD_BOSS_DROP_MULT : 1;
   const pc = c => _pctSmall(Math.min(1, c * M) * 100);
   const mats = typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS : [];
@@ -3705,14 +3742,16 @@ function _dungeonBossDropHtml() {
   const sec = (hdr, rows) => rows ? `<div class="fi-drops-hdr" style="margin-top:8px">${hdr}</div><div class="fi-drops">${rows}</div>` : '';
   const row = (m, chance, color) => m ? _dropRow(_mi(m, 16), m.name, chance, color) : '';
 
-  // Основное: опыт, золото (у босса — всегда), Liberty, руда, камни,
-  // самоцветы, монета, рецепты.
-  const xp = xpAtLevel(WORLD_BOSS_LEVEL) * WORLD_XP_MULT * 20;
-  const gold = goldAtLevel(WORLD_BOSS_LEVEL) * 20;
+  // Опыт и золото — как у спавна (server/game/dungeon.js): Император ×2,
+  // Владыка Бездны ×ABYSS_MOB_STAT_MULT; на Троне опыт ещё ×THRONE_XP_MULT.
+  const sm = kind === 'epic' ? 2 : kind === 'abyss' ? (typeof ABYSS_MOB_STAT_MULT !== 'undefined' ? ABYSS_MOB_STAT_MULT : 1) : 1;
+  const xp = Math.round(xpAtLevel(WORLD_BOSS_LEVEL) * WORLD_XP_MULT * 20 * sm
+    * (throne && typeof THRONE_XP_MULT !== 'undefined' ? THRONE_XP_MULT : 1));
+  const gold = goldAtLevel(WORLD_BOSS_LEVEL) * 20 * sm;
   const star = mat('star_shard');
   const SS = typeof DUNGEON_BOSS_STAR_SHARDS !== 'undefined' ? DUNGEON_BOSS_STAR_SHARDS : null;
   const main = [
-    (star && SS) ? _dropRow(_mi(star, 16), star.name, `&times;${SS[0]}–${SS[1]} · <b style="color:#ffd76a">100%</b>`, '#ffd76a') : '',
+    (kind === 'dungeon' && star && SS) ? _dropRow(_mi(star, 16), star.name, `&times;${SS[0]}–${SS[1]} · <b style="color:#ffd76a">100%</b>`, '#ffd76a') : '',
     _dropRow('✨', t('clanPerkXp'), `<b style="color:#b4eb84">${xp}</b>`, '#b4eb84'),
     _dropRow('🪙', t('npcGoldLbl'), `${gold}g · 100%`),
     (typeof WORLD_LIBERTY_CHANCE !== 'undefined' && WORLD_LIBERTY_CHANCE > 0)
@@ -3739,22 +3778,40 @@ function _dungeonBossDropHtml() {
     row(mat('bless_stone'), '<b style="color:#efc680">1%</b>', '#efc680'),
   ].join('');
 
-  // Уникальный сет: один бросок, вещь — любая из всех классов и слотов.
-  const setPool = ITEM_DEF.filter(d => d.uniqueSet);
-  const setPer = _pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE / Math.max(1, setPool.length) * 100, 'gear');
-  const setRows = _dropRow('🎲', t('dungeonBossSetAny'), `<b style="color:#f5c542">${_pctSmall(DUNGEON_BOSS_UNIQUE_SET_CHANCE * 100, 'gear')}</b>`, '#f5c542')
-    + setPool.map(it => _dropRow(_itemIcon(it, 16), it.name, setPer, '#f5c542')).join('');
+  // Уникальный сет: у Владыки Подземелья — бросок (снаряжение, ×GEAR_DROP_MULT),
+  // у Императора — одна часть на 100%. Вещь — любая из всех классов и слотов.
+  let setRows = '';
+  if (kind === 'dungeon' || kind === 'epic') {
+    const setPool = ITEM_DEF.filter(d => d.uniqueSet);
+    const setChance = kind === 'epic' ? 100
+      : Math.min(100, DUNGEON_BOSS_UNIQUE_SET_CHANCE * 100) * (typeof GEAR_DROP_MULT !== 'undefined' ? GEAR_DROP_MULT : 1);
+    const setPer = _pctSmall(setChance / Math.max(1, setPool.length));
+    setRows = _dropRow('🎲', t('dungeonBossSetAny'), `<b style="color:#f5c542">${_pctSmall(setChance)}</b>`, '#f5c542')
+      + setPool.map(it => _dropRow(_itemIcon(it, 16), it.name, setPer, '#f5c542')).join('');
+  }
 
-  // Снаряжение — по броску на редкость, пул без деления по видам.
+  // Снаряжение — по броску на редкость, пул без деления по видам. Бездна —
+  // эпик заменён легендарным; на Троне легендарное остаётся ×0.1.
+  const swap = kind === 'abyss' && typeof ABYSS_GEAR_RARITY_SWAP !== 'undefined' ? ABYSS_GEAR_RARITY_SWAP : {};
   const slots = ['weapon', 'helmet', 'body', 'gloves', 'boots', 'ring', 'belt'];
-  const gear = Object.keys(FARM_HIGH_GEAR_CHANCE).map(rarity => {
+  const gear = Object.keys(FARM_HIGH_GEAR_CHANCE).map(baseRarity => {
+    const rarity = swap[baseRarity] || baseRarity;
     const pool = ITEM_DEF.filter(d => d.rarity === rarity && !d.noDrop && slots.includes(d.slot));
     if (!pool.length) return '';
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;
-    const per = _pctSmall(Math.min(1, FARM_HIGH_GEAR_CHANCE[rarity] * M) / pool.length * 100, 'gear');
+    const cut = (throne && rarity === 'legendary' && typeof THRONE_LEGENDARY_DROP_MULT !== 'undefined') ? THRONE_LEGENDARY_DROP_MULT : 1;
+    const per = _pctSmall(Math.min(1, FARM_HIGH_GEAR_CHANCE[baseRarity] * M) * cut / pool.length * 100, 'gear');
     return sec(tVars('gearRarityFmt', { rn }), pool.map(it => _dropRow(_itemIcon(it, 16), it.name, per, rc)).join(''));
   }).join('');
+
+  // Владыка Бездны — ещё свиток уникального сета любого класса (_rollAbyssLoot).
+  let abyssScrolls = '';
+  if (kind === 'abyss' && typeof DUNGEON_SCROLL_CHANCE !== 'undefined') {
+    const all = mats.filter(m => /^dungeon_scroll_/.test(m.id));
+    const per = _pctSmall(Math.min(1, DUNGEON_SCROLL_CHANCE * M) / Math.max(1, all.length) * 100);
+    abyssScrolls = all.map(m => _dropRow(_mi(m, 16), m.name, per, '#7fd7ff')).join('');
+  }
 
   const shards = (typeof UNIQUE_SHARDS !== 'undefined' ? UNIQUE_SHARDS : [])
     .map(sh => _dropRow(_mi(sh, 20), sh.name, pc(FARM_HIGH_SHARD_CHANCE), '#c9a24b')).join('');
@@ -3764,14 +3821,18 @@ function _dungeonBossDropHtml() {
     const per = _pctSmall(Math.min(1, chance * M) / pool.length * 100);
     return pool.map(b => _dropRow(iconFor(b), b.name, per, _FARM_ADV_BOOK_CLASS_COLOR[b.forClass] || '#cdb8ec', b.id)).join('');
   };
-  const clan = typeof DUNGEON_BOSS_CLAN_XP !== 'undefined'
-    ? `<div style="margin-top:8px;color:#d08cff;font-size:11px">${tVars('dungeonBossClanLine', { n: DUNGEON_BOSS_CLAN_XP })}</div>` : '';
+  const clanXp = kind === 'dungeon' ? (typeof DUNGEON_BOSS_CLAN_XP !== 'undefined' ? DUNGEON_BOSS_CLAN_XP : 0)
+    : kind === 'epic' ? (typeof THRONE_EPIC_CLAN_XP !== 'undefined' ? THRONE_EPIC_CLAN_XP : 0)
+    : (typeof WORLD_BOSS_CLAN_XP !== 'undefined' ? WORLD_BOSS_CLAN_XP : 0);
+  const clan = clanXp > 0
+    ? `<div style="margin-top:8px;color:#d08cff;font-size:11px">${tVars('dungeonBossClanLine', { n: clanXp })}</div>` : '';
 
   return `${clan}
     ${sec(t('dungeonBossSetHdr'), setRows)}
     ${sec(tVars('dungeonBossMainHdr', { m: M }), main)}
     ${sec(t('dungeonBossChestHdr'), chests)}
     ${gear}
+    ${sec(t('abyssScrollHdr'), abyssScrolls)}
     ${sec(t('uniqueShardsHdr'), shards)}
     ${sec(t('farmHighSkillBooksHdr'), books(mats.filter(m => m.skillKey).map(m => m.id), FARM_HIGH_SKILL_BOOK_CHANCE, _farmHighSkillBookIcon))}
     ${sec(t('farmHighAdvBooksHdr'), books(mats.filter(m => m.advSkillKey).map(m => m.id), FARM_HIGH_ADV_SKILL_BOOK_CHANCE, _farmHighSkillBookIcon))}
@@ -3816,6 +3877,7 @@ function _toggleMonster(hdrEl) {
 // accurate picture of everything that enemy can drop, not just a subset.
 function _monsterDropBodyHtml(e, floor, lvl) {
   const isBoss = !!e.isBoss;
+  const onThrone = !!(typeof dungeon !== 'undefined' && dungeon && dungeon.throne);
   const hp  = e.hp;
   const atk = e.atk;
 
@@ -3839,7 +3901,9 @@ function _monsterDropBodyHtml(e, floor, lvl) {
     if (v <= 0) return '0%';
     if (v >= 1)   return v.toFixed(1).replace(/\.0$/, '') + '%';
     if (v >= 0.1) return v.toFixed(2).replace(/\.?0+$/, '') + '%';
-    return v.toFixed(4).replace(/\.?0+$/, '') + '%';
+    // Мельче — со значащими цифрами (_pctSmall): toFixed(4) показывал «0%»
+    // у шансов вроде легендарной экипировки.
+    return _pctSmall(v);
   }
 
   // Gold: deterministic amount = level, 30% chance to drop (100% for boss)
@@ -3856,8 +3920,18 @@ function _monsterDropBodyHtml(e, floor, lvl) {
       </div>`
     : '';
 
+  const _coin = onThrone && typeof WORLD_CLOVER_CHANCE !== 'undefined' && typeof CRAFT_MATS !== 'undefined'
+    ? CRAFT_MATS.find(m => m.id === 'clover_coin') : null;
+  const cloverRow = _coin
+    ? _dropRow(typeof _matIcon === 'function' ? _matIcon(_coin, 16) : '', _coin.name,
+      `&times;1 · <b style="color:#b6e26a">${_pctText(Math.min(1, WORLD_CLOVER_CHANCE * (isBoss && typeof WORLD_BOSS_DROP_MULT !== 'undefined' ? WORLD_BOSS_DROP_MULT : 1)) * 100)}</b>`, '#b6e26a')
+    : '';
+
   // XP: deterministic = level
-  const xpFinal = e.xp;
+  // Трон LIBERTY (rollLoot / killXp, server/handlers2/world.js): опыт
+  // ×THRONE_XP_MULT, легендарное снаряжение ×THRONE_LEGENDARY_DROP_MULT,
+  // монета удачи (боссу — ×WORLD_BOSS_DROP_MULT).
+  const xpFinal = onThrone ? Math.round(e.xp * (typeof THRONE_XP_MULT !== 'undefined' ? THRONE_XP_MULT : 1)) : e.xp;
   const xpColor = isBoss ? '#79dc23' : '#b4eb84';
 
   const _mi = typeof _matIcon === 'function' ? _matIcon : () => '';
@@ -3937,13 +4011,14 @@ function _monsterDropBodyHtml(e, floor, lvl) {
     const pct = Math.min(100, itemDropChanceAtLevel(lvl) * (isBoss ? BOSS_ITEM_DROP_MULT : 1)) * zoneMult
       * (floor === 1 && typeof FLOOR1_GEAR_DROP_MULT === 'number' ? FLOOR1_GEAR_DROP_MULT : 1);
     const rarity = itemRarityForLevel(lvl);
+    const throneCut = (onThrone && rarity === 'legendary' && typeof THRONE_LEGENDARY_DROP_MULT !== 'undefined') ? THRONE_LEGENDARY_DROP_MULT : 1;
     const rc = (typeof RARITY_COLOR !== 'undefined' ? RARITY_COLOR[rarity] : null) || '#aea599';
     const rn = (typeof _RARITY_NAMES !== 'undefined' ? _RARITY_NAMES[rarity] : null) || rarity;
     const GEAR_SLOTS = ['weapon', 'helmet', 'body', 'gloves', 'boots', 'ring', 'belt'];
     // !d.noDrop matches the server's own pool (_rollMobLoot, server/index.js):
     // the unique weapons are craft-only and must not be advertised as drops.
     const candidates = ITEM_DEF.filter(d => d.rarity === rarity && !d.noDrop && GEAR_SLOTS.includes(d.slot));
-    const perItemPct = candidates.length ? pct / candidates.length : 0;
+    const perItemPct = candidates.length ? pct * throneCut / candidates.length : 0;
     const rows = candidates.map(it => _dropRow(_itemIcon(it, 16), it.name, `&times;1 · <b style="color:${rc}">${_pctText(perItemPct, 'gear')}</b>`, rc)).join('');
     gearSection = `<div class="fi-drops-hdr" style="margin-top:8px">${tVars('gearRarityFmt', { rn })}</div><div class="fi-drops">${rows}</div>`;
   }
@@ -4028,6 +4103,7 @@ function _monsterDropBodyHtml(e, floor, lvl) {
         <span class="fi-drop-val">${goldText}</span>
       </div>
       ${gramRow}
+      ${cloverRow}
       ${stoneRow}
     </div>
     ${recipeSection}
