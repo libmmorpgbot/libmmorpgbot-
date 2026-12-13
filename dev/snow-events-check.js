@@ -166,6 +166,8 @@ const ok = (c, name, got) => {
   ok(/mark\(null, s\.playerId, 'sticker'\)/.test(src), 'стикер в игре отмечает задание');
   const sk = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/skins.js'), 'utf8');
   ok(/'buy_gram' : 'buy_lib'/.test(sk) && /'gram10', Date\.now\(\), res\.count/.test(sk), 'покупка скина (не за снежинки) отмечает задания');
+  const pg = require('fs').readFileSync(require('path').join(__dirname, '../server/handlers2/progression.js'), 'utf8');
+  ok(/mark\(t, pid, 'buy_snow'\)/.test(pg) && require('../shared/definitions').frostTask('buy_snow'), 'крутка скина за снежинки отмечает своё задание');
   ok(/if \(result\.snowRush \|\| result\.snowman\) \{\s*ach\.bumpIn\(null, s, 'elite', 1\)/.test(src), 'снеговики засчитываются в достижения как элитные');
   ok(/if \(result\.snowRush\) \{[\s\S]{0,200}registerKill/.test(src), 'добивание идёт в зачёт события, без снежинок большого снеговика');
   console.log(`\n  ${pass} прошло, ${fail} упало\n`);

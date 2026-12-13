@@ -6,7 +6,7 @@
 // skinEquip — надеть скин из коллекции или снять (skinId = null).
 const skins = require('../db/repos/skins');
 const progression = require('../db/repos/progression');
-const { skinById, wskinById } = require('../../shared/definitions');
+const { skinById, wskinById, GACHA_BANNERS } = require('../../shared/definitions');
 
 const fail = (msg, code) => { throw Object.assign(new Error(code || msg), { userMessage: msg, code }); };
 
@@ -19,10 +19,13 @@ module.exports = function registerSkins(s, safeOn, deps) {
     if (typeof banner !== 'string') fail('Не выбран призыв', 'bad_banner');
     const res = await skins.roll(t, pid, banner, Number(count) === 10 ? 10 : 1);
     // «Мороз»: ежедневные «купить скин за Liberty / GRAM» и недельные 10 за GRAM.
+    // По валюте баннера, а не по id: оружейный призыв за GRAM (armory) — тоже GRAM.
     const ft = require('../db/repos/frosttasks');
     const ready = [];
-    if (await ft.mark(t, pid, res.banner === 'gram' ? 'buy_gram' : 'buy_lib')) ready.push(res.banner === 'gram' ? 'buy_gram' : 'buy_lib');
-    if (res.banner === 'gram' && await ft.mark(t, pid, 'gram10', Date.now(), res.count)) ready.push('gram10');
+    const isGram = (GACHA_BANNERS[res.banner] || {}).currency === 'gram';
+    const buyTask = isGram ? 'buy_gram' : 'buy_lib';
+    if (await ft.mark(t, pid, buyTask)) ready.push(buyTask);
+    if (isGram && await ft.mark(t, pid, 'gram10', Date.now(), res.count)) ready.push('gram10');
     for (const taskId of ready) s.socket.emit('frostTaskReady', { taskId });
     await s.pushBalances(t);
     await s.pushItems(t);

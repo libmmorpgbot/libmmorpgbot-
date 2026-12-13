@@ -7197,7 +7197,7 @@ function _ftCopyLink(btn) {
     if (btn) { const old = btn.textContent; btn.textContent = t('copiedLbl'); setTimeout(() => { btn.textContent = old; }, 2000); }
   }).catch(() => {});
 }
-const _FT_ICO = { tg_msg: '💬', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️', buy_lib: '🎭', buy_gram: '💎', gram10: '🎁' };
+const _FT_ICO = { tg_msg: '💬', sticker: '😺', show_item: '🗡', cm_x: '𝕏', cm_yt: '▶️', cm_fb: 'f', cm_tg: '✈️', buy_lib: '🎭', buy_gram: '💎', gram10: '🎁', buy_snow: '❄️' };
 function _ftList() {
   if (_frostTasks) return _frostTasks;
   return FROST_TASKS.filter(d => !d.retired).map(d => ({ id: d.id, kind: d.kind, reward: d.reward, status: null, url: null, target: d.target, progress: 0, skin: !!d.skin }));

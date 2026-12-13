@@ -826,6 +826,8 @@ module.exports = function registerProgression(s, safeOn) {
     await s.pushItems(t);
     if (res.bonusSP) { await s.pushProgress(t); await s.pushStats(t); }
     if (res.gacha) {
+      // «Мороз»: ежедневное «купить скин за снежинки» — как покупки за Liberty / GRAM.
+      if (await require('../db/repos/frosttasks').mark(t, pid, 'buy_snow')) s.socket.emit('frostTaskReady', { taskId: 'buy_snow' });
       await s.pushBalances(t);
       s.socket.emit('gachaResult', { ...res.gacha, state: await require('../db/repos/skins').stateOf(t, pid) });
     }

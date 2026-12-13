@@ -438,6 +438,23 @@ function pixiDecalSwirl(x, y, r, th, tsec, pulse) {
     _decSprite(_texDot, x + Math.cos(ang) * (r + 5), y + Math.sin(ang) * (r + 5), 4.2, 0xeaffff, 0.95, 0);
   }
 }
+// Топ-спот (js/game.js _buildDecals, sp.top): красное зарево на всю площадку
+// и кольцо мерцающих красных огней по краю — каждый огонь со своим ореолом.
+const _RED_LIGHTS_N = 10;
+function pixiDecalRedLights(x, y, r, tsec) {
+  if (!_decalCt) return;
+  const breathe = 0.5 + 0.5 * Math.sin(tsec * 1.6);
+  _decSprite(_texGlow, x, y, r * 2.6, 0xff2a1a, 0.20 + 0.08 * breathe, 0);
+  _decSprite(_texRingThin, x, y, (r + 2) * 2 / 0.92, 0xff3b2a, 0.35 + 0.25 * breathe, 0);
+  for (let i = 0; i < _RED_LIGHTS_N; i++) {
+    const ang = i * (Math.PI * 2 / _RED_LIGHTS_N) + tsec * 0.12;
+    // Мерцание — у каждого огня своя фаза, как у живого пламени.
+    const fl = 0.55 + 0.25 * Math.sin(tsec * 7.3 + i * 2.17) + 0.2 * Math.sin(tsec * 11.9 + i * 0.83);
+    const lx = x + Math.cos(ang) * r, ly = y + Math.sin(ang) * r * 0.95;
+    _decSprite(_texGlow, lx, ly, 46 + 10 * fl, 0xff2010, 0.30 + 0.25 * fl, 0);
+    _decSprite(_texDot, lx, ly, 7 + 2 * fl, 0xff6a50, 0.75 + 0.25 * fl, 0);
+  }
+}
 // A zone barrier: a translucent slab with a bright outline, on the layer
 // ABOVE the entities — it is a wall, and it used to be drawn over everything
 // on the overlay, so keeping it on top is what preserves the look.

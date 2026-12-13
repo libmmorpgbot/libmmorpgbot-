@@ -924,6 +924,8 @@ const FROST_TASKS = [
   { id: 'buy_lib',   kind: 'daily',  reward: 10,  name: 'Купить скин за Liberty' },
   { id: 'buy_gram',  kind: 'daily',  reward: 10,  name: 'Купить скин за GRAM' },
   { id: 'gram10',    kind: 'weekly', reward: 100, target: 10, skin: 'gram', name: 'Купить 10 скинов за GRAM' },
+  // Крутка скинов в магазине снежинок (frostShopBuy, handlers2/progression.js).
+  { id: 'buy_snow',  kind: 'daily',  reward: 10,  name: 'Купить скин за снежинки' },
 ];
 function frostTask(id) { const t = FROST_TASKS.find(x => x.id === id); return t && !t.retired ? t : null; }
 // Подходит ли ссылка заданию: http(s), сайт из hosts (и его поддомены).
@@ -2361,6 +2363,12 @@ const THRONE_EPIC_CLAN_XP = 5000;
 // монстра, до деления на пати и до VIP/билета/клана/зелий
 // (server/handlers2/world.js, baseXp).
 const THRONE_XP_MULT = 3; // «опыт х3» — владелец; было ×2
+// Топ-споты 3 этажа (зимнее крыло, generateWinterArm): три из двенадцати
+// спотов кольца — по одному на низ, середину и верх полосы уровней. Монстры
+// там дают опыта ×WINTER_TOP_SPOT_XP_MULT, на земле горят красные огни.
+// Рельеф этажа не меняется — заранее отрисованная земля (LOC_BAKE) та же.
+const WINTER_TOP_SPOTS = ['k3', 'k7', 'k11'];
+const WINTER_TOP_SPOT_XP_MULT = 1.3;
 // Легендарные вещи (снаряжение из ITEM_DEF) на Троне падают в 10 раз реже:
 // каждая выпавшая остаётся с этим шансом (rollLoot, server/handlers2/world.js).
 // Гарантированная часть уникального сета с Императора — не бросок, её не режет.
@@ -6725,7 +6733,7 @@ if (typeof module !== 'undefined') module.exports = {
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB,
   DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES, DUNGEON_SCROLL_CHANCE,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_MELEE_DEF_MULT, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, DUNGEON_BOSS_SLAM, dungeonBossNextSpawnAt,
-  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
+  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, WINTER_TOP_SPOTS, WINTER_TOP_SPOT_XP_MULT, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
   CLASS_GEAR_SALVAGE_RECIPES, BOOK_DISASSEMBLE_OUT, isLegendaryBook, bookDisassemblePool, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
   CLASS_CHANGE_FIRST_NEXUM, CLASS_CHANGE_GRAM,
   craftResultEnhance,

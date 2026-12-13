@@ -2749,11 +2749,15 @@ function _buildDecals(ts) {
   if (dungeon.aeMap && dungeon.aeMap.spots) {
     for (const sp of dungeon.aeMap.spots) {
       // sp.label / sp.color — свои подписи боссов (Трон, generateThrone).
+      const lvTxt = `[${sp.lvl[0] === sp.lvl[1] ? sp.lvl[0] : sp.lvl[0] + '-' + sp.lvl[1]}]`;
       const txt = sp.label ? sp.label : dungeon.dungeonZone ? sp.name
         : sp.boss ? '\u{1F480} ' + (typeof t === 'function' ? t('bossTag') : 'БОСС') + ` [${sp.lvl[0]}]`
-        : `[${sp.lvl[0] === sp.lvl[1] ? sp.lvl[0] : sp.lvl[0] + '-' + sp.lvl[1]}]`;
+        : sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.xpPct || 30 }) : `\u{1F525} ТОП · опыт +${sp.xpPct || 30}%`) + ' ' + lvTxt
+        : lvTxt;
       _decalLbls.push({ wx: sp.x, wy: sp.y - sp.r, dy: -6, text: txt,
-        color: sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
+        color: sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : sp.top ? '#ff5a4a' : '#f3d892', px: 12, mid: false });
+      // Топ-спот 3 этажа (WINTER_TOP_SPOTS): красные огни по кругу спота.
+      if (sp.top && _decalVisible(sp.x, sp.y, sp.r)) _decals.push({ k: 'redlights', x: sp.x, y: sp.y, r: sp.r });
     }
   }
   // Пад в сезонное крыло — то же кольцо, что и у возврата, только запертое,
@@ -2861,6 +2865,7 @@ function _pushDecalsToGpu(ts) {
     const d = _decals[i];
     if (d.k === 'ring')       pixiDecalRing(d.x, d.y, d.r, d.fill, d.fillA, d.edge, pulse);
     else if (d.k === 'swirl') pixiDecalSwirl(d.x, d.y, d.r, d.th, tsec, sPulse);
+    else if (d.k === 'redlights') { if (typeof pixiDecalRedLights === 'function') pixiDecalRedLights(d.x, d.y, d.r, tsec); }
     else if (d.k === 'zone')  pixiDecalWall(d.x, d.y, d.hw, d.hh, d.fill, 0.08 + 0.04 * pulse, d.edge, 0.35 + 0.2 * pulse);
     else                      pixiDecalWall(d.x, d.y, d.hw, d.hh, d.fill, 0.35 + 0.15 * pulse, d.edge, 0.7 + 0.3 * pulse);
   }

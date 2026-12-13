@@ -420,18 +420,21 @@ function _weaponsHtml() {
   const myKind = player && WSKIN_KIND_OF_CLS[player.type];
   let html = `<details class="skn-info"><summary>${_escHtml(t('skinsHow'))}</summary>${_escHtml(t('wskinsInfo'))}</details>`;
   if (!_skinsState.active) html += `<div class="skn-sub" style="color:#ffb347">${_escHtml(t('wskinsNeedSkin'))}</div>`;
+  // Модели чужого вида надеть нельзя, но из коллекции они дают долю статов
+  // (SKIN_OTHER_CLASS_PCT, stats.compute на сервере) — как скины чужих классов.
+  const _half = typeof SKIN_OTHER_CLASS_PCT === 'number' ? SKIN_OTHER_CLASS_PCT : 0.5;
   const card = (w, on, own, inKind) => {
     const inBag = typeof countMaterial === 'function' ? countMaterial(w.id) : 0;
     const act = inBag ? `<button style="margin-bottom:4px;background:rgba(255,207,74,.15);border-color:rgba(255,207,74,.5)" onclick="wskinActivate('${w.id}')">${tVars('skinsActivateFmt', { n: inBag })}</button>` : '';
     const btn = act + (!own ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
-      : !inKind ? `<button disabled style="opacity:.6">${t('wskinsOtherKind')}</button>`
+      : !inKind ? `<button disabled style="opacity:.85;color:#9fd8b8;border-color:rgba(80,175,149,.35);background:rgba(80,175,149,.08)">${tVars('skinsHalfFmt', { n: Math.round(_half * 100) })}</button>`
       : `<button class="${on ? 'on' : ''}" onclick="wskinEquip('${w.type}',${on ? 'null' : `'${w.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`);
     return `<div class="skn-card r-${w.rarity}${own ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${_skinColor(w.rarity)}">
       <div style="display:flex;justify-content:center;margin:6px 0 4px">${_wskinIconHtml(w, 64)}</div>
       <div class="skn-name">${_escHtml(w.name)}</div>
       <div class="skn-stars">${wo[w.id] ? _skinStars(wo[w.id].stars || 1) : ''}</div>
       <div class="skn-stars" style="color:${_skinColor(w.rarity)}">${_skinRarName(w.rarity)} · ${_escHtml(_wskinSub(w))}</div>
-      <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1))}</div>
+      <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1, inKind ? 1 : _half))}</div>
       ${_wskinGrantHtml(w.id, wo[w.id] ? wo[w.id].stars : 1)}
       ${btn}
     </div>`;

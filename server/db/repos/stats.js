@@ -43,7 +43,7 @@ const { query, hasColumn } = require('../index');
 const {
   CHAR_DEF, enhanceBonus, passiveBonusTotal, codexTotalBonus,
   clanAtkBonusPct, clanBonusOf, xpToNext, runeBonusTotals, NEWBIE_BUFF, uniqueSetBonusFor, gearSetBonusFor, UPGRADE_STEP, upgLvlCapped,
-  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult, wskinById, wskinBonusFor, WSKIN_KIND_OF_CLS,
+  helperBonusAt, skinBonusFor, skinTotalBonus, skinById, itemStarMult, wskinById, wskinBonusFor, WSKIN_KIND_OF_CLS, SKIN_OTHER_CLASS_PCT,
   skinSkillOf, skinPassiveBonus, wskinPassiveBonus, wskinPassivesOf,
 } = require('../../../shared/definitions');
 
@@ -282,13 +282,25 @@ function compute(row) {
   const _we = require('./skins').wskinEquipOf(row.gacha_pity || {});
   const _wm = wskinById(_we.model);
   const wskinModel = _wm && _wm.kind === WSKIN_KIND_OF_CLS[charClass] ? _we.model : null;
+  const _addWsk = (id, st, m) => {
+    const b = wskinBonusFor(id, st);
+    for (const k of Object.keys(sk)) {
+      sk[k] = (k === 'atk' || k === 'def' || k === 'hp') ? sk[k] + Math.floor(b[k] * m) : Math.round((sk[k] + b[k] * m) * 1000) / 1000;
+    }
+  };
   for (const id of [wskinModel, _we.fx]) {
     const st = id && (row.skins_owned || {})[id];
     if (!st) continue;
-    const b = wskinBonusFor(id, st);
-    for (const k of Object.keys(sk)) {
-      sk[k] = (k === 'atk' || k === 'def' || k === 'hp') ? sk[k] + b[k] : Math.round((sk[k] + b[k]) * 1000) / 1000;
-    }
+    _addWsk(id, st, 1);
+  }
+  // Модели оружия ЧУЖОГО вида (лук у мечника и т.п.) надеть нельзя, но, как
+  // скины чужих классов, они дают SKIN_OTHER_CLASS_PCT своих статов просто из
+  // коллекции. Пассивок не дают — те только у надетых.
+  const _myKind = WSKIN_KIND_OF_CLS[charClass];
+  for (const id of Object.keys(row.skins_owned || {})) {
+    const w = wskinById(id);
+    if (!w || w.type !== 'model' || w.kind === _myKind) continue;
+    _addWsk(id, row.skins_owned[id], SKIN_OTHER_CLASS_PCT);
   }
   a += sk.atk; d += sk.def; h += sk.hp;
 
