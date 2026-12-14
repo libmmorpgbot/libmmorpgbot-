@@ -2584,6 +2584,7 @@ function _openPortalModal() {
     const bg = _PORTAL_CARD_IMG.has(d.target) ? `background-image:url('images/loc-cards/${d.target}.webp')` : '';
     const desc = T('tpDesc_' + d.target, '');
     const chips = [
+      d.codex && d.req > 0 ? `<span class="tpc-chip${lowLvl ? ' bad' : ''}">${T('levelAbbrev', 'Ур.')} ${d.req}+</span>` : '',
       d.codex ? `<span class="tpc-chip${lowCx ? ' bad' : ''}">📖 ${T('codexShortLbl', 'Кодекс')} ${Math.min(cxHave, d.codex)}/${d.codex}</span>`
         : d.req > 0 ? `<span class="tpc-chip${lowLvl ? ' bad' : ''}">${T('levelAbbrev', 'Ур.')} ${d.req}+</span>` : `<span class="tpc-chip">${T('tpAnyLvl', 'Любой ур.')}</span>`,
       d.requiresTicket ? `<span class="tpc-chip${noTicket ? ' bad' : ''}">🎟 ${T('ticketShortLbl', 'билет')}</span>` : '',

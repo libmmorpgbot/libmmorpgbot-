@@ -48,7 +48,7 @@ const {
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
   oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
   STICKER_DEF, STICKER_COOLDOWN_MS,
-  THRONE_ENTRY_CODEX, THRONE_LEGENDARY_DROP_MULT, skinVisual,
+  THRONE_ENTRY_CODEX, THRONE_ENTRY_LEVEL, THRONE_LEGENDARY_DROP_MULT, skinVisual,
 } = require('../../shared/definitions');
 const _STICKER_IDS = new Set(STICKER_DEF.map(d => d.id));
 
@@ -1509,7 +1509,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
       const closed = seasonOver || want === floorIdOf('guildWar') || want === floorIdOf('arena');
       const lowLevel = resolveFloor(want, prog, { seasonTicket: true }) !== want;
       // Трон — за наборы кодекса, а не за уровень: и причина своя, с числом.
-      const codex = !closed && want === floorIdOf('throne') && !throneCodexOk(prog);
+      // Уровень проверяется первым: не дорос — причина «уровень», даже если и
+      // кодекса не хватает.
+      const codex = !closed && want === floorIdOf('throne') && !throneCodexOk(prog)
+        && ((prog && prog.lvl) || 1) >= THRONE_ENTRY_LEVEL;
       const ticket = !closed && !codex && !lowLevel;
       const reason = closed ? 'closed' : codex ? 'codex' : ticket ? 'ticket' : 'level';
       // The client's own modal first, then a throw. `return` here left act()

@@ -600,8 +600,9 @@ function armIndexForLevel(lvl) {
 }
 // Character level required to pass through each arm's hub door — a level-1
 // player wandering straight into arm 3's monsters would just get shredded, so
-// the entrance doubles as a gate matching where the PREVIOUS arm tops out.
-const ARM_LEVEL_REQ = { left: 0, top: 20, bottom: 40, right: 60 };
+// the entrance doubles as a gate. Порог — уровень самых младших монстров
+// локации (местный уровень 1 → ARM_OFFSETS + 1): 1 / 21 / 41 / 61.
+const ARM_LEVEL_REQ = { left: 0, top: ARM_OFFSETS[1] + 1, bottom: ARM_OFFSETS[2] + 1, right: ARM_OFFSETS[3] + 1 };
 
 // ── Сезон 3: Новые классы ────────────────────────────────────────────────────
 // A time-boxed points race. Every point is counted server-side only
@@ -2348,10 +2349,12 @@ const DUNGEON_BOSS_SLAM = { r: 200, windupMs: 2500, everyMinMs: 10000, everyMaxM
 // центре — эпический босс (arm 'throne'): раз в неделю, весь дроп Владыки Мира
 // и со 100% одна случайная часть уникального сета любого класса.
 const THRONE_NAME = 'Трон LIBERTY🗽';
-// Вход на Трон — без уровня, только за THRONE_ENTRY_CODEX закрытых наборов
-// кодекса (codexTotalBonus(codex).completed — то же число, что в рейтинге
-// кодекса). Проверяет resolveFloor (server/world.js) и телепорт клиента.
-const THRONE_ENTRY_LEVEL = 0;
+// Вход на Трон — с уровня самых младших монстров его спотов (61, как дверь
+// прежнего коридора 60 уровня — ARM_LEVEL_REQ.right) и за THRONE_ENTRY_CODEX
+// закрытых наборов кодекса (codexTotalBonus(codex).completed — то же число,
+// что в рейтинге кодекса). Проверяет resolveFloor (server/world.js) и
+// телепорт клиента.
+const THRONE_ENTRY_LEVEL = ARM_LEVEL_REQ.right;
 const THRONE_ENTRY_CODEX = 150;
 const ABYSS_BOSS_NAME = 'Владыка Бездны';
 const THRONE_EPIC_NAME = 'Император LIBERTY';
@@ -2587,17 +2590,15 @@ const DUNGEON_MOBS_PER_ROOM = DUNGEON_PACK_SIZE * 4; // 4 clusters of 3 per room
 // corridor left to keep clear of any more, so no pitch/spacing constant is
 // needed alongside it.
 const DUNGEON_STUB = 16;
-// Entry gate — owner's own number ("вход в зону с телепорта от 38 уровня"),
-// unchanged from Башня's own TOWER_ENTRY_LEVEL. Gates the hub's own pad
-// into the Подземелье entry floor; each class zone floor beyond it is
-// gated by class instead (resolveFloor, server/world.js), not by level
-// again.
-const DUNGEON_ENTRY_LEVEL = 38;
 // Representative monster level for display/ore-chance purposes only
 // (oreDropChance(rlvl), server/handlers2/world.js) — DUNGEON_LICH's own
 // hp/atk are flat, not derived from this. Owner's own number ("уровень
 // монстров 50").
 const DUNGEON_LVL = 50;
+// Вход с телепорта — с уровня монстров Подземелья (решение владельца:
+// порог локации = уровень самых младших её монстров). Гейтит пад хаба
+// (resolveFloor, server/world.js).
+const DUNGEON_ENTRY_LEVEL = DUNGEON_LVL;
 // Every stat below is the owner's own number, flat — no monsterStatsAtLevel
 // curve involved (unlike every other zone's monsters, which all resolve
 // through it one way or another). atkRange copies the ranger's own

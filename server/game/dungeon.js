@@ -961,23 +961,17 @@ function generateFarmZone2(opts = {}) {
 function generateDungeonHub() {
   // ── Подземелье — общая локация ──────────────────────────────────────────
   // Одна открытая карта на всех (раньше — зал с семью телепортами в
-  // классовые зоны). Вокруг центральной площади кольцом стоят восемь спотов
-  // личей, к каждому — дорога; вход и возврат — внизу. У каждого спота свой
+  // классовые зоны). Вдоль дороги стоят восемь пещер со спотами личей; вход
+  // и возврат — внизу, Владыка — в конце дороги. У каждого спота свой
   // свиток: споты 1–7 — свиток своего класса (DUNGEON_CLASSES по порядку),
   // восьмой — случайный свиток любого класса (dungeonClass 'any',
   // _rollDungeonLoot, server/game/loot.js). Монстры — прежние DUNGEON_LICH,
-  // пачками по DUNGEON_PACK_SIZE, агрессивные с появления.
-  const W = 84, H = 84, C = { x: 42, y: 40 };
-  const SPOTS = 8, R = 27;
-  const spots = [];
-  for (let k = 0; k < SPOTS; k++) {
-    const a = -Math.PI / 2 + (k + 0.5) * (Math.PI * 2 / SPOTS);
-    spots.push({ x: Math.round(C.x + Math.cos(a) * R), y: Math.round(C.y + Math.sin(a) * R * 0.95), r: 6 });
-  }
-  const spawnT = { x: C.x, y: 77 };
-  const roads = [[[C.x, 81], [C.x, C.y]], ...spots.map(sp => [[C.x, C.y], [sp.x, sp.y]])];
-  const M = _aeOpenMap({ seed: 2026 * 1337 + 13400, w: W, h: H, spawn: spawnT, spots, roads,
-    groves: 40, ponds: 4, rockShare: 0.85, keep: [{ x: C.x, y: C.y, r: 5 }, { x: C.x, y: 80, r: 2 }] });
+  // пачками по DUNGEON_PACK_SIZE.
+  // Дорога-хребет с пещерами по сторонам, как этажи 1–3 (_aeCaveSpine):
+  // восемь пещер спотов, в конце дороги — площадь Владыки.
+  const L = _aeCaveSpine({ seed: 2026 * 1337 + 13400, spots: 8, r: 6, groves: 40, ponds: 4, rockShare: 0.85 });
+  const { M, spots, spawnT, returnT } = L;
+  const C = L.boss;
   const rng = M.rng;
   const classes = DUNGEON_CLASSES;
   const rooms = [], enemyList = [], spotInfo = [];
@@ -986,7 +980,7 @@ function generateDungeonHub() {
     const cls = k < classes.length ? classes[k] : 'any';
     const label = cls === 'any' ? 'Свиток: любой класс' : `Свиток: ${(CHAR_DEF[cls] && CHAR_DEF[cls].name) || cls}`;
     rooms.push(M.spotRoom(sp, { isDungeon: true, arm: 'dungeon', dungeonClass: cls, spot: 'd' + k }));
-    spotInfo.push({ id: 'd' + k, name: label, lvl: [DUNGEON_LVL, DUNGEON_LVL], cls, x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
+    spotInfo.push({ id: 'd' + k, name: label, lvl: [DUNGEON_LVL, DUNGEON_LVL], cls, x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE, ..._caveSpotExtra(L.caves[k]) });
     const tiles = M.spotTiles(sp, DUNGEON_MOBS_PER_ROOM);
     for (let i = 0; i < tiles.length; i += DUNGEON_PACK_SIZE) {
       const pack = [];
@@ -1001,7 +995,10 @@ function generateDungeonHub() {
           atkRange: L.atkRange, atkCdMult: L.atkCdMult,
           xp: L.xp, gold: L.gold,
           x: ex, y: ey, spawnX: ex, spawnY: ey,
-          atkTimer: 1 + rng(), aggro: true, aggroR: 175 + rng() * 55,
+          // Агрятся сами, как только увидят игрока (Room.js, aggroR + LOS), —
+          // не с появления: иначе пачка из пещеры бежала бы за каждым, кто
+          // идёт мимо по дороге.
+          atkTimer: 1 + rng(), aggro: false, aggroR: 175 + rng() * 55,
         });
       }
       pack.forEach(e => { e.packMateIds = pack.filter(o => o !== e).map(o => o.id); });
@@ -1019,7 +1016,7 @@ function generateDungeonHub() {
   if (bd) {
     const bs = monsterStatsAtLevel(WORLD_BOSS_LEVEL, 'boss');
     const bx = C.x * TILE + TILE / 2, by = C.y * TILE + TILE / 2;
-    const bossSpot = { x: C.x, y: C.y, r: 5 };
+    const bossSpot = { x: C.x, y: C.y, r: C.r };
     rooms.push(M.spotRoom(bossSpot, { isDungeon: true, arm: 'dungeon', spot: 'dboss', isBoss: true }));
     spotInfo.push({ id: 'dboss', name: '\u{1F480} ' + DUNGEON_BOSS_NAME, boss: true, lvl: [WORLD_BOSS_LEVEL, WORLD_BOSS_LEVEL], x: bx, y: by, r: bossSpot.r * TILE });
     const hp = Math.floor(bs.hp * WORLD_BOSS_HP_MULT * DUNGEON_BOSS_MULT * DUNGEON_BOSS_HP_MULT);
@@ -1043,77 +1040,43 @@ function generateDungeonHub() {
   return {
     grid: M.grid, rooms, w: M.w, h: M.h,
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
-    returnPad: { x: C.x * TILE + TILE / 2, y: 80 * TILE + TILE / 2 },
+    returnPad: { x: returnT.x * TILE + TILE / 2, y: returnT.y * TILE + TILE / 2 },
     // 'all' — общая локация: клиент по этому полю узнаёт Подземелье
     // (подпись места, бестиарий, круг АВТО), класс спота — в rooms.
     dungeonZone: 'all',
-    aeMap: { biome: 'lair', name: 'Подземелье', terrain: M.rle, spots: spotInfo },
+    aeMap: { biome: 'lair', name: 'Подземелье', terrain: M.rle, spots: spotInfo, spine: L.spine },
     enemies: enemyList,
-  };
-}
-
-// Раскладка тронного зала — общая у Трона LIBERTY🗽 и зимней локации 40
-// уровня (generateWinterArm). Всё в клетках карты 120×120.
-function _throneGeometry() {
-  const W = 120, H = 120;
-  const deg = d => d * Math.PI / 180;
-  const epic = { x: 60, y: 26, r: 7 };
-  const crownC = { x: 60, y: 30 };
-  const crown = Array.from({ length: 5 }, (_, k) => {
-    const a = deg(-150 + k * (120 / 4));
-    return { x: Math.round(crownC.x + Math.cos(a) * 21), y: Math.round(crownC.y + Math.sin(a) * 21), r: 4 };
-  });
-  const sp = (x, y) => ({ x, y, r: 4.5 });
-  const [L1, R1, L4, R4, L6, R6, CC] = [
-    sp(36, 100), sp(84, 100), sp(16, 66), sp(104, 66), sp(36, 38), sp(84, 38), sp(60, 45)];
-  const bTop = { x: 60, y: 80, r: 5 }, bLeft = { x: 34, y: 57, r: 5 }, bRight = { x: 86, y: 57, r: 5 };
-  const spawnT = { x: 60, y: 111 };
-  const P = q => [q.x, q.y];
-  const roads = [
-    [[60, 116], [60, 100], P(bTop), [60, 57], P(CC), P(epic)],
-    [P(bLeft), [60, 57], P(bRight)],
-    [P(L1), [60, 100], P(R1)],
-    [P(L1), P(L4), P(bLeft), P(L6), P(CC), P(R6), P(bRight), P(R4), P(R1)],
-    ...crown.map(c => [P(epic), P(c)]),
-  ];
-  return {
-    W, H, epic, crown, spawnT, bTop, bLeft, bRight, roads,
-    L1, R1, L4, R4, L6, R6, CC,
-    mobSpots: [L1, R1, L4, R4, L6, R6, CC, ...crown],
-    moat: { x: epic.x, y: epic.y, r0: 9.5, r1: 12 },
-    // Две реки стекают из рва вниз по обе стороны аллеи.
-    rivers: [[[49, 31], [47, 50], [44, 70], [28, 84], [20, 106]], [[71, 31], [73, 50], [76, 70], [92, 84], [100, 106]]],
   };
 }
 
 // ── Трон LIBERTY🗽 ──────────────────────────────────────────────────────────
 // Заменил коридор 60 уровня, Мир и Бездну (блок THRONE_* в
-// shared/definitions.js). Карта — как у Подземелья: вход внизу, в центре
-// площадь эпического босса, вокруг неё треугольником — площади трёх боссов
-// прежних локаций, дальше два кольца спотов (внешнее — 12, внутреннее — 8).
-// Монстры спотов — двадцать спотов прежнего коридора 60 уровня: те же виды
-// (FLOOR_ENEMIES[4]), уровни 61-77 и та же половинная сила; младшие — на
-// внешнем кольце, у входа, старшие — на внутреннем. arm у них прежний,
+// shared/definitions.js). Карта — как у Подземелья: от входа внизу на север
+// идёт дорога, по сторонам — пещеры: двенадцать спотов и три пещеры боссов
+// прежних локаций; в конце дороги, за рвом, — площадь эпического босса.
+// Монстры спотов — споты прежнего коридора 60 уровня: те же виды
+// (FLOOR_ENEMIES[4]), уровни 61-77 и та же половинная сила; младшие — у
+// входа, старшие — ближе к трону. arm у них прежний,
 // 'right': добыча, задания на Древней и Демонов и поведение остаются ровно
 // такими, какими были в коридоре.
 function generateThrone() {
-  // Тронный зал. От входа внизу на север идёт аллея; на ней и поперёк неё
-  // крестом стоят три босса (Демон — на аллее, Владыка Мира — слева,
-  // Владыка Бездны — справа). Наверху, за кольцом лавового рва, — трон
-  // Императора; над ним дугой пять спотов, как лучи короны Статуи
-  // Свободы, и к каждому от трона ведёт свой мост через ров. Ров — кислотный;
-  // из него по обе стороны аллеи вниз стекают две кислотные реки. По бокам аллеи
-  // — галереи остальных спотов: чем ближе к трону, тем старше монстры.
   const armIdx = 4, dir = 'right';
   const fe = FLOOR_ENEMIES[armIdx];
   const N = roomsInArm(armIdx);
   const off = ARM_OFFSETS[armIdx - 1];
-  const G = _throneGeometry();
-  const { epic, spawnT, bTop, bLeft, bRight } = G;
-  const mobSpots = G.mobSpots;
-  const M = _aeOpenMap({ seed: 2026 * 1337 + 7070, w: G.W, h: G.H, spawn: spawnT, spots: [...mobSpots, bTop, bRight, bLeft],
-    boss: epic, roads: G.roads, carve: true, groves: 0, ponds: 0, rockShare: 0.9, keep: [{ x: 60, y: 115, r: 2 }],
-    moats: [G.moat], rivers: G.rivers, riverR: 1.4 });
+  // Дорога-хребет с пещерами (_aeCaveSpine), как этажи 1–3 и Подземелье:
+  // 15 пещер — 12 спотов и, вперемешку с ними, три пещеры боссов; в конце
+  // дороги — площадь Императора за кислотным рвом (дорога идёт по мосту).
+  const CAVE_ORDER = [0, 1, 2, 3, 'boss', 4, 5, 6, 7, 'lord', 8, 9, 10, 11, 'abyss_lord'];
+  const L = _aeCaveSpine({ seed: 2026 * 1337 + 7070, spots: CAVE_ORDER.length, r: 5, carve: true,
+    groves: 0, ponds: 0, rockShare: 0.9, bossR: 7, bossPad: 10, moat: [2.5, 5] });
+  const { M, spawnT, returnT } = L;
+  const caveOf = id => L.caves[CAVE_ORDER.indexOf(id)];
+  const spotOf = id => { const c = caveOf(id); return { x: c.x, y: c.y, r: c.r }; };
+  const mobSpots = CAVE_ORDER.filter(id => typeof id === 'number').map(spotOf);
+  const epic = L.boss, bTop = spotOf('boss'), bLeft = spotOf('lord'), bRight = spotOf('abyss_lord');
+  // Пещера босса — та же скала и тот же тоннель, только без замка по уровню.
+  const bossCave = { boss: caveOf('boss'), lord: caveOf('lord'), abyss_lord: caveOf('abyss_lord') };
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -1124,7 +1087,7 @@ function generateThrone() {
     const pool = bandForLocalLevel(fe, lo).pool;
     const d = _enemyByEid.get(pool[Math.floor(rng() * pool.length)]);
     rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
-    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
+    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE, ..._caveSpotExtra(caveOf(k)) });
     if (!d) return;
     const n = 16 + Math.floor(rng() * 7);
     const pack = [];
@@ -1155,7 +1118,7 @@ function generateThrone() {
     const bx = sp.x * TILE + TILE / 2, by = sp.y * TILE + TILE / 2;
     rooms.push(M.spotRoom(sp, { isSmall: false, arm: e.arm, monsterLvl: e.rlvl, isBoss: true, isWorldSpot: true, spot: spotId }));
     spotInfo.push({ id: spotId, name: label, label: `\u{1F480} ${label} [${e.rlvl}]`, color, boss: true,
-      lvl: [e.rlvl, e.rlvl], x: bx, y: by, r: sp.r * TILE });
+      lvl: [e.rlvl, e.rlvl], x: bx, y: by, r: sp.r * TILE, ...(bossCave[spotId] ? _caveSpotExtra(bossCave[spotId]) : {}) });
     enemyList.push({ ...e, isBoss: true, spot: spotId, x: bx, y: by, spawnX: bx, spawnY: by, atkTimer: 1 + rng() });
   };
 
@@ -1215,9 +1178,9 @@ function generateThrone() {
   return {
     grid: M.grid, rooms, w: M.w, h: M.h,
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
-    returnPad: { x: 60 * TILE + TILE / 2, y: 115 * TILE + TILE / 2 },
+    returnPad: { x: returnT.x * TILE + TILE / 2, y: returnT.y * TILE + TILE / 2 },
     throne: true,
-    aeMap: { biome: 'lair', name: THRONE_NAME, terrain: M.rle, spots: spotInfo },
+    aeMap: { biome: 'lair', name: THRONE_NAME, terrain: M.rle, spots: spotInfo, spine: L.spine },
     enemies: enemyList,
   };
 }
@@ -2038,9 +2001,12 @@ function _aeCaveSpine(o) {
   const D = R + CAVE_ROAD_GAP;               // от оси дороги до центра пещеры
   const S = Math.ceil(R + 0.5);              // шаг по высоте; с одной стороны — 2S ≥ 2R + 1
   const W = Math.ceil(2 * (D + R) + 6), cx = Math.floor(W / 2);
-  const H = 16 + (n - 1) * S + S + 16;
+  // o.bossR — радиус площади босса, o.bossPad — сколько клеток добавить
+  // между последней пещерой и площадью (место под ров, o.moat).
+  const bossR = o.bossR || 5, pad = o.bossPad || 0;
+  const H = 16 + (n - 1) * S + S + pad + 16 + Math.max(0, bossR - 5);
   const spawnT = { x: cx, y: H - 9 }, returnT = { x: cx, y: H - 5 };
-  const boss = { x: cx, y: H - 16 - (n - 1) * S - S, r: 5 };
+  const boss = { x: cx, y: H - 16 - (n - 1) * S - S - pad, r: bossR };
   const rt = r + 4.6;                         // радиус дуги тоннеля
   const caves = [];
   for (let k = 0; k < n; k++) {
@@ -2060,10 +2026,11 @@ function _aeCaveSpine(o) {
   }
   const spots = caves.map(c => ({ x: c.x, y: c.y, r }));
   const roads = [[[cx, H - 3], [cx, boss.y]]];
-  const M = _aeOpenMap({ seed: o.seed, w: W, h: H, spawn: spawnT, spots, roads, boss, caves,
+  const moats = o.moat ? [{ x: boss.x, y: boss.y, r0: bossR + o.moat[0], r1: bossR + o.moat[1] }] : [];
+  const M = _aeOpenMap({ seed: o.seed, w: W, h: H, spawn: spawnT, spots, roads, boss, caves, moats, carve: !!o.carve,
     groves: o.groves, ponds: o.ponds, rockShare: o.rockShare, keep: [{ x: returnT.x, y: returnT.y, r: 2 }] });
   // Ось дороги в пикселях — для снеговиков (Room._spinePoint).
-  const spine = { x: cx * TILE + TILE / 2, y0: boss.y * TILE + 7 * TILE, y1: spawnT.y * TILE };
+  const spine = { x: cx * TILE + TILE / 2, y0: (boss.y + Math.max(7, bossR + (o.moat ? o.moat[1] : 0) + 2)) * TILE, y1: spawnT.y * TILE };
   return { M, W, H, spots, caves, boss, spawnT, returnT, spine };
 }
 // Поля пещеры для spotInfo: радиус замка (вся скала) и устье тоннеля, у
