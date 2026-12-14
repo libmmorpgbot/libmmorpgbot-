@@ -16,6 +16,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP, SNOW_RUSH_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
   dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, throneEpicNextSpawnAt,
+  spotGateLockedAt,
 } = require('../../shared/definitions');
 const _ATK_SLOW_CLS = new Set(ATK_SLOW_CLASSES);
 
@@ -2354,7 +2355,20 @@ class Room {
     const m = this._dungeon.aeMap;
     if (!m || !m.spots) return true;
     const L = Number(lvl) || 1;
+    if (spotGateLockedAt(m.spots, x, y, L)) return false;   // закрытый по уровню спот
     return !m.spots.some(sp => sp.lvl[0] > L + 3 && Math.hypot(sp.x - x, sp.y - y) < sp.r + 6 * TILE);
+  }
+
+  // Закрытый для этого уровня спот в точке (x, y) или null (spotGateLockedAt).
+  _spotGateAt(x, y, lvl) {
+    const m = this._dungeon && this._dungeon.aeMap;
+    return m && m.spots ? spotGateLockedAt(m.spots, x, y, lvl) : null;
+  }
+  // Монстр в закрытом спот-круге, а игрок снаружи: бить нельзя (лучник не
+  // фармит закрытый спот из-за черты). Монстр, вышедший из круга за игроком, —
+  // уже снаружи, и отбиться от него можно.
+  _spotGateBlocksHit(p, enemy) {
+    return !!this._spotGateAt(enemy.x, enemy.y, p.lvl) && !this._spotGateAt(p.x, p.y, p.lvl);
   }
 
   canStandAt(x, y) {
@@ -4515,6 +4529,11 @@ class Room {
       p._wallRefusals = (p._wallRefusals || 0) + 1;
       return { refused: 'wall', x: p.x, y: p.y };
     }
+    // Спот с порогом по уровню (SPOT_GATE_FLOORS): войти ниже порога нельзя,
+    // выйти — всегда (кто уже внутри, тот не заперт).
+    if (this._spotGateAt(x, y, p.lvl) && !this._spotGateAt(p.x, p.y, p.lvl)) {
+      return { refused: 'spot_gate', x: p.x, y: p.y };
+    }
     // Подземелье's own class zones need no check here: each is its own
     // floor (server/game/floors.js), entered only from a pad gated by class
     // at the door (resolveFloor, server/world.js) — there's no shared floor
@@ -5812,6 +5831,7 @@ class Room {
     }
     const enemy = this._enemyMap.get(enemyId); // O(1) Map lookup
     if (!enemy || enemy.hp <= 0) return this._refuse(attacker, 'target_gone');
+    if (this._spotGateBlocksHit(attacker, enemy)) return this._refuse(attacker, 'spot_gate');
     // ── how many splash hits one swing is worth ──────────────────────────────
     // A splash hit never touched attacker._lastAtk, so nothing re-armed after
     // one: EVERY splash packet sent inside the 200ms after a real swing was
@@ -5967,6 +5987,7 @@ class Room {
     if (!enemy || enemy.hp <= 0) return null;
     // Same instance-isolation rule attackEnemy applies — see its comment.
     if (!this._raceVisible(attacker, enemy)) return null;
+    if (this._spotGateBlocksHit(attacker, enemy)) return null;
     const rdx = attacker.x - enemy.x, rdy = attacker.y - enemy.y;
     const _advActiveNow = this._advSlotActive(attacker, key);
     // _slotClassKey resolves the fifth slot to its borrowed (class, key)

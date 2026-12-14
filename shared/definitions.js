@@ -2363,7 +2363,7 @@ const THRONE_EPIC_CLAN_XP = 5000;
 // монстра, до деления на пати и до VIP/билета/клана/зелий
 // (server/handlers2/world.js, baseXp).
 const THRONE_XP_MULT = 3; // «опыт х3» — владелец; было ×2
-// Топ-споты: в каждой локации со спотами — три, по одному на низ, середину
+// Топ-споты: в локациях прокачки (этажи, Трон, Подземелье) — три, по одному на низ, середину
 // и верх полосы уровней (где споты разные по уровню). Монстры там дают опыта
 // и шанс дропа ×TOP_SPOT_MULT (handlers2/world.js, награда за убийство), на
 // земле горят красные огни (js/game.js). Отмечаются после генерации этажа
@@ -2375,12 +2375,31 @@ const TOP_SPOTS = {
   bottom:         ['k3', 'k7', 'k11'],
   throne:         ['k3', 'k7', 'k11'],
   dungeon:        ['d1', 'd4', 'd7'],
-  farmZone:       ['s1', 's2', 's3'],
-  farmHigh:       ['s1', 's2', 's3'],
-  farmSeason:     ['s1', 's4', 's6'],
-  farmHighSeason: ['s1', 's4', 's6'],
+  // Фарм-зоны — без топ-спотов (решение владельца).
 };
 const TOP_SPOT_MULT = 1.3;
+// Споты с порогом по уровню: в этажах прокачки и в Троне вокруг каждого спота
+// невидимая стена — войти можно с уровня «нижний уровень спота минус
+// SPOT_GATE_SLACK» (spot.req, server/game/floors.js). Стена — круг радиусом
+// spot.r + SPOT_GATE_PAD_TILES клеток. Не пускает сервер (Room.updatePlayerPos)
+// и не даёт бить монстров внутри закрытого круга снаружи (attackEnemy,
+// skillAttackEnemy); клиент рисует красный круг с замком и не ведёт туда АВТО.
+// Выйти из круга можно всегда — запирается только вход.
+const SPOT_GATE_FLOORS = ['left', 'top', 'bottom', 'throne'];
+const SPOT_GATE_SLACK = 1;
+const SPOT_GATE_PAD_TILES = 1;
+// Порог входа на спот (0 — без порога) и попадает ли точка в закрытый круг.
+function spotGateReq(sp) { return sp && sp.req > 0 ? sp.req : 0; }
+function spotGateLockedAt(spots, x, y, lvl) {
+  if (!spots) return null;
+  const L = Number(lvl) || 1;
+  for (const sp of spots) {
+    if (!sp.req || L >= sp.req) continue;
+    const r = sp.gateR || sp.r;
+    if ((x - sp.x) ** 2 + (y - sp.y) ** 2 <= r * r) return sp;
+  }
+  return null;
+}
 // Легендарные вещи (снаряжение из ITEM_DEF) на Троне падают в 10 раз реже:
 // каждая выпавшая остаётся с этим шансом (rollLoot, server/handlers2/world.js).
 // Гарантированная часть уникального сета с Императора — не бросок, её не режет.
@@ -6745,7 +6764,7 @@ if (typeof module !== 'undefined') module.exports = {
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB,
   DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES, DUNGEON_SCROLL_CHANCE,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_MELEE_DEF_MULT, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, DUNGEON_BOSS_SLAM, dungeonBossNextSpawnAt,
-  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, TOP_SPOTS, TOP_SPOT_MULT, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
+  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, TOP_SPOTS, TOP_SPOT_MULT, SPOT_GATE_FLOORS, SPOT_GATE_SLACK, SPOT_GATE_PAD_TILES, spotGateReq, spotGateLockedAt, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
   CLASS_GEAR_SALVAGE_RECIPES, BOOK_DISASSEMBLE_OUT, isLegendaryBook, bookDisassemblePool, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
   CLASS_CHANGE_FIRST_NEXUM, CLASS_CHANGE_GRAM,
   craftResultEnhance,

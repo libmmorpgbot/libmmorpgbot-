@@ -2,7 +2,7 @@ const {
   generateHub, generateOpenArm, generateWinterArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
   generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
 } = require('./dungeon');
-const { FEAR_FLOOR_ID, TOP_SPOTS, TOP_SPOT_MULT, TILE } = require('../../shared/definitions');
+const { FEAR_FLOOR_ID, TOP_SPOTS, TOP_SPOT_MULT, TILE, SPOT_GATE_FLOORS, SPOT_GATE_SLACK, SPOT_GATE_PAD_TILES } = require('../../shared/definitions');
 
 // Every location the player can stand in is its own floor id + its own
 // generator, replacing the single generateOpenWorld() mega-grid. The hub,
@@ -134,6 +134,24 @@ for (const f of FLOOR_REGISTRY) {
   if (!ids) continue;
   const gen = f.generate;
   f.generate = () => markTopSpots(gen(), ids);
+}
+
+// Пороги по уровню на споты (SPOT_GATE_FLOORS): req — с какого уровня можно
+// войти, gateR — радиус стены в пикселях. Боссы — без порога.
+function markSpotGates(map) {
+  for (const sp of ((map.aeMap && map.aeMap.spots) || [])) {
+    if (sp.boss || !sp.lvl) continue;
+    const req = sp.lvl[0] - SPOT_GATE_SLACK;
+    if (req <= 1) continue;
+    sp.req = req;
+    sp.gateR = sp.r + SPOT_GATE_PAD_TILES * TILE;
+  }
+  return map;
+}
+for (const f of FLOOR_REGISTRY) {
+  if (!SPOT_GATE_FLOORS.includes(f.key)) continue;
+  const gen = f.generate;
+  f.generate = () => markSpotGates(gen());
 }
 
 const _byId = new Map(FLOOR_REGISTRY.map(f => [f.id, f]));

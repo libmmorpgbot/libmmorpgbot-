@@ -457,6 +457,9 @@ function _autoAnchorPt() {
 // size — радиус тела цели: крупный монстр, чьё тело уже в круге, а центр
 // чуть за чертой, тоже считается внутри (как и дальность удара — до края).
 function _inAutoLeash(x, y, size) {
+  // Монстр в закрытом по уровню споте — не цель АВТО: туда не войти и оттуда
+  // его не ударить (Room._spotGateBlocksHit).
+  if (_spotGateLocked(x, y) && !_spotGateLocked(player.x, player.y)) return false;
   const a = _autoAnchorPt();
   const dx = x - a.x, dy = y - a.y;
   const r = _autoLeashR() + (size || 0);
@@ -2754,9 +2757,16 @@ function _buildDecals(ts) {
         : sp.boss ? '\u{1F480} ' + (typeof t === 'function' ? t('bossTag') : 'БОСС') + ` [${sp.lvl[0]}]`
         : lvTxt;
       // Топ-спот: «🔥 ТОП · опыт и дроп +30%» перед обычной подписью, красным.
-      const txt = sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.topPct || 30 }) : `\u{1F525} ТОП · опыт и дроп +${sp.topPct || 30}%`) + ' ' + base : base;
-      _decalLbls.push({ wx: sp.x, wy: sp.y - sp.r, dy: -6, text: txt,
-        color: sp.top ? '#ff5a4a' : sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
+      // Спот с порогом по уровню, пока он закрыт: замок и уровень в подписи,
+      // красный круг-стена по gateR.
+      const locked = sp.req > 0 && (player.lvl || 1) < sp.req;
+      const lockTxt = locked ? '\u{1F512} ' + (typeof t === 'function' ? t('levelAbbrev') : 'Ур.') + ' ' + sp.req + ' · ' : '';
+      const txt = lockTxt + (sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.topPct || 30 }) : `\u{1F525} ТОП · опыт и дроп +${sp.topPct || 30}%`) + ' ' + base : base);
+      _decalLbls.push({ wx: sp.x, wy: sp.y - (sp.gateR || sp.r), dy: -6, text: txt,
+        color: locked ? '#f17e8b' : sp.top ? '#ff5a4a' : sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
+      if (locked && _decalVisible(sp.x, sp.y, sp.gateR || sp.r)) {
+        _decals.push({ k: 'ring', x: sp.x, y: sp.y, r: sp.gateR || sp.r, fill: 0x5a141a, fillA: 0.22, edge: 0xeb4e61 });
+      }
       // Топ-спот (TOP_SPOTS, server/game/floors.js): красные огни по кругу спота.
       if (sp.top && _decalVisible(sp.x, sp.y, sp.r)) _decals.push({ k: 'redlights', x: sp.x, y: sp.y, r: sp.r });
     }
@@ -2942,7 +2952,27 @@ function drawDecalLabels() {
 // they were too low-level for.
 const GATE_THICK  = 22;        // along the corridor — how deep the barrier is
 const GATE_HALF_W = TILE * 2;  // across it — 4 tiles, wider than the 3-tile corridor
+// Спот с порогом по уровню (spot.req, SPOT_GATE_FLOORS): закрытый круг, в
+// который нельзя войти, пока уровень ниже порога (выйти — можно всегда). Та
+// же проверка, что у сервера (Room.updatePlayerPos).
+let _spotGateMsgAt = 0;
+function _spotGateLocked(x, y) {
+  const sp = dungeon && dungeon.aeMap && dungeon.aeMap.spots;
+  if (!sp || !player || typeof spotGateLockedAt !== 'function') return null;
+  return spotGateLockedAt(sp, x, y, player.lvl || 1);
+}
+function _spotGateBlocks(x, y) {
+  const g = _spotGateLocked(x, y);
+  if (!g || _spotGateLocked(player.x, player.y)) return false;
+  const now = Date.now();
+  if (now - _spotGateMsgAt > 1500) {
+    _spotGateMsgAt = now;
+    dmgNum(player.x, player.y - 40, typeof tVars === 'function' ? tVars('lockedNeedLevel', { n: g.req }) : `🔒 Нужен ${g.req} уровень`, '#f17e8b');
+  }
+  return true;
+}
 function _isGateBlocked(wx, wy) {
+  if (_spotGateBlocks(wx, wy)) return true;
   if (!player || !_armGates) return false;
   for (const g of _armGates) {
     if (g.req <= 0 || (player.lvl || 1) >= g.req) continue;
