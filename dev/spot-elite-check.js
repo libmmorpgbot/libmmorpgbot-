@@ -22,7 +22,7 @@ const head = s => console.log(`\n  ── ${s} ──`);
 console.log('\nspot-elite-check');
 
 head('константы');
-eq(D.SPOT_ELITE_CHANCE, 0.02, 'шанс 2%');
+eq(D.SPOT_ELITE_CHANCE, 0.002, 'шанс 0,2%');
 eq(D.SPOT_ELITE_HP_MULT, 100, 'здоровье ×100');
 eq(D.SPOT_ELITE_XP_MULT, 10, 'опыт ×10');
 eq(D.SPOT_ELITE_DROP_MULT, 10, 'дроп ×10');
@@ -40,7 +40,7 @@ for (let i = 0; i < 40; i++) for (const f of [FLOOR_IDS.top, FLOOR_IDS.left, FLO
   r.destroy && r.destroy();
 }
 const rate = elites / total;
-ok(rate > 0.012 && rate < 0.03, `около 2% (${elites}/${total} = ${(rate * 100).toFixed(2)}%)`);
+ok(rate > 0.001 && rate < 0.0035, `около 0,2% (${elites}/${total} = ${(rate * 100).toFixed(2)}%)`);
 
 head('бросок при возрождении');
 const realRandom = Math.random;

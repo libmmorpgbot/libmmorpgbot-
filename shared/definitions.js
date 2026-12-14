@@ -844,7 +844,8 @@ const SEASON_FARM_HIGH_KILL_POINTS = 20;
 // своим таймерам, монстры со своим respawnS (Подземелье опыта) — по своему.
 const SPOT_RESPAWN_S = 6;
 
-const SPOT_ELITE_CHANCE = 0.02;
+// Позже: «Снизь шанс появления элитных монстров в 10 раз» — 2% → 0,2%.
+const SPOT_ELITE_CHANCE = 0.002;
 const SPOT_ELITE_HP_MULT = 100;
 const SPOT_ELITE_XP_MULT = 10;
 const SPOT_ELITE_DROP_MULT = 10;
