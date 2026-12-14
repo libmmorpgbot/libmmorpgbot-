@@ -2686,31 +2686,37 @@ const _SWIRL_THEMES = {
   blue:  { glow: 0x46aaff, disc: 0x0c376e, ring1: 0x4fc3ff, ring2: 0xbfe9ff, label: '#8fd8ff' },
   red:   { glow: 0xff5050, disc: 0x6e0f0f, ring1: 0xff5252, ring2: 0xffb0b0, label: '#ff9a9a' },
   green: { glow: 0x50eb8c, disc: 0x0c5a2d, ring1: 0x4fe38a, ring2: 0xbfffd9, label: '#8fffbf' },
+  gold:  { glow: 0xffc850, disc: 0x5a3c0a, ring1: 0xffcf5a, ring2: 0xfff0c0, label: '#f0d79a' },
+  teal:  { glow: 0x46d8ff, disc: 0x0c4a5a, ring1: 0x7fd7ff, ring2: 0xd0f4ff, label: '#a8e9ff' },
+  // Запертый портал: тёмно-красная, еле живая воронка (pixiDecalPortal, locked).
+  locked: { glow: 0xff3040, disc: 0x2a080c, ring1: 0xeb4e61, ring2: 0xffa0a8, label: '#f17e8b' },
 };
+// Цвет открытого пада (как его задавали кольцам) → тема портала.
+const _PORTAL_THEME_OF_EDGE = { 0x4ee69a: 'green', 0xe8c15a: 'gold', 0x7fd7ff: 'teal' };
 
 function _decalVisible(x, y, r) {
   return x >= _vL - r - _DECAL_MARGIN && x <= _vR + r + _DECAL_MARGIN &&
          y >= _vT - r - _DECAL_MARGIN && y <= _vB + r + _DECAL_MARGIN;
 }
 
-// A plain pulsing pad — a translucent disc with a ring breathing around it.
+// Пад (возврат, сезонное крыло, классовый пад) — портал: открытый в цвете
+// openEdge (_PORTAL_THEME_OF_EDGE), запертый — тёмно-красный.
 function _pushRingPad(x, y, r, locked, lockedEdge, openEdge, label, lockedLbl, openLbl) {
-  if (!_decalVisible(x, y, r)) return;
-  _decals.push({
-    k: 'ring', x, y, r,
-    fill: locked ? 0x5a141a : 0x146e46,
-    fillA: locked ? 0.35 : 0.28,
-    edge: locked ? lockedEdge : openEdge,
-  });
-  if (label) _decalLbls.push({ wx: x, wy: y, dy: r * ZOOM + 14, text: label, color: locked ? lockedLbl : openLbl, px: 11, mid: false });
+  _pushPortal(x, y, r, locked ? 'locked' : (_PORTAL_THEME_OF_EDGE[openEdge] || 'green'), locked,
+    label, locked ? lockedLbl : openLbl);
 }
 
 function _pushSwirlPad(x, y, label, themeKey) {
+  _pushPortal(x, y, _SWIRL_R, themeKey, false, label, null);
+}
+
+// Портал на земле (pixiDecalPortal, js/pixi-world.js) и подпись под ним.
+function _pushPortal(x, y, r, themeKey, locked, label, labelColor) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  if (!_decalVisible(x, y, _SWIRL_R)) return;
+  if (!_decalVisible(x, y, r + 20)) return;
   const th = _SWIRL_THEMES[themeKey] || _SWIRL_THEMES.blue;
-  _decals.push({ k: 'swirl', x, y, r: _SWIRL_R, th });
-  if (label) _decalLbls.push({ wx: x, wy: y, dy: _SWIRL_R * ZOOM + 16, text: label, color: th.label, px: 11, mid: false });
+  _decals.push({ k: 'portal', x, y, r, th, locked: !!locked });
+  if (label) _decalLbls.push({ wx: x, wy: y, dy: (r + 9) * ZOOM + 14, text: label, color: labelColor || th.label, px: 11, mid: false });
 }
 
 function _pushWall(x, y, hw, hh, fill, edge) {
@@ -2757,25 +2763,21 @@ function _buildDecals(ts) {
       const base = sp.label ? sp.label : dungeon.dungeonZone ? sp.name
         : sp.boss ? '\u{1F480} ' + (typeof t === 'function' ? t('bossTag') : 'БОСС') + ` [${sp.lvl[0]}]`
         : lvTxt;
-      // Топ-спот: «🔥 ТОП · опыт и дроп +30%» перед обычной подписью, красным.
       // Спот с порогом по уровню, пока он закрыт: замок и уровень в подписи,
       // красный круг-стена по gateR.
       const locked = sp.req > 0 && (player.lvl || 1) < sp.req;
       const lockTxt = locked ? '\u{1F512} ' + (typeof t === 'function' ? t('levelAbbrev') : 'Ур.') + ' ' + sp.req + ' · ' : '';
-      const txt = lockTxt + (sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.topPct || 30 }) : `\u{1F525} ТОП · опыт и дроп +${sp.topPct || 30}%`) + ' ' + base : base);
+      const txt = lockTxt + base;
       _decalLbls.push({ wx: sp.x, wy: sp.y - (sp.door ? sp.r : (sp.gateR || sp.r)), dy: -6, text: txt,
-        color: locked ? '#f17e8b' : sp.top ? '#ff5a4a' : sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
+        color: locked ? '#f17e8b' : sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
       // Замок — у устья тоннеля пещеры (sp.door), у залов без тоннеля — по
       // краю зала.
-      if (locked && sp.door && _decalVisible(sp.door.x, sp.door.y, 60)) {
-        _decals.push({ k: 'ring', x: sp.door.x, y: sp.door.y, r: 46, fill: 0x5a141a, fillA: 0.35, edge: 0xeb4e61 });
-        _decalLbls.push({ wx: sp.door.x, wy: sp.door.y, dy: 46 * ZOOM + 14, text: '\u{1F512} ' + (typeof t === 'function' ? t('levelAbbrev') : 'Ур.') + ' ' + sp.req,
-          color: '#f17e8b', px: 11, mid: false });
+      if (locked && sp.door) {
+        _pushPortal(sp.door.x, sp.door.y, 34, 'locked', true,
+          '\u{1F512} ' + (typeof t === 'function' ? t('levelAbbrev') : 'Ур.') + ' ' + sp.req, '#f17e8b');
       } else if (locked && !sp.door && _decalVisible(sp.x, sp.y, sp.gateR || sp.r)) {
         _decals.push({ k: 'ring', x: sp.x, y: sp.y, r: sp.gateR || sp.r, fill: 0x5a141a, fillA: 0.22, edge: 0xeb4e61 });
       }
-      // Топ-спот (TOP_SPOTS, server/game/floors.js): красные огни по кругу спота.
-      if (sp.top && _decalVisible(sp.x, sp.y, sp.r)) _decals.push({ k: 'redlights', x: sp.x, y: sp.y, r: sp.r });
     }
   }
   // Пад в сезонное крыло — то же кольцо, что и у возврата, только запертое,
@@ -2818,14 +2820,7 @@ function _buildDecals(ts) {
     for (const g of _armGates) {
       const locked = g.req > 0 && (player.lvl || 1) < g.req;
       const lbl = g.req > 0 ? (locked ? '\u{1F512} ' : '') + lvlAbbr + ' ' + g.req : '';
-      if (!_decalVisible(g.x, g.y, _GATE_R)) continue;
-      _decals.push({
-        k: 'ring', x: g.x, y: g.y, r: _GATE_R,
-        fill: locked ? 0x5a141a : 0x1e5a6e,
-        fillA: locked ? 0.35 : 0.28,
-        edge: locked ? 0xeb4e61 : 0x7fd7ff,
-      });
-      if (lbl) _decalLbls.push({ wx: g.x, wy: g.y, dy: _GATE_R * ZOOM + 14, text: lbl, color: locked ? '#f17e8b' : '#a8e9ff', px: 11, mid: false });
+      _pushPortal(g.x, g.y, _GATE_R, locked ? 'locked' : 'teal', locked, lbl, null);
     }
   }
 
@@ -2883,7 +2878,7 @@ function _pushDecalsToGpu(ts) {
     const d = _decals[i];
     if (d.k === 'ring')       pixiDecalRing(d.x, d.y, d.r, d.fill, d.fillA, d.edge, pulse);
     else if (d.k === 'swirl') pixiDecalSwirl(d.x, d.y, d.r, d.th, tsec, sPulse);
-    else if (d.k === 'redlights') { if (typeof pixiDecalRedLights === 'function') pixiDecalRedLights(d.x, d.y, d.r, tsec); }
+    else if (d.k === 'portal') { if (typeof pixiDecalPortal === 'function') pixiDecalPortal(d.x, d.y, d.r, d.th, tsec, sPulse, d.locked); }
     else if (d.k === 'zone')  pixiDecalWall(d.x, d.y, d.hw, d.hh, d.fill, 0.08 + 0.04 * pulse, d.edge, 0.35 + 0.2 * pulse);
     else                      pixiDecalWall(d.x, d.y, d.hw, d.hh, d.fill, 0.35 + 0.15 * pulse, d.edge, 0.7 + 0.3 * pulse);
   }

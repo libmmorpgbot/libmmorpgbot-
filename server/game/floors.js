@@ -2,7 +2,7 @@ const {
   generateHub, generateOpenArm, generateWinterArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
   generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
 } = require('./dungeon');
-const { FEAR_FLOOR_ID, TOP_SPOTS, TOP_SPOT_MULT, TILE, SPOT_GATE_FLOORS, SPOT_GATE_SLACK, SPOT_GATE_PAD_TILES } = require('../../shared/definitions');
+const { FEAR_FLOOR_ID, TILE, SPOT_GATE_FLOORS, SPOT_GATE_SLACK, SPOT_GATE_PAD_TILES } = require('../../shared/definitions');
 
 // Every location the player can stand in is its own floor id + its own
 // generator, replacing the single generateOpenWorld() mega-grid. The hub,
@@ -114,27 +114,6 @@ for (const f of FLOOR_REGISTRY) {
   f.generate = () => Object.assign(gen(), { aeEvent: biome });
 }
 
-// Топ-споты (TOP_SPOTS): спот на карте получает top/topPct (подпись и
-// красные огни на клиенте), его монстры — topSpot (опыт и дроп ×TOP_SPOT_MULT,
-// handlers2/world.js). Монстр спота — по метке spot, а у фарм-зон, где метки
-// нет, — по месту появления внутри круга спота.
-function markTopSpots(map, ids) {
-  const spots = (map.aeMap && map.aeMap.spots) || [];
-  const tops = spots.filter(s => ids.includes(s.id) && !s.boss);
-  for (const s of tops) { s.top = true; s.topPct = Math.round((TOP_SPOT_MULT - 1) * 100); }
-  for (const e of (map.enemies || [])) {
-    if (e.isBoss) continue;
-    const x = e.spawnX ?? e.x, y = e.spawnY ?? e.y;
-    if (tops.some(s => e.spot ? e.spot === s.id : (x - s.x) ** 2 + (y - s.y) ** 2 <= (s.r + TILE) ** 2)) e.topSpot = true;
-  }
-  return map;
-}
-for (const f of FLOOR_REGISTRY) {
-  const ids = TOP_SPOTS[f.key];
-  if (!ids) continue;
-  const gen = f.generate;
-  f.generate = () => markTopSpots(gen(), ids);
-}
 
 // Пороги по уровню на споты (SPOT_GATE_FLOORS): req — с какого уровня можно
 // войти, gateR — радиус замка в пикселях. Боссы — без порога. У пещер

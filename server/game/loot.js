@@ -357,9 +357,9 @@ function _rollFarm2Loot(inv, mult = 1) {
 // own class scroll (DUNGEON_SCROLL_CHANCE, shared/definitions.js) — dropped
 // only in the zone it belongs to, so `dungeonClass` (set at spawn,
 // generateDungeonZone) decides which of the 7 scroll ids can even come up.
-function _rollDungeonLoot(inv, eid, dungeonClass, mult = 1) {
-  const granted = _rollFarmHighLoot(inv, eid, mult) || [];
-  if (dungeonClass && Math.random() < DUNGEON_SCROLL_CHANCE * mult) {
+function _rollDungeonLoot(inv, eid, dungeonClass) {
+  const granted = _rollFarmHighLoot(inv, eid) || [];
+  if (dungeonClass && Math.random() < DUNGEON_SCROLL_CHANCE) {
     // 'any' — восьмой спот общей локации: свиток случайного класса.
     const cls = dungeonClass === 'any'
       ? DUNGEON_CLASSES[Math.floor(Math.random() * DUNGEON_CLASSES.length)] : dungeonClass;

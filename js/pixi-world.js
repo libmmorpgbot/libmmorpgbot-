@@ -215,6 +215,77 @@ function _bakeRoundSquare(size, radius, lineW) {
   else { c.fillStyle = '#ffffff'; c.fill(); }
   return PIXI.Texture.from(cv);
 }
+// ── портал: воронка, руны, каменный обод ─────────────────────────────────
+// Белые (или серые) текстуры: цвет даёт tint, вращение — rotation спрайта.
+// Воронка — три закрученных рукава, к краю гаснут.
+function _bakeVortex(size) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const c = cv.getContext('2d');
+  const h = size / 2;
+  c.globalCompositeOperation = 'lighter';
+  for (let arm = 0; arm < 3; arm++) {
+    const a0 = arm * Math.PI * 2 / 3;
+    for (let i = 0; i <= 120; i++) {
+      const t = i / 120;
+      const a = a0 + t * Math.PI * 2.2;
+      const rr = t * h * 0.94;
+      const w = 2 + 13 * t * (1 - t * 0.55);
+      c.fillStyle = 'rgba(255,255,255,' + (0.16 * Math.sin(Math.PI * Math.min(1, t * 1.15))) + ')';
+      c.beginPath(); c.arc(h + Math.cos(a) * rr, h + Math.sin(a) * rr, w, 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.globalCompositeOperation = 'destination-in';
+  const g = c.createRadialGradient(h, h, 0, h, h, h);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.82, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, size, size);
+  return PIXI.Texture.from(cv);
+}
+// Кольцо рун: 16 значков по окружности rFrac, каждый — 2-4 штриха.
+function _bakeRunes(size, rFrac) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const c = cv.getContext('2d');
+  const h = size / 2, R = h * rFrac;
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.lineCap = 'round';
+  for (let k = 0; k < 16; k++) {
+    const a = k * Math.PI * 2 / 16;
+    c.save(); c.translate(h + Math.cos(a) * R, h + Math.sin(a) * R); c.rotate(a + Math.PI / 2);
+    c.beginPath();
+    const n = 2 + Math.floor(rnd() * 3);
+    for (let j = 0; j < n; j++) {
+      const x0 = (rnd() - 0.5) * 12, y0 = (rnd() - 0.5) * 14, x1 = (rnd() - 0.5) * 12, y1 = (rnd() - 0.5) * 14;
+      c.moveTo(x0, y0); c.lineTo(x1, y1);
+    }
+    c.stroke(); c.restore();
+  }
+  return PIXI.Texture.from(cv);
+}
+// Каменный обод: 14 блоков разного тона, тёмные швы между ними, светлая
+// кромка изнутри. Серый — tint лишь чуть подкрашивает камень.
+function _bakeRim(size) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const c = cv.getContext('2d');
+  const h = size / 2, r0 = h * 0.78, r1 = h * 0.98, N = 14;
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let k = 0; k < N; k++) {
+    const a0 = k * Math.PI * 2 / N + 0.035, a1 = (k + 1) * Math.PI * 2 / N - 0.035;
+    const v = 120 + Math.floor(rnd() * 70);
+    const g = c.createRadialGradient(h, h, r0, h, h, r1);
+    g.addColorStop(0, `rgb(${v + 40},${v + 38},${v + 34})`);
+    g.addColorStop(0.35, `rgb(${v},${v - 2},${v - 6})`);
+    g.addColorStop(1, `rgb(${v - 55},${v - 57},${v - 60})`);
+    c.fillStyle = g;
+    c.beginPath(); c.arc(h, h, r1 - rnd() * 3, a0, a1); c.arc(h, h, r0, a1, a0, true); c.closePath(); c.fill();
+  }
+  c.strokeStyle = 'rgba(20,18,16,0.9)'; c.lineWidth = 3;
+  c.beginPath(); c.arc(h, h, r0, 0, Math.PI * 2); c.stroke();
+  return PIXI.Texture.from(cv);
+}
 function _ensureBaked() {
   if (_texGlow) return;
   _texGlow = _bakeRadial(128, [[0, 1], [0.4, 0.38], [0.75, 0.07], [1, 0]]);
@@ -232,8 +303,12 @@ function _ensureBaked() {
   // the pile's own width, scaled up to the bake size.
   _texGemFill = _bakeRoundSquare(64, 14, 0);
   _texGemEdge = _bakeRoundSquare(64, 14, 5);
+  _texVortex = _bakeVortex(256);
+  _texRunes  = _bakeRunes(256, 0.88);
+  _texRim    = _bakeRim(256);
 }
 let _texDisc = null, _texRing = null, _texRingThin = null, _texRingDash = null;
+let _texVortex = null, _texRunes = null, _texRim = null;
 
 // ── затемнение Подземелья ─────────────────────────────────────────────────
 // Склеп в духе Diablo: вокруг героя светлое пятно, к краям экрана — темнота
@@ -438,21 +513,31 @@ function pixiDecalSwirl(x, y, r, th, tsec, pulse) {
     _decSprite(_texDot, x + Math.cos(ang) * (r + 5), y + Math.sin(ang) * (r + 5), 4.2, 0xeaffff, 0.95, 0);
   }
 }
-// Топ-спот (js/game.js _buildDecals, sp.top): красное зарево на всю площадку
-// и кольцо мерцающих красных огней по краю — каждый огонь со своим ореолом.
-const _RED_LIGHTS_N = 10;
-function pixiDecalRedLights(x, y, r, tsec) {
+// Портал (входы, телепорты, возвраты): каменный обод с рунами, внутри —
+// тёмная глубина и две встречные воронки, яркая сердцевина и искры, что
+// всплывают из воронки и гаснут. Запертый (locked) — воронка еле крутится,
+// искр нет, свет приглушён. th — {glow, disc, ring1, ring2} (js/game.js).
+const _PORTAL_MOTES = 7;
+function pixiDecalPortal(x, y, r, th, tsec, pulse, locked) {
   if (!_decalCt) return;
-  const breathe = 0.5 + 0.5 * Math.sin(tsec * 1.6);
-  _decSprite(_texGlow, x, y, r * 2.6, 0xff2a1a, 0.20 + 0.08 * breathe, 0);
-  _decSprite(_texRingThin, x, y, (r + 2) * 2 / 0.92, 0xff3b2a, 0.35 + 0.25 * breathe, 0);
-  for (let i = 0; i < _RED_LIGHTS_N; i++) {
-    const ang = i * (Math.PI * 2 / _RED_LIGHTS_N) + tsec * 0.12;
-    // Мерцание — у каждого огня своя фаза, как у живого пламени.
-    const fl = 0.55 + 0.25 * Math.sin(tsec * 7.3 + i * 2.17) + 0.2 * Math.sin(tsec * 11.9 + i * 0.83);
-    const lx = x + Math.cos(ang) * r, ly = y + Math.sin(ang) * r * 0.95;
-    _decSprite(_texGlow, lx, ly, 46 + 10 * fl, 0xff2010, 0.30 + 0.25 * fl, 0);
-    _decSprite(_texDot, lx, ly, 7 + 2 * fl, 0xff6a50, 0.75 + 0.25 * fl, 0);
+  const sp = locked ? 0.2 : 1;
+  _decSprite(_texGlow, x, y, r * 4, th.glow, (locked ? 0.2 : 0.42) + 0.12 * pulse, 0);
+  _decSprite(_texRim, x, y, (r + 9) * 2, 0x9a928a, 1, 0);
+  _decSprite(_texDisc, x, y, r * 1.62, th.disc, 0.95, 0);
+  _decSprite(_texRingThin, x, y, r * 1.62 / 0.92, th.ring1, (locked ? 0.4 : 0.7) + 0.3 * pulse, 0);
+  _decSprite(_texVortex, x, y, r * 1.7, th.ring1, locked ? 0.45 : 0.95, tsec * 1.5 * sp);
+  _decSprite(_texVortex, x, y, r * 1.25, th.ring2, locked ? 0.25 : 0.55, -tsec * 0.9 * sp + 1);
+  _decSprite(_texGlow, x, y, r * (0.9 + 0.2 * pulse), th.ring2, locked ? 0.25 : 0.55 + 0.3 * pulse, 0);
+  _decSprite(_texRunes, x, y, (r + 9) * 2, th.ring2, (locked ? 0.35 : 0.55) + 0.35 * pulse, tsec * 0.18 * sp);
+  if (locked) return;
+  for (let i = 0; i < _PORTAL_MOTES; i++) {
+    const ph = (tsec * 0.55 + i / _PORTAL_MOTES) % 1;
+    const ang = i * 2.39996 + Math.floor(tsec * 0.55 + i / _PORTAL_MOTES) * 1.7;
+    const d = r * (0.12 + 0.5 * ((i * 0.618) % 1));
+    const mx = x + Math.cos(ang) * d, my = y + Math.sin(ang) * d * 0.6 - ph * r * 1.4;
+    const a = Math.sin(Math.PI * ph);
+    _decSprite(_texGlow, mx, my, 14, th.ring1, 0.35 * a, 0);
+    _decSprite(_texDot, mx, my, 4.5, 0xffffff, 0.9 * a, 0);
   }
 }
 // A zone barrier: a translucent slab with a bright outline, on the layer
@@ -589,6 +674,7 @@ function _dropGpuState() {
   // that just went away — drop the handles, _ensureBaked() rebuilds on demand.
   _texGlow = null; _texDot = null;
   _texDisc = null; _texRing = null; _texRingThin = null; _texRingDash = null;
+  _texVortex = null; _texRunes = null; _texRim = null;
   _texGemFill = null; _texGemEdge = null;
   _dropSpr.length = 0; _dropN = 0;
   _projSpr.length = 0; _projN = 0;
