@@ -2386,7 +2386,7 @@ const TOP_SPOT_MULT = 1.3;
 // skillAttackEnemy); клиент рисует красный круг с замком и не ведёт туда АВТО.
 // Выйти из круга можно всегда — запирается только вход.
 const SPOT_GATE_FLOORS = ['left', 'top', 'bottom', 'throne'];
-const SPOT_GATE_SLACK = 1;
+const SPOT_GATE_SLACK = 0;
 const SPOT_GATE_PAD_TILES = 1;
 // Порог входа на спот (0 — без порога) и попадает ли точка в закрытый круг.
 function spotGateReq(sp) { return sp && sp.req > 0 ? sp.req : 0; }
