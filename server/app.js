@@ -461,7 +461,7 @@ const HEAVY = new Set([
   'learnSkill', 'upgradeSkill', 'upgradeForeignSkill', 'learnPassive', 'upgradePassive', 'learnAdvSkill',
   'toggleAdvSkill', 'claimQuest', 'completeSpecialQuest', 'claimVipRewards', 'vipSync',
   'seasonRating', 'seasonSync', 'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
-  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'frostShopBuy', 'starterBonusClaim', 'mailBonusClaim', 'apkBonusClaim', 'seasonBonusClaim',
+  'empower', 'resetUpgrades', 'getRating', 'eliteRating', 'frostRating', 'frostShopBuy', 'starterBonusClaim', 'mailBonusClaim', 'apkBonusClaim', 'seasonBonusClaim', 'techBonusClaim',
   'friendEventSync', 'friendEventClaim', 'dailyComboGuess', 'marketShare', 'marketShareLeft',
   'clanCreate', 'clanApply', 'clanApprove', 'clanDecline', 'clanKick', 'clanLeave',
   'clanDisband', 'clanTransferLeader', 'clanSetDescription', 'clanSearch', 'clanRequest',
@@ -553,6 +553,7 @@ for (const [channel, events] of Object.entries({
   mailBonusError: ['mailBonusClaim'],
   apkBonusError: ['apkBonusClaim'],
   seasonBonusError: ['seasonBonusClaim'],
+  techBonusError: ['techBonusClaim'],
   friendEventError: ['friendEventSync', 'friendEventClaim', 'dailyComboGuess'],
   empowerError: ['empower'],
   resetUpgradesError: ['resetUpgrades'],
@@ -1098,6 +1099,8 @@ io.on('connection', (socket) => {
 
     // Бонус сезонного билета ждёт кнопку «Забрать» — сообщаем, есть ли он.
     await s.pushSeasonBonusState();
+    // Награда за технические работы — кнопка «Награда», пока не забрана.
+    await s.pushTechBonusState();
 
     // ── the season, at login ──────────────────────────────────────────────
     // The HUD's season-ticket chip needs BOTH `seasonTicketActive` (which

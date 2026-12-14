@@ -5461,6 +5461,12 @@ const CP_POTION_CAP = 99999;
 // «Забрать» (server/db/repos/shop.js, claimSeasonBonus). Отметка «выдано» —
 // строка kv `season_bonus:<сезон>:<игрок>`.
 const SEASON_TICKET_BONUS = { shards: 1000, nexum: 300, buffPotions: 5, cpPotions: 1000 };
+// Награда за технические работы — кнопка «Награда» на экране, «Забрать» —
+// один раз на аккаунт (claimTechBonus, server/db/repos/shop.js). По
+// buffPotions банок каждого вида бафа и snowflakes снежинок. id — метка этой
+// раздачи в kv (`tech_bonus:<id>:<игрок>`): новая раздача — новый id, и кнопка
+// появится у всех снова. null — кнопки нет.
+const TECH_BONUS = { id: '2026-12-14', buffPotions: 5, snowflakes: 10 };
 const CLAN_CREATE_COST = 100;    // gold, charged server-side by clanCreate
 
 // ── Награда новичка (newbie buff) ───────────────────────────────────────────
@@ -6684,7 +6690,7 @@ if (typeof module !== 'undefined') module.exports = {
   SKILL_DEF_DOWN, skillDefDownOf,
   skillBookId, advSkillBookId, passiveBookId, UPGRADE_KEYS, UPGRADE_STEP, upgradeCost, UPGRADE_MAX, upgLvlCapped,
   FOREIGN_SKILL_KEY,
-  MERCHANT_SHOP, POTION_CAP, CP_POTION, CP_POTION_CAP, SEASON_TICKET_BONUS, CLAN_CREATE_COST, questComplete, questKillsFor,
+  MERCHANT_SHOP, POTION_CAP, CP_POTION, CP_POTION_CAP, SEASON_TICKET_BONUS, TECH_BONUS, CLAN_CREATE_COST, questComplete, questKillsFor,
   passiveDefById, passivesForClass, passiveBonusTotal,
   VIP_THRESHOLDS, VIP_CUMULATIVE, VIP_BONUSES, VIP_MAX_LEVEL,
   SEASON_TICKET_SEASON, SEASON_TICKET_END_AT, seasonTicketPeriodOn,

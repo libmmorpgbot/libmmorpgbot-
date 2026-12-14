@@ -216,6 +216,14 @@ function getSeasonBonusBtnPos() {
 // kit (openStarterBonusPanel, js/ui.js). Only drawn while the account still
 // has it to claim, but the position is unconditional: the party list below is
 // laid out from it either way (see _partyHudStartY).
+// «Награда» (за технические работы) — в слоте кнопки «Билет» (её убрали с
+// экрана), а если «Билет» всё же показан — справа от него.
+function getTechBonusBtnPos() {
+  const sb = getSeasonBonusBtnPos();
+  const seasonOn = typeof _seasonBonusAvail !== 'undefined' && _seasonBonusAvail;
+  return seasonOn ? { x: sb.x + sb.w + 6, y: sb.y, w: sb.w, h: sb.h } : sb;
+}
+
 function getStarterBonusBtnPos() {
   const mb = getMailBonusBtnPos();
   return { x: mb.x, y: mb.y + mb.h + 6, w: mb.w, h: mb.h };
@@ -812,6 +820,16 @@ function _checkSeasonBonusBtnTouch(cx, cy) {
   return false;
 }
 
+function _checkTechBonusBtnTouch(cx, cy) {
+  if (typeof _techBonusAvail === 'undefined' || !_techBonusAvail) return false;
+  const tb = getTechBonusBtnPos();
+  if (cx >= tb.x && cx <= tb.x + tb.w && cy >= tb.y && cy <= tb.y + tb.h) {
+    if (typeof openTechBonusPanel === 'function') openTechBonusPanel();
+    return true;
+  }
+  return false;
+}
+
 function _checkMailBonusBtnTouch(cx, cy) {
   if (typeof _mailBonusAvailable === 'function' && !_mailBonusAvailable()) return false;
   const mb = getMailBonusBtnPos();
@@ -1049,6 +1067,7 @@ function onTS(e) {
     if (_checkBossBtnTouch(p.x, p.y)) continue;
     if (_checkOfflineFarmBtnTouch(p.x, p.y)) continue;
     if (_checkSeasonBonusBtnTouch(p.x, p.y)) continue;
+    if (_checkTechBonusBtnTouch(p.x, p.y)) continue;
     if (_checkMailBonusBtnTouch(p.x, p.y)) continue;
     if (_checkStarterBonusBtnTouch(p.x, p.y)) continue;
     if (_checkFrostBtnTouch(p.x, p.y)) continue;
@@ -1149,6 +1168,7 @@ function onMD(e) {
   if (_checkBossBtnTouch(p.x, p.y)) return;
   if (_checkOfflineFarmBtnTouch(p.x, p.y)) return;
   if (_checkSeasonBonusBtnTouch(p.x, p.y)) return;
+  if (_checkTechBonusBtnTouch(p.x, p.y)) return;
   if (_checkMailBonusBtnTouch(p.x, p.y)) return;
   if (_checkStarterBonusBtnTouch(p.x, p.y)) return;
   if (_checkFrostBtnTouch(p.x, p.y)) return;

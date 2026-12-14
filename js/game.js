@@ -1907,6 +1907,7 @@ function _renderUI() {
   if (typeof drawPowerSaveButton === 'function') drawPowerSaveButton();
   drawMailBonusButton();
   if (typeof drawSeasonBonusButton === 'function') drawSeasonBonusButton();
+  if (typeof drawTechBonusButton === 'function') drawTechBonusButton();
   drawStarterBonusButton();
   drawFrostButton();
   if (typeof drawApkButton === 'function') drawApkButton();

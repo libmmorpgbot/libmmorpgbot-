@@ -82,7 +82,7 @@ const WRITE_ACTIONS = new Set([
   // Rewards and purchases. gramShopBuy is a real-money purchase and had no
   // player-log row at all.
   'pickupWorldDrop',
-  'gramShopBuy', 'buyCpPotion', 'starterBonusClaim', 'mailBonusClaim', 'apkBonusClaim', 'seasonBonusClaim', 'friendEventClaim', 'dailyComboGuess', 'buyTeleportStone', 'useTeleportStone',
+  'gramShopBuy', 'buyCpPotion', 'starterBonusClaim', 'mailBonusClaim', 'apkBonusClaim', 'seasonBonusClaim', 'techBonusClaim', 'friendEventClaim', 'dailyComboGuess', 'buyTeleportStone', 'useTeleportStone',
   'seasonBurnBook', 'itemDisassemble', 'itemDisassembleMany',
   'enterLocation',
   // Запуск оффлайн-фарма. Выдача (offlineFarmClaim) пишется своей строкой в
@@ -1062,6 +1062,19 @@ class Session {
       this._sendState(() => this._emitRaw('seasonBonusState', { available }));
     } catch (err) {
       console.error('[session] seasonBonusState:', err.message);
+    }
+  }
+
+  // ── награда за технические работы ────────────────────────────────────────
+  // Есть ли что забрать по кнопке «Награда» (TECH_BONUS) — при входе.
+  async pushTechBonusState(db = null) {
+    if (!this.playerId) return;
+    try {
+      const shopRepo = require('./db/repos/shop');
+      const available = await shopRepo.techBonusAvailable(db, this.playerId);
+      this._sendState(() => this.socket.emit('techBonusState', { available }));
+    } catch (err) {
+      console.error('[session] techBonusState:', err.message);
     }
   }
 

@@ -6273,6 +6273,64 @@ function claimSeasonBonus() {
   if (typeof netSeasonBonusClaim === 'function') netSeasonBonusClaim();
 }
 
+// ── награда за технические работы ───────────────────────────────────────────
+// Кнопка «Награда» — бирюзовая, пока есть что забрать (_techBonusAvail); окно
+// со списком и «Забрать» (netTechBonusClaim). Выдаёт сервер (claimTechBonus,
+// server/db/repos/shop.js), один раз на аккаунт.
+function drawTechBonusButton() {
+  if (typeof _techBonusAvail === 'undefined' || !_techBonusAvail) return;
+  const tb = getTechBonusBtnPos();
+  const F = 'system-ui, -apple-system, Arial';
+  ctx.save();
+  const sweep = (Math.sin(Date.now() / 1000) + 1) / 2;
+  const grad = ctx.createLinearGradient(tb.x, tb.y, tb.x + tb.w, tb.y + tb.h);
+  grad.addColorStop(0, '#10262a');
+  grad.addColorStop(Math.max(0, sweep - 0.3), '#16444a');
+  grad.addColorStop(sweep, '#5fd6e0');
+  grad.addColorStop(Math.min(1, sweep + 0.3), '#16444a');
+  grad.addColorStop(1, '#10262a');
+  ctx.fillStyle = grad;
+  roundRect(ctx, tb.x, tb.y, tb.w, tb.h, 9); ctx.fill();
+  ctx.strokeStyle = 'rgba(95,214,224,0.85)'; ctx.lineWidth = 1.5;
+  roundRect(ctx, tb.x, tb.y, tb.w, tb.h, 9); ctx.stroke();
+  const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 300);
+  ctx.strokeStyle = `rgba(95,214,224,${(0.12 + 0.14 * pulse).toFixed(3)})`; ctx.lineWidth = 4;
+  roundRect(ctx, tb.x - 2, tb.y - 2, tb.w + 4, tb.h + 4, 11); ctx.stroke();
+  ctx.font = `bold ${hudF(11)}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#d8faff';
+  ctx.fillText('\u{1F381} ' + t('techBonusBtn'), tb.x + tb.w / 2, tb.y + tb.h / 2);
+  ctx.restore();
+}
+
+function openTechBonusPanel() {
+  const old = document.getElementById('tech-bonus-ov');
+  if (old) old.remove();
+  const B = TECH_BONUS;
+  if (!B) return;
+  const rows = ITEM_DEF.filter(d => d.slot === 'buff_potion').map(d => _bonusItemRow(_itemIcon(d, 16), d.name, B.buffPotions));
+  const sf = typeof _anyItemDef === 'function' ? _anyItemDef('snowflake') : null;
+  if (B.snowflakes > 0) rows.push(_bonusItemRow(sf ? _itemIcon(sf, 16) : '\u2744\uFE0F', (sf && sf.name) || t('snowflakeLbl'), B.snowflakes));
+  const ov = document.createElement('div');
+  ov.id = 'tech-bonus-ov';
+  ov.onclick = () => ov.remove();
+  ov.style.cssText = 'position:fixed;inset:0;z-index:230;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML = `<div onclick="event.stopPropagation()" style="width:100%;max-width:360px;max-height:84vh;overflow-y:auto;background:var(--leather);border:1px solid var(--panel-line);border-radius:16px;padding:18px 16px;box-shadow:0 10px 40px rgba(0,0,0,.6)">
+    <div style="font-family:var(--font-display);font-size:19px;font-weight:700;color:#8fe6ee;text-align:center;margin-bottom:4px">${t('techBonusTitle')}</div>
+    <div style="font-size:12px;color:var(--parchment-dim);text-align:center;margin-bottom:12px">${t('techBonusSub')}</div>
+    <div>${rows.join('')}</div>
+    <button id="tech-bonus-claim" onclick="claimTechBonus()" style="width:100%;margin-top:14px;padding:12px;border:none;border-radius:12px;
+      background:linear-gradient(#bff4f8,#5fd6e0 55%,#2e9aa6);color:#08262a;font-size:15px;font-weight:800;cursor:pointer">${t('claimBtn')}</button>
+    <button onclick="document.getElementById('tech-bonus-ov').remove()" style="width:100%;margin-top:8px;padding:10px;border:1px solid var(--panel-line);border-radius:12px;background:transparent;color:var(--parchment-dim);font-size:13px;cursor:pointer">${t('cancelBtn')}</button>
+  </div>`;
+  document.getElementById('app').appendChild(ov);
+}
+
+function claimTechBonus() {
+  const b = document.getElementById('tech-bonus-claim');
+  if (b) { b.disabled = true; b.textContent = '…'; }
+  if (typeof netTechBonusClaim === 'function') netTechBonusClaim();
+}
+
 // Строки одной награды: баф-зелья всех видов, затем материалы, затем сундуки,
 // затем крылья — в том же порядке, в каком их складывает claimMailBonus,
 // чтобы обещание и выдача читались одним списком.

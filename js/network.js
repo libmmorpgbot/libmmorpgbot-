@@ -2940,6 +2940,24 @@ function netConnect(onReady) {
     if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
   });
 
+  // Награда за технические работы (кнопка «Награда»): есть ли что забрать,
+  // итог «Забрать» и отказ (нет мест, уже получена).
+  socket.on('techBonusState', ({ available } = {}) => { _techBonusAvail = !!available; });
+  socket.on('techBonus', ({ buffPotions, snowflakes } = {}) => {
+    _techBonusAvail = false;
+    const ov = document.getElementById('tech-bonus-ov');
+    if (ov) ov.remove();
+    if (typeof _marketToast === 'function') {
+      _marketToast(tVars('techBonusGotFmt', { b: buffPotions, s: snowflakes }));
+    }
+  });
+  socket.on('techBonusError', ({ msg } = {}) => {
+    if (/получена/i.test(msg || '')) { _techBonusAvail = false; const ov = document.getElementById('tech-bonus-ov'); if (ov) ov.remove(); }
+    const b = document.getElementById('tech-bonus-claim');
+    if (b) { b.disabled = false; b.textContent = t('claimBtn'); }
+    if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
+  });
+
   socket.on('potionBag', ({ potionBag, bought } = {}) => {
     if (!player || !potionBag) return;
     player.potionBag = { ...potionBag };
@@ -4809,6 +4827,9 @@ function netBuyCpPotion(qty) {
 }
 function netSeasonBonusClaim() {
   if (socket?.connected) socket.emit('seasonBonusClaim');
+}
+function netTechBonusClaim() {
+  if (socket?.connected) socket.emit('techBonusClaim');
 }
 // Банка ЦП: сервер спишет из сумки и восстановит 5% ЦП в комнате (cpSync).
 function netUseCpPotion() {

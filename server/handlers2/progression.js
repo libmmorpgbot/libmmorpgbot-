@@ -582,6 +582,17 @@ module.exports = function registerProgression(s, safeOn) {
     return res;
   }, r => r && { liberty: r.nexum, осколки: r.shards, банкиЦП: r.cpPotions }));
 
+  // Награда за технические работы (TECH_BONUS) — по кнопке, один раз на
+  // аккаунт; что и кому — repos/shop.js claimTechBonus.
+  safeOn('techBonusClaim', () => s.act('techBonusClaim', 'techBonusError', async (t, pid) => {
+    const res = await shopRepo.claimTechBonus(t, pid);
+    await s.pushItems(t);
+    // socket.emit внутри act уходит только после коммита (outbox, session.js).
+    s.socket.emit('techBonus', { buffPotions: res.buffPotions, snowflakes: res.snowflakes });
+    s.socket.emit('techBonusState', { available: false });
+    return res;
+  }, r => r && { банкиБафов: r.buffPotions, снежинки: r.snowflakes }));
+
   safeOn('mailBonusClaim', () => s.act('mailBonusClaim', 'mailBonusError', async (t, pid) => {
     const res = await shopRepo.claimMailBonus(t, pid);
     await s.pushItems(t); await s.pushStats(t);

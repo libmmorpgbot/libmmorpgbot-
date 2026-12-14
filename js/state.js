@@ -439,3 +439,6 @@ let _seasonWinners = null;  // "Итоги" screen data — null = not fetched y
 let _seasonTicketActive = false;
 // Есть ли что забрать по кнопке «Билет» (seasonBonusState, js/network.js).
 let _seasonBonusAvail = false;
+// Есть ли что забрать по кнопке «Награда» — награда за технические работы
+// (techBonusState, js/network.js; TECH_BONUS).
+let _techBonusAvail = false;

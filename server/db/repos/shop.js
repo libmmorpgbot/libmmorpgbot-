@@ -31,7 +31,7 @@ const progression = require('./progression');
 const { refLink } = require('../../security');
 const {
   ITEM_DEF, CRAFT_MATS, BOX_DEF, STARTER_BONUS, NEWBIE_BUFF, NEWBIE_BUFF_LAUNCH_AT, MAIL_BONUS,
-  SEASON_TICKET_BONUS, SEASON_TICKET_SEASON, CP_POTION, CP_POTION_CAP,
+  SEASON_TICKET_BONUS, TECH_BONUS, SEASON_TICKET_SEASON, CP_POTION, CP_POTION_CAP,
   seasonActive, seasonTicketPeriodOn, shopPackOn, mailBonusOn, seasonShopPoints, rollRuneStats,
   SEASON_NUMBER, seasonWeekKey,
 } = require('../../../shared/definitions');
@@ -469,6 +469,40 @@ async function claimSeasonBonus(db, playerId) {
   return { granted, nexum: B.nexum, shards: B.shards, buffPotions: B.buffPotions, cpPotions: B.cpPotions };
 }
 
+// ── награда за технические работы ───────────────────────────────────────────
+// TECH_BONUS: по TECH_BONUS.buffPotions банок каждого бафа и TECH_BONUS.snowflakes
+// снежинок, один раз на аккаунт, по кнопке «Забрать» (techBonusClaim).
+// Отметка — строка kv `tech_bonus:<id>:<игрок>`, вставляется условно ДО
+// выдачи, в той же транзакции, как у бонуса билета: двойной выдачи не будет,
+// а потерянной награда не станет — откат снимет отметку вместе с выдачей.
+// Снежинки — в рюкзак, как обычный предмет: в рейтинг «Мороза» и очки сезона
+// они не идут (это не заработано).
+function _techBonusKey(playerId) { return `tech_bonus:${TECH_BONUS.id}:${playerId}`; }
+
+async function techBonusAvailable(db, playerId) {
+  if (!TECH_BONUS) return false;
+  const { rows } = await query(db, 'SELECT 1 FROM kv WHERE key = $1', [_techBonusKey(playerId)]);
+  return rows.length === 0;
+}
+
+async function claimTechBonus(db, playerId) {
+  if (!TECH_BONUS) err('closed', 'Награды нет');
+  await items.lockPlayer(db, playerId);
+  const B = TECH_BONUS;
+  const list = _VIP_BP.map(bp => ({ itemId: bp.id, qty: B.buffPotions, enhance: 0 }));
+  if (B.snowflakes > 0) list.push({ itemId: 'snowflake', qty: B.snowflakes, enhance: 0 });
+  const room = await _roomForAll(db, playerId, list);
+  if (!room.fits) {
+    const { SERVER_INV_MAX } = require('../../anticheat');
+    err('no_room', `Нужно ${room.need} свободных мест в инвентаре (занято ${room.used}/${SERVER_INV_MAX})`);
+  }
+  const { rowCount } = await query(db,
+    'INSERT INTO kv (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [_techBonusKey(playerId), String(Date.now())]);
+  if (!rowCount) err('already', 'Награда уже получена');
+  const granted = await _grantAll(db, playerId, list);
+  return { granted, buffPotions: B.buffPotions, snowflakes: B.snowflakes };
+}
+
 // ── referrals ───────────────────────────────────────────────────────────────
 // Who this player brought in, and what each of them has earned them. The bonus
 // is 5% of every confirmed deposit those friends made — read from gram_tx,
@@ -512,6 +546,6 @@ async function referralsOf(db, playerId) {
 }
 
 module.exports = {
-  buyPackage, limitsOf, claimStarterBonus, claimMailBonus, claimApkBonus, seasonBonusAvailable, claimSeasonBonus, referralsOf,
+  buyPackage, limitsOf, claimStarterBonus, claimMailBonus, claimApkBonus, seasonBonusAvailable, claimSeasonBonus, techBonusAvailable, claimTechBonus, referralsOf,
   _packageContents, _roomForAll, ShopError,
 };
