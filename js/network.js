@@ -1678,6 +1678,12 @@ function netConnect(onReady) {
         // поднимал бы труп, а полоска падала бы раньше, чем долетела стрела.
         if (!combatHoldsHp(ex)) ex.hp = se.hp;
         if (se.maxHp !== undefined) ex.maxHp = se.maxHp;
+        // Полная запись знакомого монстра: монстр спота мог возродиться
+        // элитным (или снова обычным) — флаг (красная аура), имя и размер
+        // приходят заново (server/game/Room.js _rollSpotElite).
+        if (se.elite !== undefined) ex.elite = !!se.elite;
+        if (se.name !== undefined) ex.name = se.name;
+        if (se.size !== undefined) ex.size = se.size;
         // Compute facing + move signal from server position delta (not client lerp)
         const sdx = se.x - (ex.targetX ?? ex.x);
         const sdy = se.y - (ex.targetY ?? ex.y);
