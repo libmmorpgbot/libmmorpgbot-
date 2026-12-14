@@ -46,7 +46,7 @@ const {
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
-  oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM,
+  oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, SPOT_ELITE_DROP_MULT,
   STICKER_DEF, STICKER_COOLDOWN_MS,
   THRONE_ENTRY_CODEX, THRONE_ENTRY_LEVEL, THRONE_LEGENDARY_DROP_MULT, skinVisual,
 } = require('../../shared/definitions');
@@ -548,10 +548,13 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // броска x ELITE_MOB_DROP_MULT (руда ниже — тоже).
     // Сезонная элитная зона — ×FARM2_SEASON_DROP_MULT и здесь (руда ниже).
     const dropMult = (result.elite ? (ELITE_MOB_DROP_MULT || 1) : 1)
+      // Элитный монстр на споте — ×SPOT_ELITE_DROP_MULT к шансу каждого броска.
+      * (result.spotElite ? (SPOT_ELITE_DROP_MULT || 1) : 1)
       * (result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1);
     // Мир — таблица Фарм зоны 2 (те же виды, та же полоса рукава 3); Владыке
     // Мира — она же с WORLD_BOSS_DROP_MULT к каждому шансу.
-    const worldMult = result.isBoss ? (WORLD_BOSS_DROP_MULT || 1) : 1;
+    const worldMult = (result.isBoss ? (WORLD_BOSS_DROP_MULT || 1) : 1)
+      * (result.spotElite ? (SPOT_ELITE_DROP_MULT || 1) : 1);
     const rollTable = inv =>
         result.farmZone  ? loot._rollFarmZoneLoot(inv, result.eid, dropMult)
       : result.farmHigh  ? loot._rollFarmHighLoot(inv, result.eid, dropMult)
@@ -563,7 +566,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
       : result.dungeonBoss ? loot._rollFarmHighLoot(inv, result.eid, worldMult)
       // Сезонная элитная зона — та же таблица, шансы ×FARM2_SEASON_DROP_MULT.
       : result.farmZone2 ? loot._rollFarm2Loot(inv, result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1)
-      : result.dungeon   ? loot._rollDungeonLoot(inv, result.eid, result.dungeonClass)
+      : result.dungeon   ? loot._rollDungeonLoot(inv, result.eid, result.dungeonClass, worldMult)
       : loot._rollMobLoot(inv, result.eid, result.rlvl, dropMult);
     // Трон LIBERTY: каждая легендарная вещь из таблицы остаётся с шансом
     // THRONE_LEGENDARY_DROP_MULT — в 10 раз реже (и во втором броске ниже).

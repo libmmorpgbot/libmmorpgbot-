@@ -15,6 +15,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         ATK_SLOW_CLASSES, ATK_SLOW_SEC, atkSlowStack, upgLvlCapped, skillDefDownOf,
         DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP, SNOW_RUSH_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
+        SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_SIZE_MULT,
   dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, throneEpicNextSpawnAt,
   spotGateLockedAt,
 } = require('../../shared/definitions');
@@ -695,7 +696,7 @@ const ENEMY_RESTATE_TICKS = 80;
 function _fullEnemyEntry(e) {
   return {
     id: e.id, idx: e._idx, eid: e.eid, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp,
-    name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!(e.elite || e.snowman), aggro: e.aggro,
+    name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!(e.elite || e.snowman || e.spotElite), aggro: e.aggro,
     aggroR: e.aggroR, spd: e.spd, rlvl: e.rlvl || 0,
     atkAnimTimer: e._atkPulse ? e.atkAnimTimer : 0,
   };
@@ -787,6 +788,8 @@ class Room {
         ...(respawnTimer !== undefined ? { respawnTimer, _respawnAt: savedAt } : {}),
       };
     });
+    // Элитные на спотах — бросок для каждого монстра спота при старте.
+    this.enemies.forEach(e => { if (e.hp > 0) this._rollSpotElite(e); });
     // O(1) enemy lookup for attack handler
     this._enemyMap = new Map(this.enemies.map(e => [e.id, e]));
     // Reusable buffers — avoids array allocation every tick
@@ -981,6 +984,28 @@ class Room {
     this._eliteId = e.id;
     this._onEliteDeath = onDeath || null;
     return e;
+  }
+
+  // ── Элитный монстр на споте (SPOT_ELITE_*) ─────────────────────────────
+  // Каждый раз, когда обычный монстр спота появляется (старт комнаты) или
+  // возрождается, он с шансом SPOT_ELITE_CHANCE становится элитным: здоровье
+  // ×SPOT_ELITE_HP_MULT, опыт ×SPOT_ELITE_XP_MULT, крупнее; иначе — снова
+  // обычный. Исходные числа хранятся на монстре (_base*), так что множители
+  // не копятся. _rev растёт при смене — клиенту уходит полная запись
+  // (_pushEnemyEntry), иначе он не узнал бы новое здоровье и имя.
+  _rollSpotElite(e) {
+    if (!e.spot || e.isBoss || e.elite || e.snowman || e.snowRush || e.guildWar || e.ignoresSafeZone) return;
+    if (e._baseHp == null) { e._baseHp = e.maxHp; e._baseXp = e.xp; e._baseName = e.name; e._baseSize = e.size; }
+    const on = Math.random() < SPOT_ELITE_CHANCE;
+    if (on === !!e.spotElite) return;
+    e.spotElite = on;
+    e.maxHp = on ? e._baseHp * SPOT_ELITE_HP_MULT : e._baseHp;
+    e.xp = on ? Math.round((e._baseXp || 0) * SPOT_ELITE_XP_MULT) : e._baseXp;
+    e.name = on ? `Элитный ${e._baseName}` : e._baseName;
+    e.size = on ? Math.min(255, Math.round((e._baseSize || 16) * SPOT_ELITE_SIZE_MULT)) : e._baseSize;
+    if (e.hp > 0) e.hp = e.maxHp;
+    e._shp = -1;
+    e._rev = (e._rev || 0) + 1;
   }
 
   // Конец события: живой элитный монстр убирается без награды и без вызова
@@ -2151,7 +2176,7 @@ class Room {
       }
       out.push({
         id: e.id, eid: e.eid, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp,
-        name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!(e.elite || e.snowman), aggro: e.aggro,
+        name: e.name, color: e.color, size: e.size, isBoss: e.isBoss, elite: !!(e.elite || e.snowman || e.spotElite), aggro: e.aggro,
         aggroR: e.aggroR, spd: e.spd, rlvl: e.rlvl || 0,
       });
       // Known — but `full: false`. See the two meanings of _eKnown above.
@@ -2700,6 +2725,7 @@ class Room {
         if (e.isBoss && e._respawnAt) { this._reviveBossIfDue(e); return; }
         e.respawnTimer -= dt;
         if (e.respawnTimer <= 0) {
+          this._rollSpotElite(e);
           e.hp = e.maxHp;
           e.x = e.spawnX; e.y = e.spawnY;
           e.aggro = false; e.atkTimer = 1 + Math.random(); e.hurtTimer = 0;
@@ -3643,9 +3669,9 @@ class Room {
     // `!k.full` is the arrival case: the player has this enemy from the JSON
     // snapshot but their decoder has never seen its handle. A delta now would
     // be dropped on the floor. See enemySnapshot.
-    if (!k || !k.full || stale) {
+    if (!k || !k.full || stale || (k.rev || 0) !== (e._rev || 0)) {
       out.push(_fullEnemyEntry(e));
-      known.set(e.id, { x: e.x, y: e.y, hp: e.hp, aggro: e.aggro, seen: castId, sent: castId, full: true });
+      known.set(e.id, { x: e.x, y: e.y, hp: e.hp, aggro: e.aggro, seen: castId, sent: castId, full: true, rev: e._rev || 0 });
       return;
     }
     k.seen = castId;
@@ -5981,7 +6007,7 @@ class Room {
       // alone reads every later kill of that spawn as a repeat of the first.
       // The reward path keys its idempotency on it, and without this a player
       // farming one spawn was paid exactly once, ever.
-      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, throne: !!(this._dungeon && this._dungeon.throne) };
+      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, spotElite: !!enemy.spotElite, throne: !!(this._dungeon && this._dungeon.throne) };
     }
     if (enemy.raceBoss) return { killed: false, hp: enemy.hp, dmg, isCrit, raceBoss: true };
     return { killed: false, hp: enemy.hp, dmg, isCrit };
@@ -6091,7 +6117,7 @@ class Room {
       // alone reads every later kill of that spawn as a repeat of the first.
       // The reward path keys its idempotency on it, and without this a player
       // farming one spawn was paid exactly once, ever.
-      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, throne: !!(this._dungeon && this._dungeon.throne) };
+      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, spotElite: !!enemy.spotElite, throne: !!(this._dungeon && this._dungeon.throne) };
     }
     if (enemy.raceBoss) return { killed: false, hp: enemy.hp, dmg, isCrit, raceBoss: true };
     return { killed: false, hp: enemy.hp, dmg, isCrit };
