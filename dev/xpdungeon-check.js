@@ -7,6 +7,7 @@
 // Заказ: «Сделай новое событие Подземелье опыта, монстры 45 уровня, дают 5000
 // опыта, войти можно собрав пати 5 человек, собирается как в других событиях.
 // Даётся 5 минут, на локации 100 монстров и респавн 4 секунды, дропа нет».
+// и позже: «Сделай подземелье опыта 1 попытка в день и увеличь время до 10 минут».
 //
 // Ниже шапка dev/modes-check.js (вход настоящими сокетами на поднятый сервер).
 //
@@ -112,7 +113,8 @@ async function main() {
     ok(JSON.stringify(m.grid) === JSON.stringify(generateFarmZone2().grid), 'геометрия = Элитной зоне (готовый рендер)');
     eq(FLOOR_IDS.xpDungeon, 31, 'свой этаж 31');
     eq(D.XPD_PARTY_SIZE, 5, 'группа из 5');
-    eq(D.XPD_DURATION_S, 300, '5 минут');
+    eq(D.XPD_DURATION_S, 600, '10 минут');
+    eq(D.XPD_DAILY_ATTEMPTS, 1, '1 попытка в день');
   }
 
   await app.boot();
@@ -128,11 +130,12 @@ async function main() {
   await wait(300);
   const P = [];
   for (let i = 0; i < 5; i++) P.push(await connectAs(TG[i], `${TAG}_${i}`));
+  await pool().query('DELETE FROM player_daily WHERE player_id = ANY($1)', [P.map(c => c.pid)]);
 
   console.log('  ── лобби ──');
   P[0].sock.emit('xpdSync');
   const st = await once(P[0].sock, 'xpdState');
-  ok(st.partySize === 5 && st.xpPerKill === 5000 && st.durationS === 300 && st.mobs === 100,
+  ok(st.partySize === 5 && st.xpPerKill === 5000 && st.durationS === 600 && st.maxAttempts === 1 && st.attemptsLeft === 1 && st.mobs === 100,
     `xpdState отдаёт условия (${JSON.stringify(st)})`);
 
   P[0].sock.emit('xpdGroupCreate');
@@ -169,7 +172,12 @@ async function main() {
   const run = modesRt._xpd.get(P[0].sock.id);
   ok(!!run && P.every(c => modesRt._xpd.get(c.sock.id) === run), 'один забег на всех');
   const left = run ? run.endsAt - Date.now() : 0;
-  ok(left > 295000 && left <= 300000, `таймер 5 минут (${Math.round(left / 1000)} с)`);
+  ok(left > 595000 && left <= 600000, `таймер 10 минут (${Math.round(left / 1000)} с)`);
+  ok(got.every(x => x && x.attemptsLeft === 0), 'клиенту: попыток осталось 0');
+  {
+    const { rows } = await pool().query(`SELECT count(*)::int n FROM player_daily WHERE mode='xpd' AND used=1 AND day=CURRENT_DATE AND player_id = ANY($1)`, [P.map(c => c.pid)]);
+    eq(rows[0].n, 5, 'попытка списана у всех пятерых');
+  }
   ok(run && run.room.floor === FLOOR_IDS.xpDungeon, 'комната этажа Подземелья опыта');
   ok(P.every(c => run.room.players.has(c.sock.id)), 'все пятеро в комнате');
   eq(run && run.room.enemies.filter(e => e.hp > 0).length, 100, 'в комнате 100 живых монстров');
@@ -222,6 +230,16 @@ async function main() {
     await wait(300);
     const { rows } = await pool().query('SELECT 1');
     ok(rows.length === 1, 'база жива');
+  }
+
+  console.log('  ── вторая попытка за день ──');
+  {
+    P[1].sock.emit('xpdGroupCreate');
+    const e2 = await maybe(P[1].sock, 'xpdError');
+    ok(!!e2 && /попытка/i.test(e2.msg), `повторно создать группу нельзя (${e2 && e2.msg})`);
+    P[2].sock.emit('xpdSync');
+    const st2 = await once(P[2].sock, 'xpdState');
+    eq(st2.attemptsLeft, 0, 'xpdState: попыток 0');
   }
 
   console.log('  ── прямой вход закрыт ──');

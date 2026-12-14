@@ -4,7 +4,7 @@
 // создать / вступить / выгнать / выйти / начать. Начать может только лидер
 // полной группы из XPD_PARTY_SIZE человек. Состояние — server/game/xpdungeon.js.
 
-const { XPD_PARTY_SIZE, XPD_ENTRY_LEVEL, XPD_DURATION_S, XPD_XP_PER_KILL, XPD_MOB_LEVEL, XPD_MOBS, XPD_RESPAWN_S } =
+const { XPD_PARTY_SIZE, XPD_ENTRY_LEVEL, XPD_DURATION_S, XPD_XP_PER_KILL, XPD_MOB_LEVEL, XPD_MOBS, XPD_RESPAWN_S, XPD_DAILY_ATTEMPTS } =
   require('../../shared/definitions');
 const { FLOOR_IDS } = require('../game/floors');
 
@@ -32,42 +32,54 @@ module.exports = function registerXpDungeon(s, safeOn, deps) {
     return null;
   }
 
-  function precheck() {
+  const NO_ATTEMPT = 'Попытка на сегодня уже использована';
+
+  async function precheck() {
     if (!s.authed || !s.room) return 'Выберите персонажа';
     if (!s.room.players.get(s.socket.id)) return 'Выберите персонажа';
     const busy = busyWhy(s.socket.id);
     if (busy) return busy.startsWith('Вы') ? busy : `Вы сейчас ${busy}`;
     if (levelOfSid(s.socket.id) < XPD_ENTRY_LEVEL) return `Нужен ${XPD_ENTRY_LEVEL} уровень`;
+    if (await modes.attemptsLeft(s.socket.id, 'xpd') <= 0) return NO_ATTEMPT;
     return null;
   }
 
-  safeOn('xpdSync', () => {
+  const stateNow = async () => {
     const run = modes._xpd.get(s.socket.id);
-    s.socket.emit('xpdState', {
+    return {
       entryLevel: XPD_ENTRY_LEVEL, partySize: XPD_PARTY_SIZE, durationS: XPD_DURATION_S,
       xpPerKill: XPD_XP_PER_KILL, mobLevel: XPD_MOB_LEVEL, mobs: XPD_MOBS, respawnS: XPD_RESPAWN_S,
+      maxAttempts: XPD_DAILY_ATTEMPTS, attemptsLeft: Math.max(0, await modes.attemptsLeft(s.socket.id, 'xpd')),
       inRun: !!run, endsAt: run ? run.endsAt : null, now: Date.now(),
-    });
+    };
+  };
+
+  safeOn('xpdSync', async () => {
+    s.socket.emit('xpdState', await stateNow());
     s.socket.emit('xpdGroupState', modes._xpdGroupStateFor(s.socket.id));
     s.socket.emit('xpdGroupList', { groups: modes._xpdGroupOpenList() });
   });
 
-  safeOn('xpdGroupCreate', () => {
+  safeOn('xpdGroupCreate', async () => {
     if (modes._xpdGroupOf.has(s.socket.id)) return;
-    const why = precheck();
+    const why = await precheck();
     if (why) return err(why);
+    if (modes._xpdGroupOf.has(s.socket.id)) return;
     modes._xpdGroups.set(s.socket.id, { leaderName: s.username, members: new Map() });
     modes._xpdGroupOf.set(s.socket.id, s.socket.id);
     modes._xpdGroupPush(s.socket.id);
     modes._xpdGroupBroadcastList();
   });
 
-  safeOn('xpdGroupJoin', ({ leaderId } = {}) => {
+  safeOn('xpdGroupJoin', async ({ leaderId } = {}) => {
     if (!leaderId || typeof leaderId !== 'string' || modes._xpdGroupOf.has(s.socket.id)) return;
-    const g = modes._xpdGroups.get(leaderId);
-    if (!g || g.members.size >= XPD_PARTY_SIZE - 1 || !io.sockets.sockets.get(leaderId)) return err('Группа недоступна');
-    const why = precheck();
+    if (!modes._xpdGroups.get(leaderId)) return err('Группа недоступна');
+    const why = await precheck();
     if (why) return err(why);
+    // Перепроверка после ожидания базы: место могли занять, группу — распустить.
+    const g = modes._xpdGroups.get(leaderId);
+    if (modes._xpdGroupOf.has(s.socket.id)) return;
+    if (!g || g.members.size >= XPD_PARTY_SIZE - 1 || !io.sockets.sockets.get(leaderId)) return err('Группа недоступна');
     g.members.set(s.socket.id, s.username);
     modes._xpdGroupOf.set(s.socket.id, leaderId);
     modes._xpdGroupPush(leaderId);
@@ -87,10 +99,15 @@ module.exports = function registerXpDungeon(s, safeOn, deps) {
 
   safeOn('xpdGroupLeave', () => { modes._xpdGroupDrop(s.socket.id); s.socket.emit('xpdGroupState', { inGroup: false }); });
 
-  safeOn('xpdGroupStart', () => {
+  safeOn('xpdGroupStart', async () => {
     if (!s.authed || modes._xpd.has(s.socket.id) || modes._xpdStarting.has(s.socket.id)) return;
     const g = modes._xpdGroups.get(s.socket.id);
     if (!g) return;
+    modes._xpdStarting.add(s.socket.id);
+    try { await startRun(g); } finally { modes._xpdStarting.delete(s.socket.id); }
+  });
+
+  async function startRun(g) {
     const memberIds = [...g.members.keys()];
     if (memberIds.length < XPD_PARTY_SIZE - 1) return err(`Нужна полная группа из ${XPD_PARTY_SIZE} человек`);
     const memberSockets = memberIds.map(id => io.sockets.sockets.get(id));
@@ -114,9 +131,26 @@ module.exports = function registerXpDungeon(s, safeOn, deps) {
       if (levelOfSid(sid) < XPD_ENTRY_LEVEL) return err(`${allNames[i]}: нужен ${XPD_ENTRY_LEVEL} уровень`);
       if (ss.karma > 0) return err(`${allNames[i]}: на персонаже карма`);
     }
+    // Попытка дня — у каждого. Сначала спросить всех, потом списать; не
+    // списалось у кого-то (или вход сорвался) — вернуть уже списанные.
+    const left = await Promise.all(allIds.map(sid => modes.attemptsLeft(sid, 'xpd')));
+    const spentIdx = left.findIndex(n => n <= 0);
+    if (spentIdx !== -1) {
+      return err(spentIdx === 0 ? NO_ATTEMPT : `У ${allNames[spentIdx]} попытка на сегодня уже использована`);
+    }
+    // Пока ждали базу, группа могла измениться.
+    if (modes._xpdGroups.get(s.socket.id) !== g || g.members.size !== XPD_PARTY_SIZE - 1
+        || memberIds.some(id => !g.members.has(id) || !io.sockets.sockets.get(id))) {
+      return err('Состав группы изменился — нажмите ещё раз');
+    }
+    const taken = [];
+    for (let i = 0; i < allIds.length; i++) {
+      if (await modes.takeAttempt(allIds[i], 'xpd')) { taken.push(allIds[i]); continue; }
+      await Promise.all(taken.map(sid => modes.refundAttempt(sid, 'xpd')));
+      return err(i === 0 ? NO_ATTEMPT : `У ${allNames[i]} попытка на сегодня уже использована`);
+    }
 
-    modes._xpdStarting.add(s.socket.id);
-    try {
+    {
       // Пати ровно из этой пятёрки — опыт за убийство идёт тем, кто рядом.
       allIds.forEach(sid => {
         const old = playerParty.get(sid);
@@ -136,6 +170,7 @@ module.exports = function registerXpDungeon(s, safeOn, deps) {
       const allSockets = [s.socket, ...memberSockets];
       const run = modes._xpdLaunch(allIds, allSockets);
       if (!run) {
+        await Promise.all(taken.map(sid => modes.refundAttempt(sid, 'xpd')));
         allSockets.forEach(sk => sk.emit('xpdError', { msg: 'Не удалось войти — попробуйте ещё раз' }));
         return;
       }
@@ -144,12 +179,11 @@ module.exports = function registerXpDungeon(s, safeOn, deps) {
       modes._xpdGroupBroadcastList();
       allSockets.forEach((sk, i) => {
         const p = run.room.players.get(allIds[i]);
-        sk.emit('xpdStarted', { x: run.spots[i].x, y: run.spots[i].y, hp: p?.maxHp, endsAt: run.endsAt, now: Date.now() });
+        sk.emit('xpdStarted', { x: run.spots[i].x, y: run.spots[i].y, hp: p?.maxHp, endsAt: run.endsAt, now: Date.now(),
+          attemptsLeft: Math.max(0, left[i] - 1) });
       });
-    } finally {
-      modes._xpdStarting.delete(s.socket.id);
     }
-  });
+  }
 
   // Окно итога закрыто: забег уже снят, игрок в городе — клиенту догнать.
   safeOn('xpdReturn', () => {

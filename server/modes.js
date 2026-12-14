@@ -39,7 +39,7 @@ const {
   FARM2_DAILY_MINUTES, WORLD_BOSS_DAYS_MSK, WORLD_BOSS_HOURS_MSK,
   EVENT_NOTIFY_BEFORE_MS, nextEventStartAt,
   FEAR_MAX_WAVE, COOP_STAGE_LEVELS, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE,
-  BOSS_LAIR_DAILY_KILLS, TOURNAMENT_SIZE, MSK_OFFSET_H,
+  BOSS_LAIR_DAILY_KILLS, TOURNAMENT_SIZE, MSK_OFFSET_H, XPD_DAILY_ATTEMPTS,
 } = require('../shared/definitions');
 
 // telegram-id → player_id, с памятью на процесс. Пара «id в базе — id в
@@ -81,6 +81,8 @@ function capOf(mode) {
     case 'coop':   return modes.COOP_ATTEMPTS ?? 1;
     // Логово боссов counts KILLS, not entries — see bossLairEnter.
     case 'bosslair': return BOSS_LAIR_DAILY_KILLS;
+    // Подземелье опыта — вход в день (handlers2/xpdungeon.js).
+    case 'xpd':    return XPD_DAILY_ATTEMPTS;
     default:       return 0;
   }
 }

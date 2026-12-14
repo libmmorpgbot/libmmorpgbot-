@@ -6116,7 +6116,7 @@ function netXpdGroupStart()  { if (socket?.connected) socket.emit('xpdGroupStart
 function _initXpdHandlers(s) {
   s.on('xpdState', (st = {}) => {
     _xpdState = { ..._xpdState, ...Object.fromEntries(Object.entries(st).filter(([k, v]) =>
-      ['entryLevel', 'partySize', 'durationS', 'xpPerKill', 'mobLevel', 'mobs', 'respawnS'].includes(k) && v != null)) };
+      ['entryLevel', 'partySize', 'durationS', 'xpPerKill', 'mobLevel', 'mobs', 'respawnS', 'maxAttempts', 'attemptsLeft'].includes(k) && v != null)) };
     _xpdInRun = !!st.inRun;
     if (st.inRun && st.endsAt) {
       _xpdEndsAt = st.endsAt;
@@ -6138,8 +6138,9 @@ function _initXpdHandlers(s) {
     _xpdOpenGroups = groups || [];
     if (typeof onXpdState === 'function') onXpdState();
   });
-  s.on('xpdStarted', ({ x, y, hp, endsAt, now } = {}) => {
+  s.on('xpdStarted', ({ x, y, hp, endsAt, now, attemptsLeft } = {}) => {
     if (!player) return;
+    if (attemptsLeft != null) _xpdState = { ..._xpdState, attemptsLeft };
     _xpdInRun = true;
     _xpdGroup = null;
     _xpdEndsAt = endsAt || 0;

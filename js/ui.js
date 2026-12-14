@@ -12000,12 +12000,13 @@ function _xpdOpenGroupsHTML() {
 // Лобби — как у Элитной фарм-зоны (группа из 5), в забеге — таймер.
 function _xpdLeftMs() { return Math.max(0, (_xpdEndsAt || 0) - (Date.now() + (_xpdSkew || 0))); }
 function _xpdModel() {
-  const st = (typeof _xpdState !== 'undefined' && _xpdState) || { entryLevel: 45, partySize: 5, durationS: 300, xpPerKill: 5000, mobLevel: 45, mobs: 100, respawnS: 4 };
+  const st = (typeof _xpdState !== 'undefined' && _xpdState) || { entryLevel: 45, partySize: 5, durationS: 600, xpPerKill: 5000, mobLevel: 45, mobs: 100, respawnS: 4, maxAttempts: 1, attemptsLeft: null };
   const inRun = typeof _xpdInRun !== 'undefined' && _xpdInRun;
   const group = typeof _xpdGroup !== 'undefined' ? _xpdGroup : null;
   const tooLow = !inRun && _evtLvl() < st.entryLevel;
+  const spent = _evtKnown(st.attemptsLeft) && st.attemptsLeft <= 0;
   const mins = Math.round(st.durationS / 60);
-  const xpStat = note => ({ label: t('evtStatXpPerKill'), value: String(st.xpPerKill), note });
+  const xpStat = note => _evtAttemptsStat(st, note);
   let pill, stat, action;
   if (inRun) {
     pill = _evtPill('mine', t('evtPillInMatch'));
@@ -12019,6 +12020,10 @@ function _xpdModel() {
     pill = _evtPill('off', tVars('evtPillLvlFmt', { n: st.entryLevel }));
     stat = xpStat(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
     action = _evtBtn(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
+  } else if (spent) {
+    pill = _evtPill('off', t('evtPillNoAttempts'));
+    stat = xpStat(t('evtNoteTomorrow'));
+    action = _evtBtn(t('xpdNoAttemptLbl'));
   } else {
     pill = _evtPill('open', t('evtPillReady'));
     stat = xpStat(t('fearPhaseIdle'));
@@ -12032,6 +12037,7 @@ function _xpdModel() {
       [t('evtFactWhen'), t('eventSchedFear')],
       [t('evtFactPlayers'), String(st.partySize)],
       [t('evtFactLimit'), tVars('xpdMinutesFmt', { n: mins })],
+      _evtAttemptsFact(st),
     ],
     rules: [
       tVars('xpdRule1', { n: st.entryLevel, p: st.partySize }),
@@ -12039,6 +12045,7 @@ function _xpdModel() {
       tVars('xpdRule3', { m: st.mobs, l: st.mobLevel, s: st.respawnS }),
       tVars('xpdRule4', { xp: st.xpPerKill }),
       t('xpdRule5'),
+      tVars('xpdRule6', { n: st.maxAttempts }),
     ],
   };
 }
