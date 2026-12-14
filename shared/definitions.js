@@ -838,6 +838,12 @@ const SEASON_FARM_HIGH_KILL_POINTS = 20;
 // он появляется или возрождается (Room._rollSpotElite). Опыт ×10 — к опыту
 // монстра, дроп ×10 — к шансу каждого броска его таблицы (rollLoot,
 // server/handlers2/world.js). Золото и прочее — как у обычного.
+// «Сделай чтоб монстры на спотах появлялись в 2 раза быстрее»: обычный
+// монстр спота (e.spot, не босс) возрождается через SPOT_RESPAWN_S секунд
+// вместо прежних 12 (Room.js, ветка возрождения в тике). Боссы спотов — по
+// своим таймерам, монстры со своим respawnS (Подземелье опыта) — по своему.
+const SPOT_RESPAWN_S = 6;
+
 const SPOT_ELITE_CHANCE = 0.02;
 const SPOT_ELITE_HP_MULT = 100;
 const SPOT_ELITE_XP_MULT = 10;
@@ -6703,7 +6709,7 @@ if (typeof module !== 'undefined') module.exports = {
   SEASON_TOURNAMENT_WIN_POINTS, SEASON_TOURNAMENT_FINAL_POINTS,
   SEASON_FARM_KILL_TARGET, SEASON_FARM_KILL_POINTS, SEASON_FARM2_KILL_TARGET, SEASON_FARM2_KILL_POINTS,
   SEASON_FARM_HIGH_KILL_TARGET, SEASON_FARM_HIGH_KILL_POINTS,
-  SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_DROP_MULT, SPOT_ELITE_SIZE_MULT,
+  SPOT_RESPAWN_S, SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_DROP_MULT, SPOT_ELITE_SIZE_MULT,
   ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, ELITE_MOB_RESPAWN_MIN_MS, ELITE_MOB_RESPAWN_MAX_MS,
   ELITE_EVENT_START_AT, ELITE_EVENT_END_AT, eliteEventOn,
   SNOW_RUSH_DAYS_MSK, SNOW_RUSH_HOUR_MSK, SNOW_RUSH_MS, SNOW_RUSH_COUNT, SNOW_RUSH_HP, SNOW_RUSH_FLOOR_KEY, SNOW_RUSH_PRIZES, SNOW_RUSH_PARTICIPANT, snowRushPrize, FROST_TG_CHAT, FROST_TASK_URL_MAX, FROST_TASK_PHOTO_MAX, FROST_TASKS, frostTask, frostTaskUrlOk,

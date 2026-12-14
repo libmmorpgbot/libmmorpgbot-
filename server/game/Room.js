@@ -15,7 +15,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         ATK_SLOW_CLASSES, ATK_SLOW_SEC, atkSlowStack, upgLvlCapped, skillDefDownOf,
         DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP, SNOW_RUSH_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
-        SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_SIZE_MULT,
+        SPOT_RESPAWN_S, SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_SIZE_MULT,
   dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, throneEpicNextSpawnAt,
   spotGateLockedAt,
 } = require('../../shared/definitions');
@@ -2713,8 +2713,9 @@ class Room {
         // it dies, so this branch only ever fires for regular enemies' 12s
         // timer, or for a boss killed through some other path.
         if (e.respawnTimer === undefined) {
-          // respawnS — свой срок у монстра (Подземелье опыта: XPD_RESPAWN_S).
-          e.respawnTimer = e.respawnS || 12;
+          // respawnS — свой срок у монстра (Подземелье опыта: XPD_RESPAWN_S);
+          // монстр спота — вдвое быстрее прежних 12 с (SPOT_RESPAWN_S).
+          e.respawnTimer = e.respawnS || (e.spot ? SPOT_RESPAWN_S : 12);
           if (e.isBoss) {
             e._respawnAt = _bossRespawnAtFor(e);
             e.respawnTimer = Math.max(0, e._respawnAt - Date.now()) / 1000;

@@ -76,6 +76,13 @@ eq(mob.maxHp, base.hp, 'здоровье вернулось');
 eq(mob.xp, base.xp, 'опыт вернулся');
 eq(mob.name, base.name, 'имя вернулось');
 
+head('возрождение вдвое быстрее');
+eq(D.SPOT_RESPAWN_S, 6, 'спот: 6 с вместо 12');
+mob.hp = 0; delete mob.respawnTimer;
+room._tick();
+ok(mob.respawnTimer > 0 && mob.respawnTimer <= 6, 'таймер монстра спота ≤ 6 с', String(mob.respawnTimer));
+mob.hp = mob.maxHp;
+
 head('клиент узнаёт о смене');
 room.addPlayer('p1', 'tester', null, null, 0, '9000001');
 room.setPlayerChar('p1', 'lev', null);
