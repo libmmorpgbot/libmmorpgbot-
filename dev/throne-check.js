@@ -34,12 +34,14 @@ ok(!STANDABLE.has(FLOOR_IDS.right) && !STANDABLE.has(FLOOR_IDS.openWorld) && !ST
 ok(resolveFloor('openWorld', { lvl: 99 }) === FLOOR_IDS.hub && resolveFloor('right', { lvl: 99 }) === FLOOR_IDS.hub,
   'старые адреса ведут в город');
 const _cx = n => Object.fromEntries(D.CODEX_SETS.slice(0, n).map(st => [st.id, st.slots.map(() => true)]));
-ok(resolveFloor('throne', { lvl: 99, codex: _cx(D.THRONE_ENTRY_CODEX - 1) }) === FLOOR_IDS.hub, `с ${D.THRONE_ENTRY_CODEX - 1} наборами кодекса не пускает даже 99 ур.`);
+// «Убери у трона условия кодекса, только уровень оставь».
+ok(D.THRONE_ENTRY_CODEX === 0, 'кодекс для Трона не нужен (порог 0)');
 // Порог по уровню — уровень самых младших монстров Трона (61).
 ok(D.THRONE_ENTRY_LEVEL === 61, 'порог Трона — 61 ур. (младшие монстры спотов)');
 ok(resolveFloor('throne', { lvl: D.THRONE_ENTRY_LEVEL - 1, codex: _cx(D.THRONE_ENTRY_CODEX) }) === FLOOR_IDS.hub, `с ${D.THRONE_ENTRY_CODEX} наборами, но ниже ${D.THRONE_ENTRY_LEVEL} ур. не пускает`);
 ok(resolveFloor('throne', { lvl: D.THRONE_ENTRY_LEVEL, codex: _cx(D.THRONE_ENTRY_CODEX) }) === FLOOR_IDS.throne, `с ${D.THRONE_ENTRY_CODEX} наборами пускает с ${D.THRONE_ENTRY_LEVEL} ур.`);
-ok(resolveFloor('throne', { lvl: 99 }) === FLOOR_IDS.hub, 'без кодекса не пускает');
+ok(resolveFloor('throne', { lvl: D.THRONE_ENTRY_LEVEL }) === FLOOR_IDS.throne, `без кодекса пускает с ${D.THRONE_ENTRY_LEVEL} ур.`);
+ok(resolveFloor('throne', { lvl: D.THRONE_ENTRY_LEVEL - 1 }) === FLOOR_IDS.hub, `без кодекса ниже ${D.THRONE_ENTRY_LEVEL} ур. не пускает`);
 const hub = generateHub();
 ok(hub.throneEntry && hub.throneEntry.codex === D.THRONE_ENTRY_CODEX, 'в телепорте хаба есть Трон с порогом кодекса');
 ok(!hub.worldEntry && !hub.abyssEntry && !hub.armEntries.some(e => e.dir === 'right'), 'Мира, Бездны и коридора 60 в телепорте нет');

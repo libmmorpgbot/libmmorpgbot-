@@ -503,7 +503,8 @@ const BOSS_ITEM_DROP_MULT  = 20;
 // Подземелья). Материалы, камни, ключи, книги, рецепты, руда, сундуки и
 // валюты — без него. Сервер: server/game/loot.js, server/handlers2/world.js;
 // клиент — таблицы дропа (_pctSmall / _pctText с 'gear', js/ui.js).
-const GEAR_DROP_MULT = 1 / 2.5;
+// «Увеличь шанс выпадения экипировки в 2 раза» — владелец: ×2 к прежнему.
+const GEAR_DROP_MULT = 2 / 2.5;
 function itemRarityForLevel(lvl) {
   lvl = Math.max(1, lvl || 1);
   if (lvl <= COMMON_ITEM_MAX_LEVEL) return 'common';
@@ -2352,12 +2353,12 @@ const DUNGEON_BOSS_SLAM = { r: 200, windupMs: 2500, everyMinMs: 10000, everyMaxM
 // и со 100% одна случайная часть уникального сета любого класса.
 const THRONE_NAME = 'Трон LIBERTY🗽';
 // Вход на Трон — с уровня самых младших монстров его спотов (61, как дверь
-// прежнего коридора 60 уровня — ARM_LEVEL_REQ.right) и за THRONE_ENTRY_CODEX
-// закрытых наборов кодекса (codexTotalBonus(codex).completed — то же число,
-// что в рейтинге кодекса). Проверяет resolveFloor (server/world.js) и
-// телепорт клиента.
+// прежнего коридора 60 уровня — ARM_LEVEL_REQ.right). Кодекс больше не нужен
+// («Убери у трона условия кодекса, только уровень оставь»): 0 закрытых
+// наборов — проверка кодекса в resolveFloor (server/world.js), отказе
+// enterLocation и телепорте клиента всегда проходит.
 const THRONE_ENTRY_LEVEL = ARM_LEVEL_REQ.right;
-const THRONE_ENTRY_CODEX = 150;
+const THRONE_ENTRY_CODEX = 0;
 const ABYSS_BOSS_NAME = 'Владыка Бездны';
 const THRONE_EPIC_NAME = 'Император LIBERTY';
 // Сила эпического: как у Владыки Подземелья (здоровье, атака, защита, дальний

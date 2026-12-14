@@ -2166,7 +2166,8 @@ function generateWinterArm() {
   const N = roomsInArm(armIdx);
   const off = ARM_OFFSETS[armIdx - 1];
   // Дорога-хребет с пещерами по сторонам (_aeCaveSpine), как этажи 1 и 2.
-  const L = _aeCaveSpine({ seed: 2026 * 1337 + 4041, spots: 12, r: 5, groves: 40, ponds: 4, rockShare: 0.3 });
+  // «Увеличь количество спотов на 40 локации в 2 раза» — 12 → 24.
+  const L = _aeCaveSpine({ seed: 2026 * 1337 + 4041, spots: 24, r: 5, groves: 40, ponds: 4, rockShare: 0.3 });
   const { M, spots, boss, spawnT, returnT } = L;
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
