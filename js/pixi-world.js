@@ -3003,7 +3003,8 @@ const _PLAYER_DISPLAY_H = 68 * 1.1;
 // ── status auras ──────────────────────────────────────────
 // Two ranks of player wear a light aura so they're recognisable on sight:
 //   • the #1 player in the rating (server/index.js _refreshTopPlayer tells
-//     every client who that is) — purple, since it's the rarer of the two;
+//     every client who that is) — purple, since it's the rarer of the two,
+//     only the body glow (no ground rings, rays or motes);
 //   • anyone at VIP 2 or above who is currently online (server/index.js
 //     _vipAuraUsers / the 'vipAuras' broadcast) — gold, only the body glow
 //     (no ground rings, rays or motes).
@@ -3050,10 +3051,10 @@ function _drawAura(g, cx, cy, ts, kind) {
   const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
   const gy    = cy + 6;                       // ground contact, just below the feet
 
-  // VIP (gold) — только свечение вокруг персонажа, без кругов на земле,
-  // обода, лучей и искр (решение владельца). Чуть ярче обычного halo, чтобы
-  // одно оно читалось, и дышит с пульсом.
-  if (kind === 'gold') {
+  // VIP (gold) и лидер рейтинга (purple) — только свечение вокруг персонажа,
+  // без кругов на земле, обода, лучей и искр (решение владельца). Чуть ярче
+  // обычного halo, чтобы одно оно читалось, и дышит с пульсом.
+  if (kind === 'gold' || kind === 'purple') {
     // Много тонких слоёв: при немногих толстых ступени видны как кольца.
     for (let i = 14; i >= 1; i--) {
       g.beginFill(c.halo, (0.012 + 0.0045 * (15 - i)) * (0.8 + 0.3 * pulse));
