@@ -63,6 +63,12 @@ LOOK = {
                    water='acid', trees='lair', sun=(1.4, (0.75, 1.0, 0.75)), sky=((0.08, 0.10, 0.08), 0.5),
                    fire=1, fireLight=(1.0, 0.55, 0.22), fireW=240, ring=(0.6, 1.0, 0.45), rune='penta',
                    entry=dict(base='#0e130b', fx='fog', tint='e4ffd6', water='acid')),
+    # Арена мирового босса (Владыка Демонов): обсидиан, лава, жаровни.
+    'arena': dict(ground=(0.10, 0.06, 0.06), ground2=(0.20, 0.11, 0.09), road=(0.36, 0.16, 0.10), roadBrick=True, groundBrick=True,
+                  plaza=(0.34, 0.15, 0.11), rock=(0.06, 0.04, 0.04), rock2=(0.22, 0.12, 0.10), snowTop=0,
+                  water='lava', trees='hell', sun=(1.6, (0.78, 0.74, 0.95)), sky=((0.05, 0.04, 0.08), 0.6), seamGlow=1.4,
+                  fire=1, fireLight=(1.0, 0.42, 0.15), fireW=320, ring=(1.0, 0.28, 0.12), rune='penta',
+                  entry=dict(base='#1c0f0e', fx='embers', tint='ffd8c8', water='lava')),
 }
 
 
@@ -194,6 +200,21 @@ def ground_material(L, zmax):
         wear = ramp(gn.outputs['Fac'], (0.85, 0.85, 0.85), (0.35, 0.35, 0.35), 0.35, 0.65)
         wf = n.new('ShaderNodeSeparateColor'); l.new(wear, wf.inputs[0])
         g = mix(g, fb.outputs['Color'], wf.outputs[0])
+        if L.get('seamGlow'):
+            # швы между плитами тлеют лавой — местами, по шуму, и не на скалах
+            sn = noise(0.35, 3, 0.5)
+            sm = ramp(sn.outputs['Fac'], (0, 0, 0), (1, 1, 1), 0.55, 0.7)
+            sv = n.new('ShaderNodeSeparateColor'); l.new(sm, sv.inputs[0])
+            m1 = n.new('ShaderNodeMath'); m1.operation = 'MULTIPLY'
+            l.new(fb.outputs['Fac'], m1.inputs[0]); l.new(sv.outputs[0], m1.inputs[1])
+            nr = n.new('ShaderNodeMath'); nr.operation = 'SUBTRACT'; nr.inputs[0].default_value = 1.0
+            l.new(s1.outputs[2], nr.inputs[1])
+            m2 = n.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'
+            l.new(m1.outputs[0], m2.inputs[0]); l.new(nr.outputs[0], m2.inputs[1])
+            m3 = n.new('ShaderNodeMath'); m3.operation = 'MULTIPLY'; m3.inputs[1].default_value = L['seamGlow']
+            l.new(m2.outputs[0], m3.inputs[0])
+            p.inputs['Emission Color'].default_value = (1.0, 0.32, 0.06, 1)
+            l.new(m3.outputs[0], p.inputs['Emission Strength'])
     # тень под деревьями
     g = mix(g, tuple(c * 0.45 for c in L['ground']), s2.outputs[1])
 
@@ -273,16 +294,26 @@ def water_material(kind):
     if kind == 'lava':
         m, n, l = mat('lava')
         p = principled(n)
-        tc = n.new('ShaderNodeTexCoord')
+        # координаты в клетках (плоскость растянута на всю карту — у Object
+        # были бы доли карты и ячейки размером с пол-арены)
+        tc = n.new('ShaderNodeNewGeometry')
         vor = n.new('ShaderNodeTexVoronoi'); vor.feature = 'DISTANCE_TO_EDGE'
-        vor.inputs['Scale'].default_value = 0.9
-        l.new(tc.outputs['Object'], vor.inputs['Vector'])
+        vor.inputs['Scale'].default_value = 0.8
+        # край ячеек корки чуть «плывёт» — не ровные многоугольники
+        wn = n.new('ShaderNodeTexNoise'); wn.inputs['Scale'].default_value = 1.5; wn.inputs['Detail'].default_value = 4
+        l.new(tc.outputs['Position'], wn.inputs['Vector'])
+        mv = n.new('ShaderNodeMix'); mv.data_type = 'VECTOR'; mv.inputs[0].default_value = 0.25
+        l.new(tc.outputs['Position'], mv.inputs[4]); l.new(wn.outputs['Color'], mv.inputs[5])
+        l.new(mv.outputs[1], vor.inputs['Vector'])
         r = n.new('ShaderNodeValToRGB')
-        r.color_ramp.elements[0].position = 0.0; r.color_ramp.elements[0].color = (1.0, 0.55, 0.12, 1)
-        r.color_ramp.elements[1].position = 0.12; r.color_ramp.elements[1].color = (0.12, 0.02, 0.01, 1)
+        r.color_ramp.elements[0].position = 0.0; r.color_ramp.elements[0].color = (1.0, 0.62, 0.15, 1)
+        e1 = r.color_ramp.elements.new(0.05); e1.color = (0.85, 0.22, 0.03, 1)
+        r.color_ramp.elements[-1].position = 0.16; r.color_ramp.elements[-1].color = (0.05, 0.015, 0.01, 1)
         l.new(vor.outputs['Distance'], r.inputs[0])
+        # корка: тёмная, шероховатая; светится только жидкое
         l.new(r.outputs[0], p.inputs['Base Color']); l.new(r.outputs[0], p.inputs['Emission Color'])
-        p.inputs['Emission Strength'].default_value = 6.0
+        p.inputs['Emission Strength'].default_value = 2.6
+        p.inputs['Roughness'].default_value = 0.7
         return m
     if kind == 'acid':
         m, n, l = mat('acid')
@@ -444,6 +475,19 @@ def tree_protos(kind):
         join([add_ico('pb', 0.25, 0.2, (0.45, 0.32, 0.18), disp=0.1),
               add_cone('pt', 0.09, 0.06, 1.6, 0.9, (0.35, 0.24, 0.12)),
               add_ico('pl', 0.7, 1.75, (0.20, 0.36, 0.10), disp=0.35, squash=0.35)], 'palm')
+    elif kind == 'hell':
+        # обсидиановые шипы и раскалённые кристаллы
+        join([add_cone('hs0', 0.5, 0.04, 1.9, 0.95, (0.05, 0.03, 0.03), rough=0.35),
+              add_cone('hs1', 0.32, 0.03, 1.2, 0.6, (0.07, 0.04, 0.04), rough=0.35)], 'spike')
+        parts = []
+        for k in range(4):
+            c = add_cone('hc%d' % k, 0.15, 0.0, 0.9 + 0.2 * k, 0.45, (0.8, 0.2, 0.05), verts=5,
+                         emit=(1.0, 0.3, 0.05), strength=4.0, rough=0.2)
+            c.rotation_euler = (0.35 * math.cos(k * 1.7), 0.35 * math.sin(k * 1.7), 0)
+            c.location.x = 0.18 * math.cos(k * 1.7); c.location.y = 0.18 * math.sin(k * 1.7)
+            parts.append(c)
+        join(parts, 'emberc')
+        join([add_ico('hb', 0.55, 0.25, (0.06, 0.04, 0.04), disp=0.25, squash=0.6)], 'boulder')
     else:  # lair: сталагмиты и кристаллы
         join([add_cone('sg0', 0.45, 0.05, 1.6, 0.8, (0.08, 0.07, 0.09)),
               add_cone('sg1', 0.3, 0.03, 1.0, 0.5, (0.10, 0.09, 0.11))], 'stal')
@@ -462,7 +506,7 @@ def tree_protos(kind):
 def place_trees(sc, ter, L, seed=7):
     rng = np.random.default_rng(seed)
     protos = tree_protos(L['trees'])
-    weights = {'lair': [0.45, 0.2, 0.35], 'desert': [0.45, 0.25, 0.3]}.get(L['trees'], None)
+    weights = {'lair': [0.45, 0.2, 0.35], 'hell': [0.5, 0.2, 0.3], 'desert': [0.45, 0.25, 0.3]}.get(L['trees'], None)
     coll = bpy.data.collections.new('trees'); sc.collection.children.link(coll)
     ys, xs = np.nonzero(ter == T_TREE)
     n = 0
@@ -541,6 +585,9 @@ def plan_fires(M, ter, grid, L):
         return False
 
     kind = L['fire']
+    # огни, заданные картой (арена — по краю зала)
+    for fx_, fy_, fk in M.get('fires') or []:
+        put(fx_, fy_, fk)
     sp = M.get('spine')
     if sp:
         y = sp['y1'] - 3
