@@ -1008,12 +1008,23 @@ class Room {
   // только ставит его и сообщает о смерти (onDeath, из тика — как у элитного).
   // Стоит на месте и не бьёт; любой удар по нему — 1 урона (_hitSnowman), и
   // комната запоминает всех, кто ударил: им — льдинки (handlers2/world.js).
+  // Случайная точка на дороге этажа-«хребта» (aeMap.spine, _aeCaveSpine в
+  // server/game/dungeon.js) или null. Снеговики событий встают здесь, а не у
+  // монстров: споты там — пещеры с порогом по уровню, и снеговик в закрытой
+  // пещере был бы недоступен половине этажа.
+  _spinePoint() {
+    const sp = this._dungeon && this._dungeon.aeMap && this._dungeon.aeMap.spine;
+    if (!sp) return null;
+    return { x: sp.x + (Math.random() - 0.5) * TILE * 2, y: sp.y0 + Math.random() * (sp.y1 - sp.y0) };
+  }
+
   spawnSnowman(onDeath) {
     if (this.isSnowmanAlive()) return null;
     const pool = this.eliteCandidates(1, 9999);
     if (!pool.length) return null;
     const tpl = pool[Math.floor(Math.random() * pool.length)];
-    let x = tpl.spawnX, y = tpl.spawnY;
+    const sp0 = this._spinePoint();
+    let x = sp0 ? sp0.x : tpl.spawnX, y = sp0 ? sp0.y : tpl.spawnY;
     const at = this._nearestWalkable(x, y);
     if (at) { x = at.x; y = at.y; }
     const e = {
@@ -1046,7 +1057,8 @@ class Room {
     const out = [];
     for (let i = 0; i < n; i++) {
       let x, y;
-      if (pool.length) {
+      const sp0 = this._spinePoint();
+      if (sp0) { x = sp0.x; y = sp0.y; } else if (pool.length) {
         const tpl = pool[Math.floor(Math.random() * pool.length)];
         x = tpl.spawnX + (Math.random() - 0.5) * TILE * 6; y = tpl.spawnY + (Math.random() - 0.5) * TILE * 6;
       } else if (this._dungeon && this._dungeon.spawn) {

@@ -2762,9 +2762,15 @@ function _buildDecals(ts) {
       const locked = sp.req > 0 && (player.lvl || 1) < sp.req;
       const lockTxt = locked ? '\u{1F512} ' + (typeof t === 'function' ? t('levelAbbrev') : 'Ур.') + ' ' + sp.req + ' · ' : '';
       const txt = lockTxt + (sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.topPct || 30 }) : `\u{1F525} ТОП · опыт и дроп +${sp.topPct || 30}%`) + ' ' + base : base);
-      _decalLbls.push({ wx: sp.x, wy: sp.y - (sp.gateR || sp.r), dy: -6, text: txt,
+      _decalLbls.push({ wx: sp.x, wy: sp.y - (sp.door ? sp.r : (sp.gateR || sp.r)), dy: -6, text: txt,
         color: locked ? '#f17e8b' : sp.top ? '#ff5a4a' : sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
-      if (locked && _decalVisible(sp.x, sp.y, sp.gateR || sp.r)) {
+      // Замок — у устья тоннеля пещеры (sp.door), у залов без тоннеля — по
+      // краю зала.
+      if (locked && sp.door && _decalVisible(sp.door.x, sp.door.y, 60)) {
+        _decals.push({ k: 'ring', x: sp.door.x, y: sp.door.y, r: 46, fill: 0x5a141a, fillA: 0.35, edge: 0xeb4e61 });
+        _decalLbls.push({ wx: sp.door.x, wy: sp.door.y, dy: 46 * ZOOM + 14, text: '\u{1F512} ' + (typeof t === 'function' ? t('levelAbbrev') : 'Ур.') + ' ' + sp.req,
+          color: '#f17e8b', px: 11, mid: false });
+      } else if (locked && !sp.door && _decalVisible(sp.x, sp.y, sp.gateR || sp.r)) {
         _decals.push({ k: 'ring', x: sp.x, y: sp.y, r: sp.gateR || sp.r, fill: 0x5a141a, fillA: 0.22, edge: 0xeb4e61 });
       }
       // Топ-спот (TOP_SPOTS, server/game/floors.js): красные огни по кругу спота.
@@ -3339,8 +3345,6 @@ function _buildChunk(cx, cy) {
     else if (bake.lo) c.drawImage(bake.lo.img, bake.lo.sx, bake.lo.sy, bake.lo.sw, bake.lo.sh, x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height);
     else { c.fillStyle = bake.base; c.fillRect(x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height); }
     _chunkTorches.set(cx + ',' + cy, locBakeFires(cx, cy));
-    // Каменные кольца закрытых по уровню спотов — их в картинке нет.
-    if (typeof aeDrawSpotWalls === 'function') aeDrawSpotWalls(c, tx0, ty0, tx1, ty1);
     _drawChunkClassPads(c, cx * _CHUNK_T, cy * _CHUNK_T,
       Math.min(dungeon.w - 1, cx * _CHUNK_T + _CHUNK_T - 1), Math.min(dungeon.h - 1, cy * _CHUNK_T + _CHUNK_T - 1));
     return cv;

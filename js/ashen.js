@@ -488,65 +488,10 @@ function aeTerrainLayout(d, rle, biomeAt) {
     i += n;
   }
   const W = d.w, H = d.h;
-  // Каменные кольца закрытых по уровню спотов (aeMap.walls, server/game/
-  // floors.js) — в местности их нет, рисуем как скалу.
-  for (const i of ((d.aeMap && d.aeMap.walls) || [])) if (i >= 0 && i < flat.length) flat[i] = WORLD_T.ROCK;
   const at = (tx, ty) => (tx < 0 || ty < 0 || tx >= W || ty >= H ? WORLD_T.TREE : flat[ty * W + tx]);
   return { ae: true, aeT: true, at, biomeAt, stages: null, x0: 0, x1: W };
 }
 
-// Каменные кольца спотов поверх заранее отрисованной карты (js/loc-bake.js):
-// в картинке на их месте земля, поэтому камни — кодом, тем же предметом скал
-// биома, что у обычной отрисовки. Клетки — с запасом в ряд снизу: камень
-// выше своей клетки и залезает на соседнюю сверху.
-let _aeWallSetFor = null, _aeWallSet = null;
-function _aeSpotWalls() {
-  const d = typeof dungeon !== 'undefined' ? dungeon : null;
-  const list = d && d.aeMap && d.aeMap.walls;
-  if (!list || !list.length) return null;
-  if (_aeWallSetFor !== list) { _aeWallSetFor = list; _aeWallSet = new Set(list); }
-  return _aeWallSet;
-}
-function aeDrawSpotWalls(c, tx0, ty0, tx1, ty1) {
-  const set = _aeSpotWalls();
-  if (!set) return;
-  const W = dungeon.w, H = dungeon.h, T = TILE;
-  const B = AE_BIOME[dungeon.aeMap.biome] || AE_BIOME.forest;
-  const rocks = B.rocks || [['rock', 1]];
-  const [hi, lo] = B.rock || ['#6f7370', '#4b4f4d'];
-  const has = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && set.has(ty * W + tx);
-  const X0 = Math.max(0, tx0 - 1), X1 = Math.min(W - 1, tx1 + 1), Y0 = Math.max(0, ty0 - 1), Y1 = Math.min(H - 1, ty1 + 1);
-  // 1. Тень у подножия и сплошной скальный массив: клетка стены заливается
-  //    целиком и чуть шире, стык с соседней стеной — без щели.
-  c.fillStyle = 'rgba(0,0,0,0.28)';
-  for (let ty = Y0; ty <= Y1; ty++) for (let tx = X0; tx <= X1; tx++) {
-    if (has(tx, ty) && !has(tx, ty + 1)) c.fillRect(tx * T - 3, ty * T + T - 2, T + 6, 10);
-  }
-  for (let ty = Y0; ty <= Y1; ty++) for (let tx = X0; tx <= X1; tx++) {
-    if (!has(tx, ty)) continue;
-    const x = tx * T, y = ty * T, j = (_zh(tx, ty, 420) - 0.5) * 6;
-    c.fillStyle = lo;
-    c.beginPath();
-    c.moveTo(x - 4, y + T + 2); c.lineTo(x - 5, y + 8 + j); c.lineTo(x + T * 0.3, y - 6 - j); c.lineTo(x + T * 0.7, y - 4 + j);
-    c.lineTo(x + T + 5, y + 6 - j); c.lineTo(x + T + 4, y + T + 2); c.closePath(); c.fill();
-    // Светлая грань сверху — только там, где над стеной уже не стена.
-    if (!has(tx, ty - 1)) {
-      c.fillStyle = hi;
-      c.beginPath(); c.moveTo(x - 3, y + 8 + j); c.lineTo(x + T * 0.3, y - 6 - j); c.lineTo(x + T * 0.7, y - 4 + j);
-      c.lineTo(x + T + 3, y + 6 - j); c.lineTo(x + T * 0.6, y + 10); c.closePath(); c.fill();
-    }
-    if (B.snow && !has(tx, ty - 1)) {
-      c.fillStyle = 'rgba(240,246,255,0.85)';
-      c.beginPath(); c.moveTo(x + 2, y + 4 + j); c.lineTo(x + T * 0.3, y - 5 - j); c.lineTo(x + T * 0.7, y - 3 + j); c.lineTo(x + T - 2, y + 4 - j); c.closePath(); c.fill();
-    }
-  }
-  // 2. Камни поверх массива — через клетку, по рядам сверху вниз.
-  for (let ty = Y0; ty <= Y1; ty++) for (let tx = X0; tx <= X1; tx++) {
-    if (!has(tx, ty) || _zh(tx, ty, 421) < 0.35) continue;
-    const type = _aePick(rocks, _zh(tx, ty, 412));
-    _aeObject(c, type, B, tx * T + 20 + (_zh(tx, ty, 413) - 0.5) * 14, ty * T + T - 4 - _zh(tx, ty, 414) * 8, _zh(tx, ty, 415));
-  }
-}
 const _aeObst = k => k === WORLD_T.TREE || k === WORLD_T.ROCK;
 
 function _aeTileWater(c, B, x, y, tx, ty, land) {

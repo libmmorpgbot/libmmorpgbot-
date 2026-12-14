@@ -2,7 +2,7 @@ const {
   generateHub, generateOpenArm, generateWinterArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
   generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
 } = require('./dungeon');
-const { FEAR_FLOOR_ID, TOP_SPOTS, TOP_SPOT_MULT, TILE, WALL, FLOOR, WORLD_T, SPOT_GATE_FLOORS, SPOT_GATE_SLACK, SPOT_GATE_PAD_TILES } = require('../../shared/definitions');
+const { FEAR_FLOOR_ID, TOP_SPOTS, TOP_SPOT_MULT, TILE, SPOT_GATE_FLOORS, SPOT_GATE_SLACK, SPOT_GATE_PAD_TILES } = require('../../shared/definitions');
 
 // Every location the player can stand in is its own floor id + its own
 // generator, replacing the single generateOpenWorld() mega-grid. The hub,
@@ -137,70 +137,23 @@ for (const f of FLOOR_REGISTRY) {
 }
 
 // Пороги по уровню на споты (SPOT_GATE_FLOORS): req — с какого уровня можно
-// войти, gateR — радиус замка в пикселях. Боссы — без порога.
-//
-// Закрытый спот — «пещера»: вокруг него каменное кольцо SPOT_WALL_IN..
-// SPOT_WALL_OUT клеток от края спота, проход — только там, где кольцо режет
-// дорога к споту (дорогу не замуровываем). Стены — в сетке столкновений
-// (grid), а не в местности (terrain): местность — ключ заранее отрисованной
-// карты (LOC_BAKE), и картинка осталась бы прежней. Клиент рисует камни по
-// списку aeMap.walls (индексы клеток ty * w + tx) — js/ashen.js.
-const SPOT_WALL_IN = 0.7, SPOT_WALL_OUT = 2.7;
-// Трон и так высечен в скале: споты — залы, к ним — коридоры. Кольцо там
-// резало коридоры к соседним залам, поэтому у Трона только замок на входе.
-const SPOT_WALL_FLOORS = ['left', 'top', 'bottom'];
-function _decodeRle(rle, n) {
-  const flat = new Uint8Array(n);
-  let i = 0;
-  for (const run of rle.split('.')) {
-    if (!run) continue;
-    const v = run.charCodeAt(0) - 48, k = parseInt(run.slice(1), 36);
-    flat.fill(v, i, Math.min(n, i + k));
-    i += k;
-  }
-  return flat;
-}
-function markSpotGates(map, walled) {
-  const spots = (map.aeMap && map.aeMap.spots) || [];
-  const gated = [];
-  for (const sp of spots) {
+// войти, gateR — радиус замка в пикселях. Боссы — без порога. У пещер
+// этажей 1–3 (_aeCaveSpine, server/game/dungeon.js) gateR уже задан — вся
+// скала пещеры, замок стоит на устье тоннеля; у залов Трона — край зала.
+function markSpotGates(map) {
+  for (const sp of ((map.aeMap && map.aeMap.spots) || [])) {
     if (sp.boss || !sp.lvl) continue;
     const req = sp.lvl[0] - SPOT_GATE_SLACK;
     if (req <= 1) continue;
     sp.req = req;
-    sp.gateR = sp.r + SPOT_GATE_PAD_TILES * TILE;
-    gated.push(sp);
+    if (!sp.gateR) sp.gateR = sp.r + SPOT_GATE_PAD_TILES * TILE;
   }
-  if (!walled || !gated.length || !map.grid || !map.aeMap.terrain) return map;
-  const W = map.w, H = map.h;
-  const terr = _decodeRle(map.aeMap.terrain, W * H);
-  const isRoad = (tx, ty) => terr[ty * W + tx] === WORLD_T.ROAD || terr[ty * W + tx] === WORLD_T.BRIDGE;
-  // Точки, которые замуровывать нельзя: вход, возврат, пады, споты целиком.
-  const keep = [map.spawn, map.returnPad, map.seasonPad].filter(Boolean)
-    .map(p => ({ x: (p.x - TILE / 2) / TILE, y: (p.y - TILE / 2) / TILE, r: 3 }));
-  for (const sp of spots) keep.push({ x: (sp.x - TILE / 2) / TILE, y: (sp.y - TILE / 2) / TILE, r: sp.r / TILE + 0.5 });
-  const kept = (tx, ty) => keep.some(k => (tx - k.x) ** 2 + (ty - k.y) ** 2 <= k.r * k.r);
-  const walls = [];
-  for (const sp of gated) {
-    const cx = (sp.x - TILE / 2) / TILE, cy = (sp.y - TILE / 2) / TILE, r = sp.r / TILE;
-    const r0 = r + SPOT_WALL_IN, r1 = r + SPOT_WALL_OUT;
-    for (let ty = Math.floor(cy - r1); ty <= Math.ceil(cy + r1); ty++) for (let tx = Math.floor(cx - r1); tx <= Math.ceil(cx + r1); tx++) {
-      if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) continue;
-      const d = Math.hypot(tx - cx, ty - cy);
-      if (d < r0 || d > r1) continue;
-      if (map.grid[ty][tx] !== FLOOR || isRoad(tx, ty) || kept(tx, ty)) continue;
-      map.grid[ty][tx] = WALL;
-      walls.push(ty * W + tx);
-    }
-  }
-  map.aeMap.walls = walls;
   return map;
 }
 for (const f of FLOOR_REGISTRY) {
   if (!SPOT_GATE_FLOORS.includes(f.key)) continue;
   const gen = f.generate;
-  const walled = SPOT_WALL_FLOORS.includes(f.key);
-  f.generate = () => markSpotGates(gen(), walled);
+  f.generate = () => markSpotGates(gen());
 }
 
 const _byId = new Map(FLOOR_REGISTRY.map(f => [f.id, f]));

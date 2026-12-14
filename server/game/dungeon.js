@@ -1953,6 +1953,37 @@ function _aeOpenMap(o) {
     }
   }
 
+  // Пещеры (o.caves): спот — зал в скальном массиве радиусом c.R, войти —
+  // только по длинному изогнутому тоннелю c.tunnel (ломаная от дороги к
+  // центру зала). Скала толще, чем видят монстры (aggroR) и бьют дальнобойные
+  // классы, а изгиб тоннеля закрывает прямую видимость: проходящих по дороге
+  // не агрят и сквозь стену не бьют (Room._hasLOS — и для агра, и для удара).
+  for (const cv of (o.caves || [])) {
+    for (let y = Math.floor(cv.y - cv.R - 1); y <= cv.y + cv.R + 1; y++) for (let x = Math.floor(cv.x - cv.R - 1); x <= cv.x + cv.R + 1; x++) {
+      if (!inBounds(x, y) || terrain[y][x] === T.ROAD) continue;
+      if (near(x, y, cv.x, cv.y, cv.R + wob(x * 1.9, y * 1.9) * 0.45)) terrain[y][x] = T.ROCK;
+    }
+  }
+  for (const cv of (o.caves || [])) {
+    for (let y = Math.floor(cv.y - cv.r - 3); y <= cv.y + cv.r + 3; y++) for (let x = Math.floor(cv.x - cv.r - 3); x <= cv.x + cv.r + 3; x++) {
+      if (inBounds(x, y) && near(x, y, cv.x, cv.y, cv.r + 1 + wob(x * 2.3, y * 2.3) * 0.35)) terrain[y][x] = T.GRASS;
+    }
+    const tw = cv.tunnelR || 1.5;
+    for (let i = 0; i + 1 < cv.tunnel.length; i++) {
+      const [x0, y0] = cv.tunnel[i], [x1, y1] = cv.tunnel[i + 1];
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 3);
+      for (let j = 0; j <= n; j++) {
+        const cx = x0 + (x1 - x0) * j / n, cy = y0 + (y1 - y0) * j / n;
+        for (let y = Math.floor(cy - tw - 1); y <= cy + tw + 1; y++) for (let x = Math.floor(cx - tw - 1); x <= cx + tw + 1; x++) {
+          if (!inBounds(x, y) || x < 2 || y < 2 || x > w - 3 || y > h - 3) continue;
+          const d = Math.hypot(x - cx, y - cy);
+          if (d <= 0.75) terrain[y][x] = T.ROAD;
+          else if (d <= tw && terrain[y][x] !== T.ROAD) terrain[y][x] = T.GRASS;
+        }
+      }
+    }
+  }
+
   const passable = v => v === T.GRASS || v === T.ROAD || v === T.BRIDGE || v === T.PLAZA;
   const grid = terrain.map(row => row.map(v => (passable(v) ? FLOOR : WALL)));
   // Всё, куда от входа не дойти, — тоже стена: там не встанет монстр.
@@ -1990,35 +2021,71 @@ function _aeOpenMap(o) {
   return { grid, terrain, w, h, rng, spotTiles, spotRoom, rle: _worldTerrainRle(terrain) };
 }
 
-// Этаж прокачки: 20 кучек по 10-15 монстров вдоль змейки дороги, уровень
+// ── Этаж-«хребет» с пещерами (этажи 1–3) ─────────────────────────────────
+// Дорога идёт снизу (вход) вверх (площадь босса). По обе стороны, вперемешку,
+// — пещеры: зал спота радиусом r в скале радиусом R, вход — тоннель от
+// дороги: прямо к скале, дугой вокруг зала и только потом внутрь. Уровень
+// растёт от входа к боссу. Порог входа по уровню — на устье тоннеля
+// (spot.gateR = R, server/game/floors.js markSpotGates).
+//
+// Расстояния (в клетках, клетка = TILE = 40 px): монстр стоит не дальше r
+// от центра зала, видит игрока до 230 px (5,75 клетки), дальнобойные бьют до
+// 210 px. От края зала до края скалы — R − r = 8 (с неровностью края ≥ 7):
+// ни агра, ни выстрела с дороги; дорога ещё на CAVE_ROAD_GAP дальше скалы.
+const CAVE_ROAD_GAP = 4.5;
+function _aeCaveSpine(o) {
+  const n = o.spots, r = o.r, R = r + 8;
+  const D = R + CAVE_ROAD_GAP;               // от оси дороги до центра пещеры
+  const S = Math.ceil(R + 0.5);              // шаг по высоте; с одной стороны — 2S ≥ 2R + 1
+  const W = Math.ceil(2 * (D + R) + 6), cx = Math.floor(W / 2);
+  const H = 16 + (n - 1) * S + S + 16;
+  const spawnT = { x: cx, y: H - 9 }, returnT = { x: cx, y: H - 5 };
+  const boss = { x: cx, y: H - 16 - (n - 1) * S - S, r: 5 };
+  const rt = r + 4.6;                         // радиус дуги тоннеля
+  const caves = [];
+  for (let k = 0; k < n; k++) {
+    const side = k % 2 ? 1 : -1;
+    const x = cx + side * D, y = H - 16 - k * S;
+    const a0 = side > 0 ? Math.PI : 0;        // в сторону дороги
+    const turn = (Math.floor(k / 2) % 2 ? 1 : -1) * side;
+    const tunnel = [[cx + side * 1, y], [x + Math.cos(a0) * rt, y]];
+    for (let deg = 12; deg <= 120; deg += 12) {
+      const a = a0 + turn * deg * Math.PI / 180;
+      tunnel.push([x + Math.cos(a) * rt, y + Math.sin(a) * rt]);
+    }
+    tunnel.push([x, y]);
+    // Устье — где тоннель входит в скалу.
+    const door = { x: x + Math.cos(a0) * R, y };
+    caves.push({ x, y, r, R, tunnel, door });
+  }
+  const spots = caves.map(c => ({ x: c.x, y: c.y, r }));
+  const roads = [[[cx, H - 3], [cx, boss.y]]];
+  const M = _aeOpenMap({ seed: o.seed, w: W, h: H, spawn: spawnT, spots, roads, boss, caves,
+    groves: o.groves, ponds: o.ponds, rockShare: o.rockShare, keep: [{ x: returnT.x, y: returnT.y, r: 2 }] });
+  // Ось дороги в пикселях — для снеговиков (Room._spinePoint).
+  const spine = { x: cx * TILE + TILE / 2, y0: boss.y * TILE + 7 * TILE, y1: spawnT.y * TILE };
+  return { M, W, H, spots, caves, boss, spawnT, returnT, spine };
+}
+// Поля пещеры для spotInfo: радиус замка (вся скала) и устье тоннеля, у
+// которого клиент рисует замок.
+function _caveSpotExtra(c) {
+  return { gateR: c.R * TILE, door: { x: c.door.x * TILE + TILE / 2, y: c.door.y * TILE + TILE / 2 } };
+}
+
+// Этаж прокачки: 20 кучек по 10-15 монстров в пещерах вдоль дороги, уровень
 // растёт от входа (внизу слева) к площади босса (вверху). Уровни — те же,
 // что были у комнат коридора (ARM_OFFSETS + местный уровень), виды — те же
 // полосы FLOOR_ENEMIES, сила — та же половина, что у пачек в комнатах.
-const AE_ARM_W = 92, AE_ARM_H = 136, AE_ARM_SPOTS = 20;
+const AE_ARM_SPOTS = 20;
 function generateOpenArm(dir, armIdx) {
   const fe = FLOOR_ENEMIES[armIdx];
   const N = roomsInArm(armIdx);          // местный уровень босса
   const off = ARM_OFFSETS[armIdx - 1];
-  const legsY = [118, 89, 60, 31], X0 = 12, X1 = 80;
-  const spawnT = { x: X0, y: 124 };
-  const path = [[X0, 127], [X0, legsY[0]], [X1, legsY[0]], [X1, legsY[1]], [X0, legsY[1]], [X0, legsY[2]],
-    [X1, legsY[2]], [X1, legsY[3]], [X0, legsY[3]], [X0, 16], [40, 12]];
-  const boss = { x: 48, y: 12, r: 5 };
-  const xs = [20, 33, 46, 59, 72];
-  const spots = [];
-  for (let leg = 0; leg < 4; leg++) {
-    const order = leg % 2 ? xs.slice().reverse() : xs;
-    order.forEach((x, j) => {
-      const side = (j % 2 ? 1 : -1) * (leg % 2 ? -1 : 1);
-      spots.push({ x, y: legsY[leg] + side * 8, r: 4.5, roadY: legsY[leg] });
-    });
-  }
-  const roads = [path, ...spots.map(s => [[s.x, s.roadY], [s.x, s.y]])];
-  const M = _aeOpenMap({
-    seed: 2026 * 1337 + 900 + armIdx, w: AE_ARM_W, h: AE_ARM_H, spawn: spawnT, spots, boss, roads,
-    groves: 90, ponds: dir === 'top' ? 4 : 10,
-    rockShare: { left: 0.15, top: 0.75, bottom: 0.8, right: 0.6 }[dir] || 0.3,
-  });
+  // Дорога-хребет с пещерами по сторонам (_aeCaveSpine).
+  const L = _aeCaveSpine({ seed: 2026 * 1337 + 900 + armIdx, spots: AE_ARM_SPOTS, r: 4.5,
+    groves: 70, ponds: dir === 'top' ? 3 : 6,
+    rockShare: { left: 0.15, top: 0.75, bottom: 0.8, right: 0.6 }[dir] || 0.3 });
+  const { M, spots, boss, spawnT, returnT } = L;
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -2030,7 +2097,7 @@ function generateOpenArm(dir, armIdx) {
     const pool = bandForLocalLevel(fe, lo).pool;
     const d = _enemyByEid.get(pool[Math.floor(rng() * pool.length)]);
     rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
-    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
+    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE, ..._caveSpotExtra(L.caves[k]) });
     if (!d) return;
     const n = 10 + Math.floor(rng() * 6);
     const tiles = M.spotTiles(sp, n);
@@ -2085,9 +2152,9 @@ function generateOpenArm(dir, armIdx) {
   return {
     grid: M.grid, rooms, w: M.w, h: M.h,
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
-    returnPad: { x: X0 * TILE + TILE / 2, y: 128 * TILE + TILE / 2 },
+    returnPad: { x: returnT.x * TILE + TILE / 2, y: returnT.y * TILE + TILE / 2 },
     corridorGates: [],
-    aeMap: { biome: AE_ARM_BIOME[dir], name: AE_ARM_NAME[dir], terrain: M.rle, spots: spotInfo },
+    aeMap: { biome: AE_ARM_BIOME[dir], name: AE_ARM_NAME[dir], terrain: M.rle, spots: spotInfo, spine: L.spine },
     enemies: enemyList,
   };
 }
@@ -2104,18 +2171,9 @@ function generateWinterArm() {
   const fe = FLOOR_ENEMIES[armIdx];
   const N = roomsInArm(armIdx);
   const off = ARM_OFFSETS[armIdx - 1];
-  const W = 100, H = 100, C = { x: 50, y: 48 };
-  const SPOTS = 12, R = 34;
-  const spots = [];
-  for (let k = 0; k < SPOTS; k++) {
-    const a = Math.PI / 2 + (k + 0.5) * (Math.PI * 2 / SPOTS);
-    spots.push({ x: Math.round(C.x + Math.cos(a) * R), y: Math.round(C.y + Math.sin(a) * R * 0.95), r: 5 });
-  }
-  const boss = { x: C.x, y: C.y, r: 6 };
-  const spawnT = { x: C.x, y: 93 };
-  const roads = [[[C.x, 97], [C.x, C.y]], ...spots.map(sp => [[C.x, C.y], [sp.x, sp.y]])];
-  const M = _aeOpenMap({ seed: 2026 * 1337 + 4041, w: W, h: H, spawn: spawnT, spots, roads, boss,
-    groves: 46, ponds: 5, rockShare: 0.3, keep: [{ x: C.x, y: 96, r: 2 }] });
+  // Дорога-хребет с пещерами по сторонам (_aeCaveSpine), как этажи 1 и 2.
+  const L = _aeCaveSpine({ seed: 2026 * 1337 + 4041, spots: 12, r: 5, groves: 40, ponds: 4, rockShare: 0.3 });
+  const { M, spots, boss, spawnT, returnT } = L;
   const rng = M.rng;
   const rooms = [], enemyList = [], spotInfo = [];
   let eid = 0;
@@ -2126,7 +2184,7 @@ function generateWinterArm() {
     const pool = bandForLocalLevel(fe, lo).pool;
     const d = _enemyByEid.get(pool[Math.floor(rng() * pool.length)]);
     rooms.push(M.spotRoom(sp, { isSmall: false, arm: dir, localLvl: lo, monsterLvl: off + lo, isBoss: false, isWorldSpot: true, spot: 'k' + k }));
-    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE });
+    spotInfo.push({ id: 'k' + k, name: `${off + lo}–${off + hi}`, lvl: [off + lo, off + hi], x: sp.x * TILE + TILE / 2, y: sp.y * TILE + TILE / 2, r: sp.r * TILE, ..._caveSpotExtra(L.caves[k]) });
     if (!d) return;
     const n = 14 + Math.floor(rng() * 6);
     const pack = [];
@@ -2175,9 +2233,9 @@ function generateWinterArm() {
   return {
     grid: M.grid, rooms, w: M.w, h: M.h,
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
-    returnPad: { x: C.x * TILE + TILE / 2, y: 96 * TILE + TILE / 2 },
+    returnPad: { x: returnT.x * TILE + TILE / 2, y: returnT.y * TILE + TILE / 2 },
     corridorGates: [],
-    aeMap: { biome: 'frozen', name: AE_ARM_NAME[dir], terrain: M.rle, spots: spotInfo },
+    aeMap: { biome: 'frozen', name: AE_ARM_NAME[dir], terrain: M.rle, spots: spotInfo, spine: L.spine },
     enemies: enemyList,
   };
 }
