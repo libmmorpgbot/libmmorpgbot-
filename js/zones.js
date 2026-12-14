@@ -127,7 +127,7 @@ function zoneWallColor(Z, tx, ty) { return _zoneStage(Z, tx, ty).wall; }
 // Земля и стены — до теней и «обрыва» стен.
 function zonesDrawGround(c, Z, tx0, ty0, tx1, ty1) {
   // «Пепельный край» рисует землю, дорогу и предметы сам (js/ashen.js).
-  if (Z.ae) { aeDrawGround(c, Z, tx0, ty0, tx1, ty1); return; }
+  if (Z.ae) { aeDrawGround(c, Z, tx0, ty0, tx1, ty1); if (typeof aeDrawSpotWalls === 'function') aeDrawSpotWalls(c, tx0, ty0, tx1, ty1); return; }
   const T = TILE;
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     const st = _zoneStage(Z, tx, ty);

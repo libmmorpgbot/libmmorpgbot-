@@ -3339,6 +3339,8 @@ function _buildChunk(cx, cy) {
     else if (bake.lo) c.drawImage(bake.lo.img, bake.lo.sx, bake.lo.sy, bake.lo.sw, bake.lo.sh, x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height);
     else { c.fillStyle = bake.base; c.fillRect(x0 - _CHUNK_G, y0 - _CHUNK_G, cv.width, cv.height); }
     _chunkTorches.set(cx + ',' + cy, locBakeFires(cx, cy));
+    // Каменные кольца закрытых по уровню спотов — их в картинке нет.
+    if (typeof aeDrawSpotWalls === 'function') aeDrawSpotWalls(c, tx0, ty0, tx1, ty1);
     _drawChunkClassPads(c, cx * _CHUNK_T, cy * _CHUNK_T,
       Math.min(dungeon.w - 1, cx * _CHUNK_T + _CHUNK_T - 1), Math.min(dungeon.h - 1, cy * _CHUNK_T + _CHUNK_T - 1));
     return cv;
