@@ -10881,6 +10881,8 @@ const _EVT_META = {
   farm2:      { color: '#e0a23c', art: 'farm2',    title: 'farm2Tab',     sub: 'eventSubFarm2',      sched: 'eventSchedFarm2' },
   // Сезонная элитная фарм-зона 2 — общий этаж за билетом (farmEliteSeason).
   farm2s:     { color: '#ffcf56', art: 'farm2',    title: 'farm2sTab',    sub: 'eventSubFarm2s',     sched: 'eventSchedFarm2s' },
+  // Подземелье опыта — пятёрка на 5 минут (server/game/xpdungeon.js).
+  xpd:        { color: '#9be37a', art: 'fear',     title: 'xpdTab',       sub: 'eventSubXpd',        sched: 'eventSchedXpd' },
   boss:       { color: '#ffd18a', art: 'boss',     title: 'worldBossTab', sub: 'eventSubBoss',       sched: 'eventSchedBoss' },
   guildWar:   { color: '#8a5cf6', art: 'guildWar', title: 'guildWarTab',  sub: 'eventSubGuildWar',   sched: 'eventSchedGuildWar' },
   // No dedicated art yet — battle.jpg stands in until tournament.jpg exists.
@@ -10888,7 +10890,7 @@ const _EVT_META = {
   // «Снеговики» — каждый день в 16:00 МСК (server/game/snowrush.js).
   snowRush:   { color: '#7fd4ff', art: 'snowRush', title: 'snowRushTitle', sub: 'eventSubSnowRush',   sched: 'eventSchedSnowRush' },
 };
-const _EVT_ORDER = ['snowRush', 'a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
+const _EVT_ORDER = ['snowRush', 'xpd', 'a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
 
 function _evtModel(tab) {
   return tab === 'boss'       ? _worldBossModel()
@@ -10898,6 +10900,7 @@ function _evtModel(tab) {
        : tab === 'coop'       ? _coopModel()
        : tab === 'farm2'      ? _farm2Model()
        : tab === 'farm2s'     ? _farm2SeasonModel()
+       : tab === 'xpd'        ? _xpdModel()
        : tab === 'guildWar'   ? _guildWarModel()
        : tab === 'tournament' ? _tournamentModel()
        : tab === 'snowRush'   ? _snowRushModel()
@@ -11036,6 +11039,7 @@ function openEventsPanel() {
   if (typeof netBossLairSync === 'function') netBossLairSync();
   if (typeof netCoopSync === 'function') netCoopSync();
   if (typeof netFarm2Sync === 'function') netFarm2Sync();
+  if (typeof netXpdSync === 'function') netXpdSync();
   if (typeof netTournamentSync === 'function') netTournamentSync();
   if (typeof socket !== 'undefined' && socket && socket.connected) socket.emit('snowRushStatus');
   showEventsList();
@@ -11949,6 +11953,117 @@ function _farm2OpenGroupsHTML() {
       <span class="coop-grp-name">${_esc(gr.leaderName)} (${gr.size}/${gr.maxSize})</span>
       <button class="coop-join-btn" onclick="netFarm2GroupJoin('${gr.id}')">${t('coopJoinBtn')}</button>
     </div>`).join('')}</div>`;
+}
+
+function _xpdGroupPanelHTML(g) {
+  const openSlots = Math.max(0, (g.maxMembers || 4) - (g.members || []).length);
+  const memberRows = (g.members || []).map(m => `
+    <div class="coop-grp-row">
+      <span class="coop-grp-name">${_esc(m.name)}</span>
+      ${g.isLeader ? `<button class="coop-grp-kick" onclick="netXpdGroupKick('${m.id}')">${t('coopKickBtn')}</button>` : (socket && m.id === socket.id ? `<span class="coop-grp-tag">${t('coopYouTag')}</span>` : '')}
+    </div>`).join('');
+  const openRows = Array.from({ length: openSlots }, () =>
+    `<div class="coop-grp-row coop-grp-empty"><span class="coop-grp-name">${t('coopSlotOpenLbl')}</span></div>`).join('');
+  const leaderRow = `<div class="coop-grp-row">
+       <span class="coop-grp-name">${_esc(g.leaderName)}</span>
+       <span class="coop-grp-tag">${g.isLeader ? t('coopYouTag') : t('coopLeaderTag')}</span>
+     </div>`;
+
+  const mainAction = g.isLeader
+    ? (openSlots === 0
+        ? `<button class="db-action" onclick="netXpdGroupStart()">${t('coopStartBtn')}</button>`
+        : `<button class="db-action" disabled>${t('coopWaitingMemberLbl')}</button>`)
+    : `<button class="db-action" disabled>${t('coopWaitingLeaderLbl')}</button>`;
+  const secondaryLbl = g.isLeader ? t('coopDisbandBtn') : t('coopLeaveGroupBtn');
+
+  return `
+    <div class="coop-grp-box">
+      ${leaderRow}
+      ${memberRows}
+      ${openRows}
+    </div>
+    ${mainAction}
+    <button class="db-action db-leave" onclick="netXpdGroupLeave()">${secondaryLbl}</button>`;
+}
+
+function _xpdOpenGroupsHTML() {
+  const groups = (typeof _xpdOpenGroups !== 'undefined' && _xpdOpenGroups) || [];
+  if (!groups.length) return `<div class="coop-open-empty">${t('coopNoGroupsLbl')}</div>`;
+  return `<div class="coop-open-list">${groups.map(gr => `
+    <div class="coop-open-row">
+      <span class="coop-grp-name">${_esc(gr.leaderName)} (${gr.size}/${gr.maxSize})</span>
+      <button class="coop-join-btn" onclick="netXpdGroupJoin('${gr.id}')">${t('coopJoinBtn')}</button>
+    </div>`).join('')}</div>`;
+}
+
+// ── Подземелье опыта ─────────────────────────────────────────────────────────
+// Лобби — как у Элитной фарм-зоны (группа из 5), в забеге — таймер.
+function _xpdLeftMs() { return Math.max(0, (_xpdEndsAt || 0) - (Date.now() + (_xpdSkew || 0))); }
+function _xpdModel() {
+  const st = (typeof _xpdState !== 'undefined' && _xpdState) || { entryLevel: 45, partySize: 5, durationS: 300, xpPerKill: 5000, mobLevel: 45, mobs: 100, respawnS: 4 };
+  const inRun = typeof _xpdInRun !== 'undefined' && _xpdInRun;
+  const group = typeof _xpdGroup !== 'undefined' ? _xpdGroup : null;
+  const tooLow = !inRun && _evtLvl() < st.entryLevel;
+  const mins = Math.round(st.durationS / 60);
+  const xpStat = note => ({ label: t('evtStatXpPerKill'), value: String(st.xpPerKill), note });
+  let pill, stat, action;
+  if (inRun) {
+    pill = _evtPill('mine', t('evtPillInMatch'));
+    stat = { label: t('xpdTimeLeftLbl'), value: _srFmt(_xpdLeftMs()), note: t('xpdInRunNote') };
+    action = _evtBtn(t('fearInRunBtn'));
+  } else if (group) {
+    pill = _evtPill('mine', t('evtPillInGroup'));
+    stat = xpStat(group.isLeader ? t('coopPhaseLeaderLbl') : t('coopPhaseMemberLbl'));
+    action = _xpdGroupPanelHTML(group);
+  } else if (tooLow) {
+    pill = _evtPill('off', tVars('evtPillLvlFmt', { n: st.entryLevel }));
+    stat = xpStat(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
+    action = _evtBtn(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
+  } else {
+    pill = _evtPill('open', t('evtPillReady'));
+    stat = xpStat(t('fearPhaseIdle'));
+    action = _evtBtn(t('coopCreateGroupBtn'), 'netXpdGroupCreate()')
+      + `<div class="evp-sub-hdr">${t('evtOpenGroupsHdr')}</div>${_xpdOpenGroupsHTML()}`;
+  }
+  return {
+    pill, stat, action,
+    facts: [
+      [t('evtFactLevel'), `${st.entryLevel}+`],
+      [t('evtFactWhen'), t('eventSchedFear')],
+      [t('evtFactPlayers'), String(st.partySize)],
+      [t('evtFactLimit'), tVars('xpdMinutesFmt', { n: mins })],
+    ],
+    rules: [
+      tVars('xpdRule1', { n: st.entryLevel, p: st.partySize }),
+      tVars('xpdRule2', { n: mins }),
+      tVars('xpdRule3', { m: st.mobs, l: st.mobLevel, s: st.respawnS }),
+      tVars('xpdRule4', { xp: st.xpPerKill }),
+      t('xpdRule5'),
+    ],
+  };
+}
+
+function onXpdState() {
+  if (_eventsPanelOpen() && _eventTab === 'xpd') _renderEventsBody();
+}
+
+// Плашка с таймером сверху, пока идёт забег.
+function drawXpdHud() {
+  if (typeof _xpdInRun === 'undefined' || !_xpdInRun || !player || !player.type) return;
+  const left = _xpdLeftMs();
+  if (left <= 0) return;
+  const F = 'system-ui, -apple-system, Arial';
+  const w = hud(210), h = hud(34);
+  const x = (W - w) / 2, y = hud(130);
+  ctx.save();
+  ctx.fillStyle = 'rgba(14,30,12,.86)';
+  roundRect(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = left < 30000 ? 'rgba(255,140,120,.85)' : 'rgba(160,240,120,.75)'; ctx.lineWidth = 1.5;
+  roundRect(ctx, x, y, w, h, 10); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${hudF(13)}px ${F}`; ctx.fillStyle = '#eaffdf';
+  ctx.fillText(`⚔ ${t('xpdTab')} · ${_srFmt(left)}`, x + w / 2, y + h / 2, w - hud(8));
+  ctx.restore();
 }
 
 function _farm2Model() {

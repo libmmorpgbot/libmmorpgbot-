@@ -1,7 +1,8 @@
 const { TILE, WALL, FLOOR, CHAR_DEF, ENEMY_DEF, FLOOR_ENEMIES, bandForLocalLevel, monsterStatsAtLevel, monsterNameAtLevel, monsterColorAtLevel, xpAtLevel, goldAtLevel, ARM_NAMES, ARM_ROOM_PAIRS, ARM_OFFSETS, ARM_LEVEL_REQ, roomsInArm, FARM_LVL_MIN, FARM_LVL_MAX, FARM_MOBS_PER_ROOM, FARM_ENTRY_LEVEL, FARM_XP_MULT, FARM_SPECIES, FARM_HIGH_LVL_MIN, FARM_HIGH_LVL_MAX, FARM_HIGH_MOBS_PER_ROOM, FARM_HIGH_ENTRY_LEVEL, FARM_HIGH_XP_MULT, FARM_HIGH_SPECIES, WORLD_ENTRY_LEVEL, ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_MOB_STAT_MULT, WORLD_BOSS_HP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT, WORLD_RIVER_X, WORLD_RIDGE_X, WORLD_ROADS, WORLD_T, FARM2_LVL_MIN, FARM2_LVL_MAX, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE, FARM2_MOBS_PER_ROOM, FARM2_PACK_SIZE, FARM2_SPD_MULT, FARM2_STAT_MULT, FARM2_XP_PER_KILL, FARM2_SPECIES, FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_STAT_MULT,
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB, DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_SLAM,
-  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT } = require('../../shared/definitions');
+  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT,
+  XPD_PARTY_SIZE, XPD_MOB_LEVEL, XPD_ENTRY_LEVEL, XPD_XP_PER_KILL, XPD_MOBS, XPD_RESPAWN_S } = require('../../shared/definitions');
 
 function seededRng(seed) {
   let s = seed >>> 0;
@@ -805,9 +806,13 @@ function generateWorld(opts = {}) {
 // opts.season — Сезонная элитная фарм-зона 2 (FARM2_SEASON_*): та же
 // геометрия и монстры, свой опыт за убийство и метка eliteSeason (по ней
 // world.js удваивает шансы дропа). Общий этаж за билетом, не инстанс группы.
+// opts.xp — Подземелье опыта (блок XPD_* в shared/definitions.js): та же
+// карта, но монстры поодиночке, все XPD_MOB_LEVEL уровня, с полной силой,
+// XPD_XP_PER_KILL опыта, без золота и дропа, возрождение XPD_RESPAWN_S.
 function generateFarmZone2(opts = {}) {
   const season = !!opts.season;
-  const rng = seededRng(2026 * 1337 + 777 + 900 + (season ? 31 : 0));
+  const xpd = !!opts.xp;
+  const rng = seededRng(2026 * 1337 + 777 + 900 + (season ? 31 : 0) + (xpd ? 57 : 0));
   const roomSize = FARM2_ROOM;
   const halfRoom = Math.floor(roomSize / 2);
   // Fork column (x) and the entrance corridor's own row (y) — leaves
@@ -849,12 +854,15 @@ function generateFarmZone2(opts = {}) {
       // Representative midpoint for the HUD's single-number room label —
       // every monster's own level still varies (FARM2_LVL_MIN-FARM2_LVL_MAX),
       // same convention as the original farm zone's own rooms.
-      isFarmZone2: true, monsterLvl: Math.round((FARM2_LVL_MIN + FARM2_LVL_MAX) / 2), arm: 'farmZone2',
+      isFarmZone2: true, monsterLvl: xpd ? XPD_MOB_LEVEL : Math.round((FARM2_LVL_MIN + FARM2_LVL_MAX) / 2), arm: xpd ? 'xpDungeon' : 'farmZone2',
     };
   }
   const rooms = [buildRoom(-1), buildRoom(1)];
 
-  const maxLocalLvl = roomsInArm(2) - 1; // arm 2's own rank scale (19) — same species/level band
+  const maxLocalLvl = xpd ? FARM_HIGH_LVL_MAX - FARM_HIGH_LVL_MIN + 1
+    : roomsInArm(2) - 1; // arm 2's own rank scale (19) — same species/level band
+  const perRoom = xpd ? Math.ceil(XPD_MOBS / 2) : FARM2_MOBS_PER_ROOM;
+  const packOf = xpd ? 1 : FARM2_PACK_SIZE;
   const enemyList = [];
   let eid = 0;
   // Pack cluster centers sit on an evenly-spaced GRID_N×GRID_N grid instead
@@ -866,7 +874,7 @@ function generateFarmZone2(opts = {}) {
   // evenly clear of every other one; which of the grid's slots gets used
   // (and in what order) is still shuffled per room, so the layout doesn't
   // read as a rigid checkerboard.
-  const packsPerRoom = Math.ceil(FARM2_MOBS_PER_ROOM / FARM2_PACK_SIZE);
+  const packsPerRoom = Math.ceil(perRoom / packOf);
   const gridN = Math.ceil(Math.sqrt(packsPerRoom));
   rooms.forEach((room, ri) => {
     const usable = room.size - 4; // inset from the room's own walls
@@ -879,17 +887,18 @@ function generateFarmZone2(opts = {}) {
     }
 
     let placed = 0, slotIdx = 0;
-    while (placed < FARM2_MOBS_PER_ROOM) {
-      const packSize = Math.min(FARM2_PACK_SIZE, FARM2_MOBS_PER_ROOM - placed);
+    while (placed < perRoom) {
+      const packSize = Math.min(packOf, perRoom - placed);
       const slot = slots[slotIdx++];
       let ccx = room.x + 2 + Math.round(pitch * (slot.gx + 0.5));
       let ccy = room.y + 2 + Math.round(pitch * (slot.gy + 0.5));
       if (!inBounds(ccx, ccy) || grid[ccy][ccx] !== FLOOR) { ccx = room.cx; ccy = room.cy; }
       const pack = [];
       for (let m = 0; m < packSize; m++) {
-        const d = _enemyByEid.get(FARM2_SPECIES[Math.floor(rng() * FARM2_SPECIES.length)]);
+        const species = xpd ? FARM_HIGH_SPECIES : FARM2_SPECIES;
+        const d = _enemyByEid.get(species[Math.floor(rng() * species.length)]);
         if (!d) continue;
-        const lvl = FARM2_LVL_MIN + Math.floor(rng() * (FARM2_LVL_MAX - FARM2_LVL_MIN + 1));
+        const lvl = xpd ? XPD_MOB_LEVEL : FARM2_LVL_MIN + Math.floor(rng() * (FARM2_LVL_MAX - FARM2_LVL_MIN + 1));
         // NOT halved (see FARM2_STAT_MULT's own comment, shared/definitions.js)
         // — full monsterStatsAtLevel(), then scaled by FARM2_STAT_MULT.
         const stats = monsterStatsAtLevel(lvl, d.eType);
@@ -898,11 +907,27 @@ function generateFarmZone2(opts = {}) {
           const gx = ccx + Math.floor(rng() * 3) - 1, gy = ccy + Math.floor(rng() * 3) - 1;
           if (inBounds(gx, gy) && grid[gy][gx] === FLOOR) { ex = gx * TILE + TILE / 2; ey = gy * TILE + TILE / 2; break; }
         }
-        const localLvl = lvl - ARM_OFFSETS[1];
+        const localLvl = xpd ? lvl - (FARM_HIGH_LVL_MIN - 1) : lvl - ARM_OFFSETS[1];
         // Сезонная зона — ещё ×FARM2_SEASON_STAT_MULT к здоровью, атаке и защите.
         const sm = season ? FARM2_SEASON_STAT_MULT : 1;
-        const hp = Math.max(1, Math.round(stats.hp * FARM2_STAT_MULT * sm));
-        const atk = Math.max(1, Math.round(stats.atk * FARM2_STAT_MULT * sm));
+        const statMult = xpd ? 1 : FARM2_STAT_MULT * sm;
+        const hp = Math.max(1, Math.round(stats.hp * statMult));
+        const atk = Math.max(1, Math.round(stats.atk * statMult));
+        if (xpd) {
+          // Обычный монстр: сам замечает игрока (без farmZone2 — тот пассивный)
+          // и возвращается домой; дропа и золота нет (result.xpDungeon).
+          enemyList.push({
+            id: `xpd_${ri}_${eid++}`, ...d, isBoss: false, arm: 'xpDungeon', xpDungeon: true,
+            rlvl: lvl,
+            name: monsterNameAtLevel(d.name, localLvl, false, d.fem, maxLocalLvl),
+            color: monsterColorAtLevel(d.color, d.endColor, localLvl, false, maxLocalLvl),
+            maxHp: hp, hp, atk, def: stats.def, spd: d.spd,
+            xp: XPD_XP_PER_KILL, gold: 0, respawnS: XPD_RESPAWN_S,
+            x: ex, y: ey, spawnX: ex, spawnY: ey,
+            atkTimer: 1 + rng(), aggro: false, aggroR: 175 + rng() * 55,
+          });
+          continue;
+        }
         const enemy = {
           id: `${season ? 'farm2s' : 'farm2'}_${ri}_${eid++}`, ...d, isBoss: false, arm: 'farmZone2', farmZone2: true, eliteSeason: season,
           rlvl: lvl,
@@ -937,7 +962,9 @@ function generateFarmZone2(opts = {}) {
     grid, rooms, w, h,
     spawn,
     returnPad,
-    farmZone2: season
+    farmZone2: xpd
+      ? { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: XPD_ENTRY_LEVEL, partySize: XPD_PARTY_SIZE, xpDungeon: true }
+      : season
       ? { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: FARM2_SEASON_ENTRY_LEVEL, seasonWing: true }
       : { bounds: { x0: 0, y0: 0, x1: w, y1: h }, minLevel: FARM2_ENTRY_LEVEL, partySize: FARM2_PARTY_SIZE },
     enemies: enemyList,

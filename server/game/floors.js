@@ -66,6 +66,9 @@ const FLOOR_IDS = {
   // Сезонная элитная фарм-зона 2 — общий этаж за сезонным билетом
   // (generateFarmZone2({ season: true }), блок FARM2_SEASON_*).
   farmEliteSeason: 29,
+  // Подземелье опыта — личная копия на каждую пятёрку (server/game/xpdungeon.js),
+  // как farmZone2: этаж зарегистрирован ради id и шаблона карты.
+  xpDungeon: 31,
 };
 
 // armIdx (1-4) is the enemy-level/species-curve identity FLOOR_ENEMIES/
@@ -88,6 +91,7 @@ const FLOOR_REGISTRY = [
   { id: FLOOR_IDS.farmSeason, key: 'farmSeason', generate: () => generateFarmSeason() },
   { id: FLOOR_IDS.farmHighSeason, key: 'farmHighSeason', generate: () => generateFarmHighSeason() },
   { id: FLOOR_IDS.farmEliteSeason, key: 'farmEliteSeason', generate: () => generateFarmZone2({ season: true }) },
+  { id: FLOOR_IDS.xpDungeon, key: 'xpDungeon', generate: () => generateFarmZone2({ xp: true }) },
   { id: FLOOR_IDS.tournament, key: 'tournament', generate: () => generateTournamentPit() },
   { id: FLOOR_IDS.trial,     key: 'trial',     generate: () => generateTrial() },
   { id: FLOOR_IDS.throne,              key: 'throne',              generate: () => generateThrone() },
@@ -105,7 +109,7 @@ const FLOOR_REGISTRY = [
 // событий не меняется — только то, чем клиент рисует пол и стены.
 const AE_EVENT_BIOME = {
   arena: 'lair', pvpArena: 'pit', race10: 'abyss', fear: 'lava', coop: 'forest',
-  farmZone2: 'swamp', farmEliteSeason: 'grave', guildWar: 'fortress', trial: 'forest',
+  farmZone2: 'swamp', farmEliteSeason: 'grave', xpDungeon: 'grave', guildWar: 'fortress', trial: 'forest',
 };
 for (const f of FLOOR_REGISTRY) {
   const biome = AE_EVENT_BIOME[f.key];

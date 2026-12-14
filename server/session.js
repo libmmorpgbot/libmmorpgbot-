@@ -364,7 +364,7 @@ function _statsFromRoomRecord(p) {
 // Floors whose rooms are created per run rather than once at boot. Their
 // players stay out of the `floor_N` broadcast group, because two simultaneous
 // runs on the same floor id would otherwise see each other's traffic.
-const INSTANCED_FLOORS = new Set([11, 12, 13, 16]);   // fear, coop, farmZone2, tournament
+const INSTANCED_FLOORS = new Set([11, 12, 13, 16, 31]);   // fear, coop, farmZone2, tournament, xpDungeon
 
 // Имена этажей берутся из общей таблицы, а не переписываются числами рядом:
 // соседний INSTANCED_FLOORS выше как раз показывает, чем кончается второй
@@ -380,6 +380,7 @@ const EVENT_FLOOR_RU = {
   [FLOOR_IDS.fear]: 'Страх',
   [FLOOR_IDS.coop]: 'Сотрудничество',
   [FLOOR_IDS.farmZone2]: 'Элитная фарм-зона',
+  [FLOOR_IDS.xpDungeon]: 'Подземелье опыта',
   [FLOOR_IDS.arena]: 'Арена мирового босса',
   [FLOOR_IDS.guildWar]: 'Война гильдий',
   [FLOOR_IDS.tournament]: 'Турнир',

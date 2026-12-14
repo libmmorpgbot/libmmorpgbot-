@@ -60,6 +60,7 @@ const createFear = require('./game/fear');
 const createGuildBoss = require('./game/guildboss');
 const createCoop = require('./game/coop');
 const createFarm2 = require('./game/farm2');
+const createXpDungeon = require('./game/xpdungeon');
 const createGuildWar = require('./game/guildwar');
 const createTournament = require('./game/tournament');
 
@@ -555,6 +556,8 @@ function init(io) {
   // file has no other way to reach it.
   modes._lockFarm2MinutesFor = _lockFarm2MinutesFor;
   modes._socketTid = socketTid;
+  // Подземелье опыта — пятёрка на 5 минут (server/game/xpdungeon.js).
+  Object.assign(modes, createXpDungeon(shared));
 
   // ── the two cross-mode predicates ───────────────────────────────────────
   // Every mode has its own freeze window and its own idea of what elimination
@@ -861,6 +864,7 @@ function init(io) {
       // Уйти из ямы посреди матча — техническое поражение, а не бой, который
       // никто не может закончить (см. _trLeavePit, server/game/tournament.js).
       if (oldFloor === FLOOR_IDS.tournament) { modes._trLeavePit(socketId); return; }
+      if (oldFloor === FLOOR_IDS.xpDungeon) { modes._xpdLeftFloor(socketId); return; }
       if (oldFloor === FLOOR_IDS.farmZone2) {
         const run = modes._farm2.get(socketId);
         if (!run) return;

@@ -408,6 +408,14 @@ let _farm2State = { entryLevel: 30, partySize: 3, dailyMinutes: 120, minutesLeft
 let _farm2InRun = false;
 let _farm2Group = null;
 let _farm2OpenGroups = [];
+// Подземелье опыта (server/game/xpdungeon.js): то же лобби, что у Элитной
+// зоны, группа из 5; в забеге — до какого момента (endsAt, часы сервера).
+let _xpdState = { entryLevel: 45, partySize: 5, durationS: 300, xpPerKill: 5000, mobLevel: 45, mobs: 100, respawnS: 4 };
+let _xpdInRun = false;
+let _xpdEndsAt = 0;
+let _xpdSkew = 0;
+let _xpdGroup = null;
+let _xpdOpenGroups = [];
 
 // Сезон 3 — points race with a fixed end date. Everything here is pushed by
 // the server (points are server-owned, see the seasonSync handler in

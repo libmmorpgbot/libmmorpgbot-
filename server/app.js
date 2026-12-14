@@ -1497,6 +1497,8 @@ io.on('connection', (socket) => {
   require('./handlers2/coop')(s, safeOn, deps);
   // Сезонная элитная фарм-зона 2 — группа через «Создать группу».
   require('./handlers2/farm2season').register(s, safeOn, deps);
+  // Подземелье опыта — группа из пяти через «События».
+  require('./handlers2/xpdungeon')(s, safeOn, deps);
   require('./handlers2/trial')(s, safeOn, deps);
   require('./handlers2/offline')(s, safeOn, deps);
   require('./handlers2/skins')(s, safeOn, deps);
@@ -1582,6 +1584,7 @@ io.on('connection', (socket) => {
         // and a queue that holds places for absent people stops filling.
         if (m._coopGroupDropOnDisconnect) m._coopGroupDropOnDisconnect(socket.id);
         if (m._farm2GroupDropOnDisconnect) m._farm2GroupDropOnDisconnect(socket.id);
+        if (m._xpdOnDisconnect) m._xpdOnDisconnect(socket.id);
       } catch (err) {
         console.error('[disconnect:modes]', err);
       }

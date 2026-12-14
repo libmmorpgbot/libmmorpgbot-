@@ -454,6 +454,8 @@ function calcGoldDrop(enemy) {
   // (server/index.js's attack/skillAttack handlers) and the boss's own fixed
   // 1 bless_stone + 100 Liberty payout (_coopBossTrackKill).
   if (enemy.arm === 'coop') return 0;
+  // Подземелье опыта — только опыт (XPD_*).
+  if (enemy.xpDungeon) return 0;
   // Подземелье: у каждого лича своё золото (DUNGEON_LICH: командир 500,
   // остальные 300) — его и обещает окно монстров. Формула уровня давала
   // goldAtLevel(DUNGEON_LVL) = 50 вместо них.
@@ -2510,6 +2512,22 @@ const FARM2_SEASON_STAT_MULT = 2;
 // Лимит времени в зоне — минут в сутки на игрока (player_daily, mode 'farm2s',
 // сутки — по дате базы, как у Элитной зоны). Кончились — выводит в город.
 const FARM2_SEASON_DAILY_MINUTES = 120;
+
+// ── Подземелье опыта ─────────────────────────────────────────────────────
+// Событие из «Событий»: группа ровно из XPD_PARTY_SIZE человек собирается
+// так же, как в Элитной фарм-зоне (лидер создаёт, остальные вступают, лидер
+// запускает), и вся пятёрка попадает в свою копию подземелья на
+// XPD_DURATION_S секунд. Там XPD_MOBS монстров XPD_MOB_LEVEL уровня, каждый
+// даёт XPD_XP_PER_KILL опыта — каждому из группы рядом, без деления на долю —
+// и возрождается через XPD_RESPAWN_S секунд. Ни дропа, ни золота нет.
+// Карта — геометрия Элитной фарм-зоны (generateFarmZone2({ xp: true })).
+const XPD_PARTY_SIZE = 5;
+const XPD_MOB_LEVEL = 45;
+const XPD_ENTRY_LEVEL = XPD_MOB_LEVEL;
+const XPD_XP_PER_KILL = 5000;
+const XPD_MOBS = 100;
+const XPD_RESPAWN_S = 4;
+const XPD_DURATION_S = 5 * 60;
 
 // Kill-loot rolls (_rollFarm2Loot, server/index.js) — flat 0-1 chances, one
 // independent roll per kind per kill, same convention as FARM_SHARD_CHANCE/
@@ -6743,6 +6761,7 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SPECIES_ADV_BOOKS, FARM_HIGH_SPECIES_PASSIVE_BOOKS,
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
   FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_STAT_MULT, FARM2_SEASON_DAILY_MINUTES,
+  XPD_PARTY_SIZE, XPD_MOB_LEVEL, XPD_ENTRY_LEVEL, XPD_XP_PER_KILL, XPD_MOBS, XPD_RESPAWN_S, XPD_DURATION_S,
   ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, ABYSS_GEAR_RARITY_SWAP,
   WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_LIBERTY_CHANCE,
   WORLD_BOSS_HP_MULT, WORLD_BOSS_DROP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT,

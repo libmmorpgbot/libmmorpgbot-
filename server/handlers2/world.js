@@ -536,6 +536,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
     const scratch = [];
     const out = { items: [], boxUncommon: 0, boxRare: 0, normStone: 0, blessStone: 0 };
     if (result.arm === 'coop') return out;
+    // Подземелье опыта — без дропа.
+    if (result.xpDungeon) return out;
     // Босс Логова: только его фиксированная награда (две заточки и
     // осколки, server/game/fear.js) — ни таблицы зоны, ни боссовых сундуков.
     if (result.bossLair) return out;
@@ -818,7 +820,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Трон LIBERTY: опыт со всех монстров ×THRONE_XP_MULT — к базе монстра,
     // так что пати делит уже удвоенный опыт, а VIP/билет/клан/зелья идут сверху.
     const killXp = Math.round((result.xp || 0) * (result.throne ? (THRONE_XP_MULT || 1) : 1));
-    const baseXp = share > 1 ? Math.max(1, Math.round(killXp / share)) : killXp;
+    // Подземелье опыта: XPD_XP_PER_KILL каждому, кто рядом, — без деления.
+    const baseXp = (share > 1 && !result.xpDungeon) ? Math.max(1, Math.round(killXp / share)) : killXp;
 
     // ── VIP and the season ticket, on the numbers they were written for ─────
     // VIP_BONUSES has three columns — xp, gold, drop — and only `drop` was ever
@@ -887,7 +890,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Элитный монстр сезонного крыла — фиксированные ELITE_MOB_GRAM убийце,
     // хотя обычные монстры фарм-зон GRAM не дают.
     const myGram = result.elite ? (ELITE_MOB_GRAM || 0)
-      : (result.farmZone || result.farmHigh || result.farmZone2 || result.openWorld || result.dungeon || result.arm === 'coop') ? 0
+      : (result.farmZone || result.farmHigh || result.farmZone2 || result.xpDungeon || result.openWorld || result.dungeon || result.arm === 'coop') ? 0
       : (rand() < (GRAM_DROP_CHANCE || 0) ? (result.rlvl || 1) * (GRAM_PER_LEVEL || 0) : 0);
 
     // One key per KILL, not per enemy and not per attempt.

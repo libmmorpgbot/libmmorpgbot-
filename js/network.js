@@ -1339,6 +1339,11 @@ function netConnect(onReady) {
       _coopStageNo = 0;
       if (typeof onCoopState === 'function') onCoopState();
     }
+    // Подземелье опыта: после перезахода игрок в городе — забега больше нет.
+    if (_xpdInRun && floor !== 31) {
+      _xpdInRun = false; _xpdEndsAt = 0;
+      if (typeof onXpdState === 'function') onXpdState();
+    }
     // Элитная фарм-зона: same reconnect-resume reasoning as Fear/Coop above.
     if (f2 && f2.inRun) {
       _farm2InRun = true;
@@ -5316,6 +5321,7 @@ function _initEventBossHandlers(s) {
   _initBossLairHandlers(s);
   _initCoopHandlers(s);
   _initFarm2Handlers(s);
+  _initXpdHandlers(s);
   _initGuildWarHandlers(s);
 }
 
@@ -6097,6 +6103,63 @@ function netFarm2GroupJoin(leaderId) { if (socket?.connected) socket.emit('farm2
 function netFarm2GroupKick(memberId) { if (socket?.connected) socket.emit('farm2GroupKick', { memberId }); }
 function netFarm2GroupLeave()  { if (socket?.connected) socket.emit('farm2GroupLeave'); }
 function netFarm2GroupStart()  { if (socket?.connected) socket.emit('farm2GroupStart'); }
+
+// ── Подземелье опыта (server/handlers2/xpdungeon.js) ─────────────────────────
+function netXpdSync()        { if (socket?.connected) socket.emit('xpdSync'); }
+function netXpdReturn()      { if (socket?.connected) socket.emit('xpdReturn'); }
+function netXpdGroupCreate() { if (socket?.connected) socket.emit('xpdGroupCreate'); }
+function netXpdGroupJoin(leaderId) { if (socket?.connected) socket.emit('xpdGroupJoin', { leaderId }); }
+function netXpdGroupKick(memberId) { if (socket?.connected) socket.emit('xpdGroupKick', { memberId }); }
+function netXpdGroupLeave()  { if (socket?.connected) socket.emit('xpdGroupLeave'); }
+function netXpdGroupStart()  { if (socket?.connected) socket.emit('xpdGroupStart'); }
+
+function _initXpdHandlers(s) {
+  s.on('xpdState', (st = {}) => {
+    _xpdState = { ..._xpdState, ...Object.fromEntries(Object.entries(st).filter(([k, v]) =>
+      ['entryLevel', 'partySize', 'durationS', 'xpPerKill', 'mobLevel', 'mobs', 'respawnS'].includes(k) && v != null)) };
+    _xpdInRun = !!st.inRun;
+    if (st.inRun && st.endsAt) {
+      _xpdEndsAt = st.endsAt;
+      if (Number.isFinite(st.now)) _xpdSkew = st.now - Date.now();
+    }
+    if (typeof onXpdState === 'function') onXpdState();
+  });
+  s.on('xpdError', ({ msg } = {}) => {
+    if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
+  });
+  s.on('xpdGroupState', (st) => {
+    _xpdGroup = st && st.inGroup ? st : null;
+    if (st && st.reason && typeof _marketToast === 'function') {
+      _marketToast(st.reason === 'kicked' ? t('farm2GroupKickedMsg') : t('farm2GroupDissolvedMsg'), 'err');
+    }
+    if (typeof onXpdState === 'function') onXpdState();
+  });
+  s.on('xpdGroupList', ({ groups } = {}) => {
+    _xpdOpenGroups = groups || [];
+    if (typeof onXpdState === 'function') onXpdState();
+  });
+  s.on('xpdStarted', ({ x, y, hp, endsAt, now } = {}) => {
+    if (!player) return;
+    _xpdInRun = true;
+    _xpdGroup = null;
+    _xpdEndsAt = endsAt || 0;
+    if (Number.isFinite(now)) _xpdSkew = now - Date.now();
+    if (hp) player.hp = hp;
+    if (typeof _teleportTo === 'function') _teleportTo(x, y, t('xpdTab'));
+    else { player.x = x; player.y = y; }
+    if (typeof closeEventsPanel === 'function') closeEventsPanel();
+    if (typeof showEventBossBanner === 'function') showEventBossBanner(t('xpdStartMsg'), '#9be37a');
+    if (typeof onXpdState === 'function') onXpdState();
+  });
+  s.on('xpdFinished', ({ reason } = {}) => {
+    _xpdInRun = false;
+    _xpdEndsAt = 0;
+    if (reason === 'time' && typeof showEventBossBanner === 'function') showEventBossBanner(t('xpdTimeUpMsg'), '#9be37a');
+    netXpdReturn();
+    netXpdSync();
+    if (typeof onXpdState === 'function') onXpdState();
+  });
+}
 
 function _initFarm2Handlers(s) {
   s.on('farm2State', (st) => {
