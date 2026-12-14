@@ -31,15 +31,15 @@ const io = { to: () => ({ emit: () => {} }), emit: (ev, m) => emitted.push([ev, 
 
 console.log('\nsnowman-check');
 
-eq(SNOWMAN_HP, 1000, 'здоровье 1000');
+eq(SNOWMAN_HP, 2000, 'здоровье 2000');
 eq(SNOWMAN_ICE_HIT, 1, 'за удар — 1 льдинка');
 eq(SNOWMAN_ICE_KILL, 5, 'добившему — 5 льдинок');
 
 eq(SNOWMAN_RESPAWN_MIN_MS, 40 * 60e3, 'следующий — не раньше чем через 40 минут');
 eq(SNOWMAN_RESPAWN_MAX_MS, 60 * 60e3, 'и не позже чем через 60');
 eq(JSON.stringify(snowman.SNOWMAN_FLOORS.slice().sort((a, b) => a - b)),
-  JSON.stringify([FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom, FLOOR_IDS.farmZone, FLOOR_IDS.farmHigh].sort((a, b) => a - b)),
-  'локации: 1, 20, 40 уровня, Фарм зона 1 и 2 (без 60-го)');
+  JSON.stringify([FLOOR_IDS.hub]),
+  'только город');
 
 const rooms = new Map();
 for (const f of snowman.SNOWMAN_FLOORS) {
@@ -67,7 +67,7 @@ for (const f of snowman.SNOWMAN_FLOORS) {
   const e = room.spawnSnowman(() => { died++; });
   ok(!!e, `этаж ${f}: снеговик поставлен`);
   if (!e) continue;
-  eq(e.hp, SNOWMAN_HP, `этаж ${f}: 1000 здоровья`);
+  eq(e.hp, SNOWMAN_HP, `этаж ${f}: 2000 здоровья`);
   ok(e.snowman && e.eid === 'snowman', `этаж ${f}: помечен как снеговик`);
   ok(!e.aggro && e.atk === 0, `этаж ${f}: не нападает`);
   ok(!room.canStandAt || room.canStandAt(e.x, e.y), `этаж ${f}: стоит на полу`);
@@ -89,17 +89,17 @@ for (const f of snowman.SNOWMAN_FLOORS) {
 // ════════════════════════════════════════════════════════════════════════════
 head('урон и ударившие');
 {
-  const room = rooms.get(FLOOR_IDS.left);
+  const room = rooms.get(FLOOR_IDS.hub);
   const e = room.spawnSnowman(() => {});
   addHero(room, 'a', 111, e.x + 20, e.y);
   addHero(room, 'b', 222, e.x - 20, e.y);
   addHero(room, 'c', 333, e.x, e.y + 20);
   const r1 = room.attackEnemy('a', e.id);
   ok(r1 && r1.dmg === 1 && !r1.isCrit, 'удар с атакой 50 000 и 100% крита снимает ровно 1', JSON.stringify(r1));
-  eq(e.hp, SNOWMAN_HP - 1, 'здоровье 999');
+  eq(e.hp, SNOWMAN_HP - 1, 'здоровье 1999');
   const r2 = room.attackEnemy('b', e.id);
   eq(r2 && r2.dmg, 1, 'второй игрок — тоже 1');
-  eq(e.hp, SNOWMAN_HP - 2, 'здоровье 998');
+  eq(e.hp, SNOWMAN_HP - 2, 'здоровье 1998');
   ok(room.snowmanInfo().hp === e.hp, 'snowmanInfo отдаёт текущее здоровье');
   e.hp = 1;
   const last = room.attackEnemy('c', e.id);
@@ -137,7 +137,7 @@ head('расписание');
   ok(s1 && s1.enemy, 'в срок появляется');
   ok(emitted.some(([ev]) => ev === 'snowmanSpawned'), 'всем — плашка о появлении');
   const chatLine = emitted.find(([ev]) => ev === 'chatMsg');
-  ok(chatLine && /Снеговик появился: (Локация (1|20|40) ур\.|Фарм зона( 2)?)!/.test(chatLine[1].text),
+  ok(chatLine && /Снеговик появился: Город!/.test(chatLine[1].text),
     'в чат — «Снеговик появился: <где>»', chatLine && chatLine[1].text);
   st = snowman.publicStatus();
   ok(st.aliveFloor && st.hp === SNOWMAN_HP, 'статус: где стоит и сколько здоровья', JSON.stringify(st));
@@ -167,7 +167,7 @@ head('расписание');
     const x = snowman.spawnNow();
     if (x) seen.add(x.floor);
   }
-  eq(seen.size, 5, 'появляется во всех пяти локациях');
+  eq([...seen].join(), String(FLOOR_IDS.hub), 'появляется только в городе');
   snowman.stop();
   snowman._setClock(null);
 }

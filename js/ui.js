@@ -6630,6 +6630,7 @@ function _eliteMonsterThumb(eid, px) {
 }
 
 function _eliteLocName(key) {
+  if (key === 'hub') return t('hallShort');
   const floorN = { left: 1, top: 2, bottom: 3, right: 4 }[key];
   if (floorN) return tVars('eliteFloorFmt', { n: floorN });
   if (key === 'farmZone') return t('farmZoneLbl');

@@ -21,15 +21,12 @@
 const { FLOOR_IDS } = require('./floors');
 const { SNOWMAN_RESPAWN_MIN_MS, SNOWMAN_RESPAWN_MAX_MS } = require('../../shared/definitions');
 
-// Коридоры с дверью на 1, 20 и 40 уровне (ARM_LEVEL_REQ) и обе Фарм-зоны.
-const SNOWMAN_FLOORS = [
-  FLOOR_IDS.left, FLOOR_IDS.top, FLOOR_IDS.bottom,
-  FLOOR_IDS.farmZone, FLOOR_IDS.farmHigh,
-];
+// Ещё позже: «Сделай чтоб снеговик появлялся только в городе» — один этаж,
+// хаб (Room.spawnSnowman ставит его недалеко от точки появления).
+const SNOWMAN_FLOORS = [FLOOR_IDS.hub];
 // Для строки в чате (сервер пишет по-русски, как и прочие «СОБЫТИЕ»).
 const FLOOR_NAME_RU = {
-  [FLOOR_IDS.left]: 'Локация 1 ур.', [FLOOR_IDS.top]: 'Локация 20 ур.', [FLOOR_IDS.bottom]: 'Локация 40 ур.',
-  [FLOOR_IDS.farmZone]: 'Фарм зона', [FLOOR_IDS.farmHigh]: 'Фарм зона 2',
+  [FLOOR_IDS.hub]: 'Город',
 };
 // Комната не смогла поставить снеговика — повторить через минуту.
 const RETRY_MS = 60 * 1000;

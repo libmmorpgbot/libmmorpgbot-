@@ -1046,16 +1046,23 @@ class Room {
   spawnSnowman(onDeath) {
     if (this.isSnowmanAlive()) return null;
     const pool = this.eliteCandidates(1, 9999);
-    if (!pool.length) return null;
-    const tpl = pool[Math.floor(Math.random() * pool.length)];
+    const tpl = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
     const sp0 = this._spinePoint();
-    let x = sp0 ? sp0.x : tpl.spawnX, y = sp0 ? sp0.y : tpl.spawnY;
+    let x, y;
+    if (sp0) { x = sp0.x; y = sp0.y; } else if (tpl) { x = tpl.spawnX; y = tpl.spawnY; } else {
+      // Город (хаб): монстров нет — случайная точка в 4-9 клетках от точки
+      // появления, чтобы не стоял прямо на ней.
+      const s0 = this._dungeon && this._dungeon.spawn;
+      if (!s0) return null;
+      const a = Math.random() * Math.PI * 2, r = TILE * (4 + Math.random() * 5);
+      x = s0.x + Math.cos(a) * r; y = s0.y + Math.sin(a) * r;
+    }
     const at = this._nearestWalkable(x, y);
     if (at) { x = at.x; y = at.y; }
     const e = {
       id: `snowman_${this.floor}_${Date.now()}`,
       eid: 'snowman', name: 'Снеговик', color: '#dff3ff',
-      snowman: true, isBoss: false, arm: tpl.arm, rlvl: 0,
+      snowman: true, isBoss: false, arm: tpl ? tpl.arm : 'hub', rlvl: 0,
       size: 30, maxHp: SNOWMAN_HP, hp: SNOWMAN_HP,
       atk: 0, def: 0, spd: 0, xp: 0, gold: 0,
       x, y, spawnX: x, spawnY: y,
