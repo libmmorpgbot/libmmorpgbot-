@@ -2363,12 +2363,24 @@ const THRONE_EPIC_CLAN_XP = 5000;
 // монстра, до деления на пати и до VIP/билета/клана/зелий
 // (server/handlers2/world.js, baseXp).
 const THRONE_XP_MULT = 3; // «опыт х3» — владелец; было ×2
-// Топ-споты 3 этажа (зимнее крыло, generateWinterArm): три из двенадцати
-// спотов кольца — по одному на низ, середину и верх полосы уровней. Монстры
-// там дают опыта ×WINTER_TOP_SPOT_XP_MULT, на земле горят красные огни.
-// Рельеф этажа не меняется — заранее отрисованная земля (LOC_BAKE) та же.
-const WINTER_TOP_SPOTS = ['k3', 'k7', 'k11'];
-const WINTER_TOP_SPOT_XP_MULT = 1.3;
+// Топ-споты: в каждой локации со спотами — три, по одному на низ, середину
+// и верх полосы уровней (где споты разные по уровню). Монстры там дают опыта
+// и шанс дропа ×TOP_SPOT_MULT (handlers2/world.js, награда за убийство), на
+// земле горят красные огни (js/game.js). Отмечаются после генерации этажа
+// (server/game/floors.js markTopSpots) — рельеф не меняется, заранее
+// отрисованная земля (LOC_BAKE) та же. Ключ — ключ этажа (FLOOR_REGISTRY).
+const TOP_SPOTS = {
+  left:           ['k4', 'k10', 'k16'],
+  top:            ['k4', 'k10', 'k16'],
+  bottom:         ['k3', 'k7', 'k11'],
+  throne:         ['k3', 'k7', 'k11'],
+  dungeon:        ['d1', 'd4', 'd7'],
+  farmZone:       ['s1', 's2', 's3'],
+  farmHigh:       ['s1', 's2', 's3'],
+  farmSeason:     ['s1', 's4', 's6'],
+  farmHighSeason: ['s1', 's4', 's6'],
+};
+const TOP_SPOT_MULT = 1.3;
 // Легендарные вещи (снаряжение из ITEM_DEF) на Троне падают в 10 раз реже:
 // каждая выпавшая остаётся с этим шансом (rollLoot, server/handlers2/world.js).
 // Гарантированная часть уникального сета с Императора — не бросок, её не режет.
@@ -6733,7 +6745,7 @@ if (typeof module !== 'undefined') module.exports = {
   DUNGEON_CLASSES, DUNGEON_ROOM, DUNGEON_ROOM_COUNT, DUNGEON_PACK_SIZE, DUNGEON_MOBS_PER_ROOM, DUNGEON_STUB,
   DUNGEON_ENTRY_LEVEL, DUNGEON_LVL, DUNGEON_LICH, DUNGEON_SPECIES, DUNGEON_SCROLL_CHANCE,
   DUNGEON_BOSS_MULT, DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_NAME, DUNGEON_BOSS_ATK_DIV, DUNGEON_BOSS_HP_MULT, DUNGEON_BOSS_ATK_RANGE, DUNGEON_BOSS_MELEE_DEF_MULT, DUNGEON_BOSS_CLAN_XP, DUNGEON_BOSS_STAR_SHARDS, DUNGEON_BOSS_SLAM, dungeonBossNextSpawnAt,
-  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, WINTER_TOP_SPOTS, WINTER_TOP_SPOT_XP_MULT, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
+  THRONE_NAME, THRONE_ENTRY_LEVEL, THRONE_ENTRY_CODEX, ABYSS_BOSS_NAME, THRONE_EPIC_NAME, THRONE_EPIC_HP_MULT, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, TOP_SPOTS, TOP_SPOT_MULT, THRONE_LEGENDARY_DROP_MULT, THRONE_EPIC_DAYS_MSK, THRONE_EPIC_HOURS_MSK, throneEpicNextSpawnAt,
   CLASS_GEAR_SALVAGE_RECIPES, BOOK_DISASSEMBLE_OUT, isLegendaryBook, bookDisassemblePool, CLAN_MAX_MEMBERS, CLAN_DESC_MAX_CHARS,
   CLASS_CHANGE_FIRST_NEXUM, CLASS_CHANGE_GRAM,
   craftResultEnhance,

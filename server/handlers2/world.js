@@ -42,7 +42,7 @@ const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
   FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
-  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF, GEAR_DROP_MULT,
+  DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, TOP_SPOT_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF, GEAR_DROP_MULT,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
@@ -545,11 +545,14 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Элитный монстр сезонного крыла: та же таблица зоны, но шанс каждого
     // броска x ELITE_MOB_DROP_MULT (руда ниже — тоже).
     // Сезонная элитная зона — ×FARM2_SEASON_DROP_MULT и здесь (руда ниже).
+    // Топ-спот (TOP_SPOTS) — ×TOP_SPOT_MULT к шансу каждого броска, во всех
+    // таблицах ниже (и к руде).
+    const topMult = result.topSpot ? (TOP_SPOT_MULT || 1) : 1;
     const dropMult = (result.elite ? (ELITE_MOB_DROP_MULT || 1) : 1)
-      * (result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1);
+      * (result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1) * topMult;
     // Мир — таблица Фарм зоны 2 (те же виды, та же полоса рукава 3); Владыке
     // Мира — она же с WORLD_BOSS_DROP_MULT к каждому шансу.
-    const worldMult = result.isBoss ? (WORLD_BOSS_DROP_MULT || 1) : 1;
+    const worldMult = (result.isBoss ? (WORLD_BOSS_DROP_MULT || 1) : 1) * topMult;
     const rollTable = inv =>
         result.farmZone  ? loot._rollFarmZoneLoot(inv, result.eid, dropMult)
       : result.farmHigh  ? loot._rollFarmHighLoot(inv, result.eid, dropMult)
@@ -560,8 +563,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
       // множителем), а не таблица личей со свитками.
       : result.dungeonBoss ? loot._rollFarmHighLoot(inv, result.eid, worldMult)
       // Сезонная элитная зона — та же таблица, шансы ×FARM2_SEASON_DROP_MULT.
-      : result.farmZone2 ? loot._rollFarm2Loot(inv, result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1)
-      : result.dungeon   ? loot._rollDungeonLoot(inv, result.eid, result.dungeonClass)
+      : result.farmZone2 ? loot._rollFarm2Loot(inv, (result.eliteSeason ? (FARM2_SEASON_DROP_MULT || 1) : 1) * topMult)
+      : result.dungeon   ? loot._rollDungeonLoot(inv, result.eid, result.dungeonClass, topMult)
       : loot._rollMobLoot(inv, result.eid, result.rlvl, dropMult);
     // Трон LIBERTY: каждая легендарная вещь из таблицы остаётся с шансом
     // THRONE_LEGENDARY_DROP_MULT — в 10 раз реже (и во втором броске ниже).
@@ -817,7 +820,9 @@ module.exports = function registerWorld(s, safeOn, deps) {
     const baseGold = Math.round((result.gold || 0) / share);
     // Трон LIBERTY: опыт со всех монстров ×THRONE_XP_MULT — к базе монстра,
     // так что пати делит уже удвоенный опыт, а VIP/билет/клан/зелья идут сверху.
-    const killXp = Math.round((result.xp || 0) * (result.throne ? (THRONE_XP_MULT || 1) : 1));
+    // Топ-спот (TOP_SPOTS): ещё ×TOP_SPOT_MULT к опыту монстра.
+    const killXp = Math.round((result.xp || 0) * (result.throne ? (THRONE_XP_MULT || 1) : 1)
+      * (result.topSpot ? (TOP_SPOT_MULT || 1) : 1));
     const baseXp = share > 1 ? Math.max(1, Math.round(killXp / share)) : killXp;
 
     // ── VIP and the season ticket, on the numbers they were written for ─────

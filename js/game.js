@@ -2750,13 +2750,14 @@ function _buildDecals(ts) {
     for (const sp of dungeon.aeMap.spots) {
       // sp.label / sp.color — свои подписи боссов (Трон, generateThrone).
       const lvTxt = `[${sp.lvl[0] === sp.lvl[1] ? sp.lvl[0] : sp.lvl[0] + '-' + sp.lvl[1]}]`;
-      const txt = sp.label ? sp.label : dungeon.dungeonZone ? sp.name
+      const base = sp.label ? sp.label : dungeon.dungeonZone ? sp.name
         : sp.boss ? '\u{1F480} ' + (typeof t === 'function' ? t('bossTag') : 'БОСС') + ` [${sp.lvl[0]}]`
-        : sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.xpPct || 30 }) : `\u{1F525} ТОП · опыт +${sp.xpPct || 30}%`) + ' ' + lvTxt
         : lvTxt;
+      // Топ-спот: «🔥 ТОП · опыт и дроп +30%» перед обычной подписью, красным.
+      const txt = sp.top ? (typeof tVars === 'function' ? tVars('topSpotLblFmt', { n: sp.topPct || 30 }) : `\u{1F525} ТОП · опыт и дроп +${sp.topPct || 30}%`) + ' ' + base : base;
       _decalLbls.push({ wx: sp.x, wy: sp.y - sp.r, dy: -6, text: txt,
-        color: sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : sp.top ? '#ff5a4a' : '#f3d892', px: 12, mid: false });
-      // Топ-спот 3 этажа (WINTER_TOP_SPOTS): красные огни по кругу спота.
+        color: sp.top ? '#ff5a4a' : sp.color ? sp.color : dungeon.dungeonZone ? '#7fd7ff' : sp.boss ? '#ff8a6a' : '#f3d892', px: 12, mid: false });
+      // Топ-спот (TOP_SPOTS, server/game/floors.js): красные огни по кругу спота.
       if (sp.top && _decalVisible(sp.x, sp.y, sp.r)) _decals.push({ k: 'redlights', x: sp.x, y: sp.y, r: sp.r });
     }
   }
