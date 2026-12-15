@@ -2441,9 +2441,27 @@ function _teleportTo(tx, ty, label) {
 // onto the new floor only happens once the matching gameStart lands (see
 // _applyGameStart's floorChange branch, js/network.js).
 let _floorChangePending = false;
+// После отказа пад не срабатывает снова, пока игрок с него не сойдёт. Иначе
+// стоящий на паде (например, перезашедший с кармой — позиция сохранилась на
+// паде возврата) получал отказ, заставка опускалась и в следующем же кадре
+// поднималась опять: вечное «Ожидание сервера» поверх игры.
+let _padHold = false;
+let _padKarmaMsgCd = 0;
+function padsHoldAfterRefusal() { _padHold = true; }
 function _requestEnterLocation(target, label, icon) {
-  if (_floorChangePending) return;
+  if (_floorChangePending || _padHold) return;
   if (typeof netEnterLocation !== 'function') return;
+  // С кармой выход из локации закрыт (server/handlers2/world.js enterLocation):
+  // не поднимать заставку ради заведомого отказа — сказать сразу.
+  const _isAdm = typeof _adminState !== 'undefined' && _adminState && _adminState.admin;
+  if (!_isAdm && typeof playerKarma !== 'undefined' && playerKarma > 0) {
+    _padHold = true;
+    if (_padKarmaMsgCd <= 0 && player && typeof dmgNum === 'function') {
+      _padKarmaMsgCd = 2;
+      dmgNum(player.x, player.y - 40, `Карма ${playerKarma}: выход закрыт`, '#f17e8b');
+    }
+    return;
+  }
   _floorChangePending = true;
   if (typeof csStartFloorLoading === 'function') {
     csStartFloorLoading(label, icon, () => {
@@ -2469,7 +2487,15 @@ function _requestEnterLocation(target, label, icon) {
 function _updateTeleportPads(dt) {
   if (!player) return;
   if (_seasonMsgCd > 0) _seasonMsgCd -= dt;
+  if (_padKarmaMsgCd > 0) _padKarmaMsgCd -= dt;
   const TRIGGER_R = 26;
+  // Отказ (или карма) держит пады, пока игрок не отойдёт от всех.
+  if (_padHold) {
+    const near = q => q && dist(player.x, player.y, q.x, q.y) < TRIGGER_R + 14;
+    const any = (_returnPads || []).some(near) || near(_seasonPad) || (_dungeonClassPads || []).some(near)
+      || near(_evtPad) || near(_gwPad);
+    if (!any) _padHold = false;
+  }
   if (_portalPad) {
     const inRange = dist(player.x, player.y, _portalPad.x, _portalPad.y) < TRIGGER_R;
     if (inRange) {
@@ -4424,6 +4450,10 @@ function _worldWatchdog() {
   // Энергосбережение (js/ui.js) нарочно не рисует мир — это не чёрный экран.
   // Сбрасываем и счёт, чтобы после выхода сторож начинал с нуля.
   if (typeof _psOn !== 'undefined' && _psOn) { _wdWhy = null; _wdStrikes = 0; return; }
+  // Окно скинов тоже закрывает мир нарочно: render() его не рисует (выше,
+  // _skinsPanelOpen), и без этой строки сторож принимал это за чёрный экран —
+  // «Мир не запустился на этом устройстве» поверх вкладки «Оружие».
+  if (typeof _skinsPanelOpen === 'function' && _skinsPanelOpen()) { _wdWhy = null; _wdStrikes = 0; _visibleSince = performance.now(); return; }
   if (document.hidden) return;
   if (performance.now() - _visibleSince < _WD_GRACE_MS) return;
   if (_pixiRetryTimer) return;                       // a retry is already in flight

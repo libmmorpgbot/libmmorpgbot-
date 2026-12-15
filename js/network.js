@@ -3303,6 +3303,8 @@ let _locationDeniedAt = 0;
 // what lets the pad be stepped on again.
 function _abortFloorChange(msg) {
   _pendingFloorChange = false;
+  // Пад, с которого пришёл отказ, молчит, пока игрок не сойдёт (js/game.js).
+  if (typeof padsHoldAfterRefusal === 'function') padsHoldAfterRefusal();
   if (typeof csCancelFloorLoading === 'function') csCancelFloorLoading();
   if (msg && typeof _marketToast === 'function') _marketToast(msg, 'err');
 }
