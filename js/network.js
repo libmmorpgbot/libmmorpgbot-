@@ -4863,7 +4863,12 @@ function netStatsUpdate() { /* server-owned — see above */ }
 // gains nothing over just attacking normally.
 function netAttack(enemyId, splash) {
   if (!socket?.connected) return;
-  if (typeof inSafeZone === 'function' && player && inSafeZone(player.x, player.y)) return;
+  // В безопасной зоне не бьём — кроме снеговика: он стоит в городе, а город
+  // почти весь безопасная зона (server/game/snowman.js). Сервер удар по
+  // монстру в безопасной зоне и так принимает.
+  const _te = typeof serverEnemiesMap !== 'undefined' ? serverEnemiesMap.get(enemyId) : null;
+  const _snow = !!(_te && _te.eid === 'snowman');
+  if (!_snow && typeof inSafeZone === 'function' && player && inSafeZone(player.x, player.y)) return;
   if (invisTimer > 0) { invisTimer = 0; socket.emit('playerInvis', { invis: false }); }
   socket.emit('attack', splash ? { enemyId, splash: true } : { enemyId });
   if (typeof combatNoteSent === 'function') combatNoteSent(enemyId, splash ? 'splash' : 'basic');
