@@ -810,6 +810,8 @@ class Session {
         wskinModel: st.wskinModel || null, wskinFx: st.wskinFx || null,
         // Их пассивки (эпик — одна, легендарка — две) — в recompute() и на вкладку пассивок.
         wskinPassives: st.wskinPassives || [],
+        // Облик (трансмог) — что рисовать, отдельно от надетого.
+        lookSkin: st.lookSkin || null, lookModel: st.lookModel || null, lookFx: st.lookFx || null,
       });
       // The ROOM's copy waits for the commit too, and that is not tidiness. It
       // is what decides damage: an empower whose transaction is rolled back
@@ -833,7 +835,7 @@ class Session {
     if (!st) return null;
     this._roomStats = st;
     if (room) room.setPlayerStats(this.socket.id, st);
-    if (room) this.syncSkin(require('../shared/definitions').skinVisual(st.skin || null, st.wskinModel, st.wskinFx), room);
+    if (room) this.syncSkin(require('../shared/definitions').skinVisual(st.lookSkin || null, st.lookModel, st.lookFx), room);
     return st;
   }
 

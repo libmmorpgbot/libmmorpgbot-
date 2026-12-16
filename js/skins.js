@@ -213,6 +213,7 @@ function _collectionHtml() {
   const total = SKINS.length, have = SKINS.filter(s => owned[s.id]).length;
   const rar = ['all', ...SKIN_RARITIES];
   let html = `<div class="skn-sub">${_escHtml(tVars('skinsOwnedFmt', { a: have, b: total }))}</div>`;
+  html += `<div class="skn-sub" style="color:#8fd3ff">${_escHtml(t('skinsLookInfo'))}</div>`;
   html += `<div class="skn-filter">${rar.map(r => `<button class="${_skinsFilter === r ? 'active' : ''}" onclick="setSkinsFilter('${r}')"
     ${r !== 'all' ? `style="color:${_skinColor(r)}"` : ''}>${r === 'all' ? 'Все' : _skinRarName(r)}</button>`).join('')}</div>`;
   // «Без скина» — вернуть облик класса.
@@ -223,6 +224,7 @@ function _collectionHtml() {
       <div class="skn-pv" style="width:80px;height:112px;display:flex;align-items:center;justify-content:center;margin:0 auto 4px;font-size:30px">🛡</div>
       <div class="skn-name">${_escHtml(t('skinsNone'))}</div><div class="skn-stats"></div>
       <button class="${none ? 'on' : ''}" ${none ? 'disabled' : ''} onclick="skinEquip(null)">${none ? t('skinsEquipped') : t('skinsEquip')}</button>
+      ${_lookBtn('s', null)}
     </div>`;
   }
   // Свой класс — первыми: только их можно надеть. Чужие дают бонус из
@@ -243,6 +245,7 @@ function _collectionHtml() {
     const btn = actBtn + (!o ? `<button disabled style="opacity:.5">${t('skinsLocked')}</button>`
       : own ? `<button class="${on ? 'on' : ''}" onclick="skinEquip(${on ? 'null' : `'${s.id}'`})">${on ? t('skinsUnequip') : t('skinsEquip')}</button>`
       : `<button disabled style="opacity:.85;color:#9fd8b8;border-color:rgba(80,175,149,.35);background:rgba(80,175,149,.08)">${tVars('skinsHalfFmt', { n: Math.round(half * 100) })}</button>`);
+    const look = o && own ? _lookBtn('s', s.id) : '';
     html += `<div class="skn-card r-${s.rarity}${o ? '' : ' locked'}${on ? ' active' : ''}" style="--rc:${rc}">
       <div style="position:absolute;top:5px;left:6px;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;
         background:${own ? 'rgba(255,207,74,.18)' : 'rgba(209,204,197,.08)'};color:${own ? '#ffd98a' : '#9d917f'}">${_escHtml(clsName)}</div>
@@ -252,6 +255,7 @@ function _collectionHtml() {
       <div class="skn-stats">${_escHtml(_skinStatsText(s.id, o ? o.stars : 1, own ? 1 : half))}</div>
       ${_skinGrantHtml(s.id, o ? o.stars : 1)}
       ${btn}
+      ${look}
     </div>`;
   }
   html += '</div>';
@@ -277,6 +281,37 @@ function skinEquip(id) {
   if (_skinsBusy) return;
   _skinsBusy = true;
   if (typeof netSkinEquip === 'function') netSkinEquip(id);
+}
+
+// ── облик (трансмог) ─────────────────────────────────────────────────────
+// Надетое (active / wequip) даёт статы и навыки; облик (look) — что видно.
+// slot 's' | 'm' | 'f'. Что показано сейчас — тем же правилом, что у
+// сервера (stats.compute): годный облик из коллекции, иначе надетое.
+function _lookShown(slot) {
+  const st = _skinsState || {};
+  const lk = (st.look || {})[slot];
+  const eqv = slot === 's' ? (st.active || null) : ((st.wequip || {})[slot === 'm' ? 'model' : 'fx'] || null);
+  if (lk === '-') return null;
+  if (!lk) return eqv;
+  if (slot === 's') { const k = skinById(lk); return k && (st.owned || {})[lk] && player && k.cls === player.type ? lk : eqv; }
+  const w = wskinById(lk);
+  const ok = w && (st.wowned || {})[lk] && (slot === 'f' ? w.type === 'fx' : (w.type === 'model' && player && w.kind === WSKIN_KIND_OF_CLS[player.type]));
+  return ok ? lk : eqv;
+}
+function _lookBtn(slot, id) {
+  const on = _lookShown(slot) === id;
+  const arg = id == null ? "'-'" : `'${id}'`;
+  return `<button class="skn-look${on ? ' on' : ''}" ${on ? 'disabled' : ''} style="margin-top:4px;font-size:11px;${on ? 'color:#8fd3ff;border-color:rgba(120,190,255,.55);background:rgba(120,190,255,.12)' : ''}"
+    onclick="skinLook('${slot}',${arg})">${on ? t('skinsLookOn') : t('skinsLookShow')}</button>`;
+}
+function skinLook(slot, id) {
+  if (_skinsBusy) return;
+  const st = _skinsState || {};
+  const eqv = slot === 's' ? (st.active || null) : ((st.wequip || {})[slot === 'm' ? 'model' : 'fx'] || null);
+  // Облик совпал с надетым — хранить его незачем: «как надето».
+  const v = (id === '-' ? null : id) === eqv ? null : id;
+  _skinsBusy = true;
+  if (typeof netSkinLook === 'function') netSkinLook(slot, v);
 }
 
 // ── ответы сервера ───────────────────────────────────────────────────────
@@ -419,7 +454,8 @@ function _weaponsHtml() {
   const eq = _skinsState.wequip || {};
   const myKind = player && WSKIN_KIND_OF_CLS[player.type];
   let html = `<details class="skn-info"><summary>${_escHtml(t('skinsHow'))}</summary>${_escHtml(t('wskinsInfo'))}</details>`;
-  if (!_skinsState.active) html += `<div class="skn-sub" style="color:#ffb347">${_escHtml(t('wskinsNeedSkin'))}</div>`;
+  html += `<div class="skn-sub" style="color:#8fd3ff">${_escHtml(t('skinsLookInfo'))}</div>`;
+  if (!_lookShown('s')) html += `<div class="skn-sub" style="color:#ffb347">${_escHtml(t('wskinsNeedSkin'))}</div>`;
   // Модели чужого вида надеть нельзя, но из коллекции они дают долю статов
   // (SKIN_OTHER_CLASS_PCT, stats.compute на сервере) — как скины чужих классов.
   const _half = typeof SKIN_OTHER_CLASS_PCT === 'number' ? SKIN_OTHER_CLASS_PCT : 0.5;
@@ -437,12 +473,14 @@ function _weaponsHtml() {
       <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1, inKind ? 1 : _half))}</div>
       ${_wskinGrantHtml(w.id, wo[w.id] ? wo[w.id].stars : 1)}
       ${btn}
+      ${own && inKind ? _lookBtn(w.type === 'fx' ? 'f' : 'm', w.id) : ''}
     </div>`;
   };
   const noneCard = (label, on, kind) => `<div class="skn-card${on ? ' active' : ''}" style="--rc:#aea599">
       <div style="height:70px;display:flex;align-items:center;justify-content:center;font-size:28px">${kind === 'fx' ? '○' : '🗡'}</div>
       <div class="skn-name">${_escHtml(label)}</div><div class="skn-stars"></div>
       <button class="${on ? 'on' : ''}" ${on ? 'disabled' : ''} onclick="wskinEquip('${kind}',null)">${on ? t('skinsEquipped') : t('skinsEquip')}</button>
+      ${_lookBtn(kind === 'fx' ? 'f' : 'm', null)}
     </div>`;
   const rk = r => SKIN_RARITIES.indexOf(r);
   // Модели: своего вида — первыми, внутри — что есть, потом по редкости.

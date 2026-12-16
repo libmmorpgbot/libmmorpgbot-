@@ -76,6 +76,23 @@ function wskinEquipOf(pity) {
   return { model: m && m.type === 'model' ? m.id : null, fx: f && f.type === 'fx' ? f.id : null };
 }
 
+// Облик — отдельно от надетого (трансмог). Надетое даёт статы и навыки,
+// облик решает, что видно на персонаже. Лежит рядом, в gacha_pity под
+// WSKIN_LOOK_KEY: { s, m, f } — скин, модель, эффект оружия. Нет значения —
+// облик как у надетого; LOOK_NONE — показать без него (облик класса / родное
+// оружие / без эффекта); id — свой скин из коллекции. Что из этого годится
+// (класс, вид оружия, есть ли в коллекции), решает stats.compute на каждом
+// пересчёте — так смена класса не оставляет чужой облик.
+const WSKIN_LOOK_KEY = '_look';
+const LOOK_NONE = '-';
+const LOOK_SLOTS = ['s', 'm', 'f'];
+function lookOf(pity) {
+  const e = (pity && pity[WSKIN_LOOK_KEY]) || {};
+  const out = {};
+  for (const k of LOOK_SLOTS) out[k] = typeof e[k] === 'string' && e[k] ? e[k] : null;
+  return out;
+}
+
 // ── чтение ──────────────────────────────────────────────────────────────────
 async function stateOf(db, playerId) {
   if (!await ready()) return { enabled: false };
@@ -96,6 +113,7 @@ async function stateOf(db, playerId) {
     owned,
     wowned,
     wequip: wskinEquipOf(pityAll),
+    look: lookOf(pityAll),
     active: (pr[0] && skinById(pr[0].skin_active)) ? pr[0].skin_active : null,
     pity,
   };
@@ -324,4 +342,41 @@ async function wEquip(db, playerId, kind, wskinId) {
   return { model: next.m || null, fx: next.f || null };
 }
 
-module.exports = { ready, stateOf, equip, roll, _pickSkin: pickSkin, activate, wActivate, wEquip, wskinEquipOf, WSKIN_EQUIP_KEY, rollRarity, SkinError };
+// ── облик (трансмог) ────────────────────────────────────────────────────────
+// slot — 's' (скин), 'm' (модель оружия), 'f' (эффект); id: null — как у
+// надетого, LOOK_NONE — без него, иначе свой скин из коллекции подходящего
+// класса / вида оружия.
+async function setLook(db, playerId, slot, id) {
+  if (!await ready()) err('off', 'Скины ещё не включены на сервере');
+  if (!LOOK_SLOTS.includes(slot)) err('bad_kind', 'Неизвестный слот');
+  let v = null;
+  if (id === LOOK_NONE) v = LOOK_NONE;
+  else if (id) {
+    const { rows: pc } = await query(db, 'SELECT char_class FROM player_progress WHERE player_id = $1', [playerId]);
+    const cls = pc[0] && pc[0].char_class;
+    if (slot === 's') {
+      const sk = skinById(id);
+      if (!sk) err('bad_skin', 'Неизвестный скин');
+      if (sk.cls !== cls) err('wrong_class', 'Этот скин другого класса — его облик не подойдёт');
+    } else {
+      const w = wskinById(id);
+      if (!w || w.type !== (slot === 'm' ? 'model' : 'fx')) err('bad_skin', 'Неизвестный скин оружия');
+      if (slot === 'm' && w.kind !== WSKIN_KIND_OF_CLS[cls]) err('wrong_kind', `Вашему классу нужно оружие вида «${WSKIN_KIND_NAME[WSKIN_KIND_OF_CLS[cls]] || '?'}»`);
+    }
+    const { rows } = await query(db,
+      'SELECT 1 FROM player_skins WHERE player_id = $1 AND skin_id = $2', [playerId, id]);
+    if (!rows.length) err('not_owned', 'Этого скина у вас нет');
+    v = id;
+  }
+  const { rows: pr } = await query(db,
+    'SELECT gacha_pity FROM player_progress WHERE player_id = $1 FOR UPDATE', [playerId]);
+  const all = { ...((pr[0] && pr[0].gacha_pity) || {}) };
+  const next = { ...lookOf(all), [slot]: v };
+  for (const k of LOOK_SLOTS) if (!next[k]) delete next[k];
+  if (Object.keys(next).length) all[WSKIN_LOOK_KEY] = next; else delete all[WSKIN_LOOK_KEY];
+  await query(db, 'UPDATE player_progress SET gacha_pity = $2, updated_at = now() WHERE player_id = $1',
+    [playerId, JSON.stringify(all)]);
+  return lookOf(all);
+}
+
+module.exports = { ready, stateOf, equip, setLook, lookOf, LOOK_NONE, WSKIN_LOOK_KEY, roll, _pickSkin: pickSkin, activate, wActivate, wEquip, wskinEquipOf, WSKIN_EQUIP_KEY, rollRarity, SkinError };

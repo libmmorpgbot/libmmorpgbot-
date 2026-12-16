@@ -299,6 +299,39 @@ async function dbChecks() {
   ok(x.ev === 'gachaResult' && x.d.state.wequip.model === blade.id && x.d.state.wequip.fx === fx.id, 'крутка надетое не стёрла');
   ok(Number.isFinite(Number(x.d.state.pity.arsenal)), 'гарант призыва на месте');
 
+  console.log('  ── облик (трансмог) ──');
+  {
+    const blade2 = WSKIN_MODELS.find(m => m.kind === 'blade' && m.id !== blade.id);
+    const mySkin = SKINS.find(k => k.cls === 'lev');
+    for (const id of [blade2.id, mySkin.id]) {
+      await pool().query('INSERT INTO player_skins (player_id, skin_id, stars, copies) VALUES ($1, $2, 1, 1) ON CONFLICT DO NOTHING', [a.pid, id]);
+    }
+    const look = async (slot, id) => {
+      const rr = reply(a.sock, 'skinsState');
+      const xs = once(a.sock, 'xpSync').catch(() => null);
+      a.sock.emit('skinLook', { slot, id });
+      const res = await rr;
+      return { res, xp: res.ev === 'skinsState' ? await xs : null };
+    };
+    let L = await look('m', blade2.id);
+    eq(L.res.d && L.res.d.look && L.res.d.look.m, blade2.id, 'облик модели сохранён в skinsState');
+    eq(L.xp && L.xp.lookModel, blade2.id, 'в облике — другая модель');
+    eq(L.xp && L.xp.wskinModel, blade.id, 'надета — прежняя модель');
+    ok(L.xp && L.xp.wskinPassives.length === 2 && L.xp.wskinPassives.every(p => p.from === blade.id), 'пассивки — от надетой, не от облика');
+    L = await look('m', bow.id);
+    eq(L.res.ev, 'skinError', 'облик модели чужого вида оружия не ставится');
+    L = await look('m', WSKIN_MODELS.filter(m => m.kind === 'blade').find(m => m.id !== blade.id && m.id !== blade2.id).id);
+    eq(L.res.ev, 'skinError', 'облик скина не из коллекции не ставится');
+    L = await look('f', '-');
+    ok(L.xp && L.xp.lookFx === null && L.xp.wskinFx === fx.id, 'эффект скрыт в облике, но надет', JSON.stringify(L.xp && { l: L.xp.lookFx, w: L.xp.wskinFx }));
+    L = await look('s', mySkin.id);
+    ok(L.xp && L.xp.lookSkin === mySkin.id && !L.xp.skin, 'облик скина без надетого скина', JSON.stringify(L.xp && { l: L.xp.lookSkin, s: L.xp.skin }));
+    L = await look('m', null);
+    eq(L.xp && L.xp.lookModel, blade.id, 'сброс облика — снова как надетая');
+    eq(L.res.d && L.res.d.look && L.res.d.look.m, null, 'сброс убран из хранилища');
+    await look('f', null); await look('s', null);
+  }
+
   r = reply(a.sock, 'skinsState');
   a.sock.emit('wskinEquip', { kind: 'model', wskinId: null });
   x = await r;

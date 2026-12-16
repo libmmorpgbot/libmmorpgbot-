@@ -975,9 +975,9 @@ function netConnect(onReady) {
     const op = otherPlayers.get(id);
     if (op) _applyOtherVisual(op, skin || null);
   });
-  socket.on('selfSkin', ({ skin, skinStars, skinBonus, wskinModel, wskinFx, wskinPassives } = {}) => {
-    _applySelfWskin(wskinModel, wskinFx, wskinPassives);
-    _applySelfSkin(skin, skinStars, skinBonus);
+  socket.on('selfSkin', ({ skin, skinStars, skinBonus, wskinModel, wskinFx, wskinPassives, lookSkin, lookModel, lookFx } = {}) => {
+    _applySelfWskin(lookModel !== undefined ? lookModel : wskinModel, lookFx !== undefined ? lookFx : wskinFx, wskinPassives);
+    _applySelfSkin(skin, skinStars, skinBonus, lookSkin !== undefined ? lookSkin : skin);
   });
   socket.on('itemStarResult', res => { if (typeof onItemStarResult === 'function') onItemStarResult(res); });
   socket.on('itemStarError', ({ msg } = {}) => { if (typeof onItemStarError === 'function') onItemStarError(msg); });
@@ -2611,8 +2611,10 @@ function netConnect(onReady) {
     // bonusSkill roll equipped) — a truthy guard would apply a real null
     // only sometimes and silently keep a stale non-null value the rest of
     // the time. See the same split server-side, Room.js's setPlayerStats.
-    if ('wskinModel' in st || 'wskinFx' in st) _applySelfWskin(st.wskinModel, st.wskinFx, st.wskinPassives);
-    if ('skin' in st) _applySelfSkin(st.skin, st.skinStars, st.skinBonus);
+    // Рисуется облик (lookSkin/lookModel/lookFx, трансмог), статы и навыки —
+    // от надетого (skin, wskinPassives).
+    if ('wskinModel' in st || 'wskinFx' in st) _applySelfWskin('lookModel' in st ? st.lookModel : st.wskinModel, 'lookFx' in st ? st.lookFx : st.wskinFx, st.wskinPassives);
+    if ('skin' in st) _applySelfSkin(st.skin, st.skinStars, st.skinBonus, 'lookSkin' in st ? st.lookSkin : st.skin);
     if ('codexRankPct' in st) {
       const _crp = Number(st.codexRankPct) || 0;
       if (_crp !== (player.codexRankPct || 0)) {
@@ -5130,9 +5132,11 @@ function _applySelfWskin(model, fx, passives) {
     }
   }
 }
-function _applySelfSkin(skin, stars, bonus) {
+// look — облик (что рисовать); skin — надетый (навык, пассивка, бонус).
+function _applySelfSkin(skin, stars, bonus, look) {
   if (!player) return;
   const sk = skin || null;
+  const lk = look === undefined ? sk : (look || null);
   player.skinStars = Number(stars) || 0;
   // Сумма бонусов всех скинов (надетый + чужие из коллекции) — сервер.
   player.skinBonus = bonus || null;
@@ -5147,9 +5151,10 @@ function _applySelfSkin(skin, stars, bonus) {
     if (typeof updateSkillsUI === 'function') updateSkillsUI();
     if (typeof updatePassiveSkillsUI === 'function') updatePassiveSkillsUI();
   }
-  if (!sk) player.skin = null;
-  else if (player.skin !== sk && typeof loadSprites === 'function' && SPRITE_DEF[sk]) {
-    loadSprites(sk, () => { if (player && player._skinWanted === sk) player.skin = sk; });
+  player._lookWanted = lk;
+  if (!lk) player.skin = null;
+  else if (player.skin !== lk && typeof loadSprites === 'function' && SPRITE_DEF[lk]) {
+    loadSprites(lk, () => { if (player && player._lookWanted === lk) player.skin = lk; });
   }
   if (typeof recompute === 'function') recompute();
 }
@@ -5159,6 +5164,7 @@ function netSkinsSync() { if (socket?.connected) socket.emit('skinsSync'); }
 function netGachaRoll(banner, count) { if (socket?.connected) socket.emit('gachaRoll', { banner, count }); }
 function netSkinEquip(skinId) { if (socket?.connected) socket.emit('skinEquip', { skinId: skinId || null }); }
 function netWskinActivate(wskinId, qty) { if (socket?.connected) socket.emit('wskinActivate', { wskinId, qty }); }
+function netSkinLook(slot, id) { if (socket?.connected) socket.emit('skinLook', { slot, id: id || null }); }
 function netWskinEquip(kind, wskinId) { if (socket?.connected) socket.emit('wskinEquip', { kind, wskinId: wskinId || null }); }
 
 function netEnhanceItem(id, enhance, stoneType, slot, rowId, boost) {

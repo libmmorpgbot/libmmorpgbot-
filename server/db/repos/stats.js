@@ -282,6 +282,16 @@ function compute(row) {
   const _we = require('./skins').wskinEquipOf(row.gacha_pity || {});
   const _wm = wskinById(_we.model);
   const wskinModel = _wm && _wm.kind === WSKIN_KIND_OF_CLS[charClass] ? _we.model : null;
+  // Облик (трансмог, repos/skins.js setLook): что видно, отдельно от
+  // надетого. Чужой класс / вид оружия или скин не из коллекции — облик как
+  // у надетого.
+  const _lk = require('./skins').lookOf(row.gacha_pity || {});
+  const _NONE = require('./skins').LOOK_NONE;
+  const _ownd = row.skins_owned || {};
+  const _lkOk = (v, ok) => v === _NONE ? null : (v && _ownd[v] && ok(v) ? v : undefined);
+  const _ls = _lkOk(_lk.s, v => { const k = skinById(v); return k && k.cls === charClass; });
+  const _lm = _lkOk(_lk.m, v => { const w = wskinById(v); return w && w.type === 'model' && w.kind === WSKIN_KIND_OF_CLS[charClass]; });
+  const _lf = _lkOk(_lk.f, v => { const w = wskinById(v); return w && w.type === 'fx'; });
   const _addWsk = (id, st, m) => {
     const b = wskinBonusFor(id, st);
     for (const k of Object.keys(sk)) {
@@ -541,6 +551,10 @@ function compute(row) {
     // своего вида оружия, после смены класса чужая просто не показывается.
     wskinModel,
     wskinFx: _we.fx,
+    // Облик: его видят все (Session.syncSkin) и рисует свой клиент.
+    lookSkin:  _ls === undefined ? skinId : _ls,
+    lookModel: _lm === undefined ? wskinModel : _lm,
+    lookFx:    _lf === undefined ? _we.fx : _lf,
     // Пассивки надетых скинов оружия — клиент кладёт их в recompute() и
     // показывает на вкладке пассивок: [{ id, level, from }].
     wskinPassives,

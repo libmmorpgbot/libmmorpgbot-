@@ -85,4 +85,15 @@ module.exports = function registerSkins(s, safeOn, deps) {
     s.socket.emit('skinsState', await skins.stateOf(t, pid));
     return res;
   }, r => r && { model: r.model, fx: r.fx }));
+
+  // Облик (трансмог): slot 's' | 'm' | 'f', id — свой скин, '-' — без него,
+  // null — как у надетого. Статы не трогает; pushStats рассылает облик этажу.
+  safeOn('skinLook', ({ slot, id } = {}) => s.act('skinLook', 'skinError', async (t, pid) => {
+    if (typeof slot !== 'string') fail('Неизвестный слот', 'bad_kind');
+    if (id != null && typeof id !== 'string') fail('Неизвестный скин', 'bad_skin');
+    const res = await skins.setLook(t, pid, slot, id || null);
+    await s.pushStats(t);
+    s.socket.emit('skinsState', await skins.stateOf(t, pid));
+    return res;
+  }, r => r && { s: r.s, m: r.m, f: r.f }));
 };
