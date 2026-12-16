@@ -46,7 +46,7 @@ const {
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
   RESPAWN_HP_PCT, DEATH_XP_PENALTY_PCT, DEATH_XP_PENALTY_SEC, DEATH_XP_PENALTY_KEY,
-  oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, SPOT_ELITE_DROP_MULT,
+  oreDropChance, extraDropRolls, CRAFT_MATS, NEWBIE_BUFF, ELITE_MOB_DROP_MULT, ELITE_MOB_GRAM, SPOT_ELITE_DROP_MULT, SPOT_ELITE_SNOW_CHANCE,
   STICKER_DEF, STICKER_COOLDOWN_MS,
   THRONE_ENTRY_CODEX, THRONE_ENTRY_LEVEL, THRONE_LEGENDARY_DROP_MULT, skinVisual,
 } = require('../../shared/definitions');
@@ -581,6 +581,11 @@ module.exports = function registerWorld(s, safeOn, deps) {
     if ((result.openWorld || result.dungeonBoss || result.throne) && rand() < (WORLD_CLOVER_CHANCE || 0) * worldMult) {
       const coin = CRAFT_MATS.find(m => m.id === 'clover_coin');
       if (coin) out.items.push({ id: coin.id, name: coin.name, rarity: coin.rarity, qty: 1 });
+    }
+    // Элитный монстр на споте — 1 снежинка с шансом SPOT_ELITE_SNOW_CHANCE.
+    if (result.spotElite && rand() < (SPOT_ELITE_SNOW_CHANCE || 0)) {
+      const sf = CRAFT_MATS.find(m => m.id === 'snowflake');
+      if (sf) out.items.push({ id: sf.id, name: sf.name, rarity: sf.rarity, qty: 1 });
     }
     // Владыка Подземелья сверх дропа Владыки Мира: с шансом
     // DUNGEON_BOSS_UNIQUE_SET_CHANCE — одна случайная часть любого

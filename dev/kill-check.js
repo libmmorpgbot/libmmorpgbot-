@@ -257,6 +257,32 @@ async function main() {
     eq(victim.hp, 0, 'монстр справді мертвий на сервері');
   }
 
+  // ── элитный монстр на споте: 1 снежинка с шансом SPOT_ELITE_SNOW_CHANCE ──
+  {
+    const { SPOT_ELITE_SNOW_CHANCE } = require('../shared/definitions');
+    const snowQty = async () => Number((await require('../server/db').query(null,
+      `SELECT COALESCE(sum(qty), 0) AS n FROM player_items WHERE player_id = $1 AND item_id = 'snowflake'`, [a.pid])).rows[0].n);
+    const snow0 = await snowQty();
+    let n = 0, got = 0;
+    for (let i = 0; i < 30; i++) {
+      const v = alive()[0];
+      if (!v) break;
+      me.x = v.x; me.y = v.y; v.hp = 1; v.spotElite = true;
+      me._lastAtk = 0; me._atkBudgetAt = null; me._atkBudget = 0;
+      const p = once(b.sock, 'killReward', 8000).catch(() => null);
+      b.sock.emit('attack', { enemyId: v.id });
+      const k = await p;
+      v.spotElite = false;
+      if (!k || k.id !== v.id) break;
+      n++;
+      await wait(220);
+    }
+    got = (await snowQty()) - snow0;
+    eq(SPOT_ELITE_SNOW_CHANCE, 0.5, 'шанс снежинки с элитного — 50%');
+    ok(n >= 20 && got > 0 && got < n && got >= n * 0.15 && got <= n * 0.85,
+      `элитные на споте дают снежинку примерно в половине убийств (${got} из ${n})`);
+  }
+
   // ── the same spawn, killed twice ─────────────────────────────────────────
   // An enemy id is stable across respawns. The reward key was
   // `kill:<player>:<enemy>`, so the ledger already held it the second time and
