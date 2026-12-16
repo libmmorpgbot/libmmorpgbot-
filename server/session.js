@@ -364,7 +364,11 @@ function _statsFromRoomRecord(p) {
 // Floors whose rooms are created per run rather than once at boot. Their
 // players stay out of the `floor_N` broadcast group, because two simultaneous
 // runs on the same floor id would otherwise see each other's traffic.
-const INSTANCED_FLOORS = new Set([11, 12, 13, 16, 31]);   // fear, coop, farmZone2, tournament, xpDungeon
+// 29 — сезонная элитная фарм-зона 2: у каждого своя копия (handlers2/
+// farm2season.js). Без неё в списке все копии сидели в одном канале
+// floor_29 и видели друг друга — «в одиночном элите иногда персонажи бывают
+// на одной локации».
+const INSTANCED_FLOORS = new Set([11, 12, 13, 16, 29, 31]);   // fear, coop, farmZone2, tournament, farmEliteSeason, xpDungeon
 
 // Имена этажей берутся из общей таблицы, а не переписываются числами рядом:
 // соседний INSTANCED_FLOORS выше как раз показывает, чем кончается второй
