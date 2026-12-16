@@ -5870,7 +5870,8 @@ const SEASON_TICKET_END_AT = SEASON_END_AT;   // билет — до конца 
 function seasonTicketPeriodOn(now = Date.now()) { return !SEASON_TICKET_END_AT || now < SEASON_TICKET_END_AT; }
 // 15 → 7.5 GRAM (14 ноября): цена снижена по просьбе владельца. Баланс GRAM —
 // numeric(24,8), так что дробная цена списывается точно.
-const SEASON_TICKET_GRAM_PRICE = 15;
+// Снова 7.5 (16 декабря): «Сделай цену сезонного билета 7.5 грам».
+const SEASON_TICKET_GRAM_PRICE = 7.5;
 const SEASON_TICKET_XP_PCT = 300;      // x4 experience (+300%) — с 6-го сезона (было x3)
 const SEASON_TICKET_DROP_PCT = 60;     // +60 to the bonus loot re-roll chance
 const SEASON_TICKET_LIBERTY_PCT = 200; // +200% (relative) to the Liberty drop chance — x3 (было x2)
