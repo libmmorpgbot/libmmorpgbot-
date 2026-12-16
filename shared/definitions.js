@@ -2626,7 +2626,8 @@ const DUNGEON_LVL = 50;
 // Вход с телепорта — с уровня монстров Подземелья (решение владельца:
 // порог локации = уровень самых младших её монстров). Гейтит пад хаба
 // (resolveFloor, server/world.js).
-const DUNGEON_ENTRY_LEVEL = DUNGEON_LVL;
+// Позже: «Сделай подземелье 48+» — вход с 48, монстры по-прежнему 50.
+const DUNGEON_ENTRY_LEVEL = 48;
 // Every stat below is the owner's own number, flat — no monsterStatsAtLevel
 // curve involved (unlike every other zone's monsters, which all resolve
 // through it one way or another). atkRange copies the ranger's own
