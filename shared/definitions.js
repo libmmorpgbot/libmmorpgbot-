@@ -851,7 +851,7 @@ const SPOT_ELITE_XP_MULT = 10;
 const SPOT_ELITE_DROP_MULT = 10;
 const SPOT_ELITE_SIZE_MULT = 1.5;
 // Снежинка с элитного монстра на споте — 1 шт. с этим шансом (handlers2/world.js rollLoot).
-const SPOT_ELITE_SNOW_CHANCE = 0.5;
+const SPOT_ELITE_SNOW_CHANCE = 0.05;
 
 const ELITE_MOB_HP = 100000;
 const ELITE_MOB_SIZE_MULT = 3;
