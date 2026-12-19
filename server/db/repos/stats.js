@@ -303,13 +303,12 @@ function compute(row) {
     if (!st) continue;
     _addWsk(id, st, 1);
   }
-  // Модели оружия ЧУЖОГО вида (лук у мечника и т.п.) надеть нельзя, но, как
-  // скины чужих классов, они дают SKIN_OTHER_CLASS_PCT своих статов просто из
-  // коллекции. Пассивок не дают — те только у надетых.
-  const _myKind = WSKIN_KIND_OF_CLS[charClass];
+  // Все НЕнадетые скины оружия из коллекции (модели любого вида, в т.ч.
+  // чужого — лук у мечника, и эффекты) дают SKIN_OTHER_CLASS_PCT своих
+  // статов, как скины чужих классов. Пассивок не дают — те только у надетых.
+  const _wOn = new Set([wskinModel, _we.fx].filter(Boolean));
   for (const id of Object.keys(row.skins_owned || {})) {
-    const w = wskinById(id);
-    if (!w || w.type !== 'model' || w.kind === _myKind) continue;
+    if (_wOn.has(id) || !wskinById(id)) continue;
     _addWsk(id, row.skins_owned[id], SKIN_OTHER_CLASS_PCT);
   }
   a += sk.atk; d += sk.def; h += sk.hp;

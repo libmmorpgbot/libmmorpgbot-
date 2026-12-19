@@ -456,8 +456,9 @@ function _weaponsHtml() {
   let html = `<details class="skn-info"><summary>${_escHtml(t('skinsHow'))}</summary>${_escHtml(t('wskinsInfo'))}</details>`;
   html += `<div class="skn-sub" style="color:#8fd3ff">${_escHtml(t('skinsLookInfo'))}</div>`;
   if (!_lookShown('s')) html += `<div class="skn-sub" style="color:#ffb347">${_escHtml(t('wskinsNeedSkin'))}</div>`;
-  // Модели чужого вида надеть нельзя, но из коллекции они дают долю статов
-  // (SKIN_OTHER_CLASS_PCT, stats.compute на сервере) — как скины чужих классов.
+  // Ненадетые скины оружия (и модели чужого вида, которые надеть нельзя) из
+  // коллекции дают долю статов (SKIN_OTHER_CLASS_PCT, stats.compute на
+  // сервере) — как скины чужих классов; надетые — целиком.
   const _half = typeof SKIN_OTHER_CLASS_PCT === 'number' ? SKIN_OTHER_CLASS_PCT : 0.5;
   const card = (w, on, own, inKind) => {
     const inBag = typeof countMaterial === 'function' ? countMaterial(w.id) : 0;
@@ -470,7 +471,7 @@ function _weaponsHtml() {
       <div class="skn-name">${_escHtml(w.name)}</div>
       <div class="skn-stars">${wo[w.id] ? _skinStars(wo[w.id].stars || 1) : ''}</div>
       <div class="skn-stars" style="color:${_skinColor(w.rarity)}">${_skinRarName(w.rarity)} · ${_escHtml(_wskinSub(w))}</div>
-      <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1, inKind ? 1 : _half))}</div>
+      <div class="skn-stats">${_escHtml(_skinStatsText(w.id, wo[w.id] ? wo[w.id].stars : 1, on ? 1 : _half))}</div>
       ${_wskinGrantHtml(w.id, wo[w.id] ? wo[w.id].stars : 1)}
       ${btn}
       ${own && inKind ? _lookBtn(w.type === 'fx' ? 'f' : 'm', w.id) : ''}

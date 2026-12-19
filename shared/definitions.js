@@ -3863,7 +3863,8 @@ function skinPassiveBonus(skinId, stars) {
 // сумку; «Активировать» кладёт в коллекцию, повтор — +1 звезда (до
 // SKIN_STAR_MAX, каждая +SKIN_STAR_STEP к статам), сверх — возврат Liberty
 // (WSKIN_DUP_REFUND).
-// Статы (WSKIN_STATS) дают НАДЕТЫЕ модель и эффект — сильнейший источник
+// Статы (WSKIN_STATS) дают НАДЕТЫЕ модель и эффект целиком, ненадетые из
+// коллекции — SKIN_OTHER_CLASS_PCT (stats.compute) — сильнейший источник
 // статов среди скинов: каждая редкость выше, чем у скина персонажа (SKIN_STATS).
 // Облик виден только на персонаже в скине, статы — всегда.
 const WSKIN_KIND_OF_CLS = { lev: 'blade', deathknight: 'blade', runefighter: 'blade', assassin: 'blade',
