@@ -70,6 +70,17 @@ function _chaosRenderHud() {
     ${top}
     ${buffHtml ? `<div class="chaos-buffs">${buffHtml}</div>` : ''}`;
   el.style.display = 'block';
+  _chaosPlaceFeed();
+}
+
+// Лента убийств висит справа под табло (#chaos-hud), а не посреди экрана:
+// табло меняет высоту (бафы), так что место считаем от его низа.
+function _chaosPlaceFeed() {
+  const box = document.getElementById('chaos-feed');
+  if (!box) return;
+  const hud = document.getElementById('chaos-hud');
+  const r = hud && hud.style.display !== 'none' ? hud.getBoundingClientRect() : null;
+  box.style.top = (r && r.height ? Math.round(r.bottom + 4) : 156) + 'px';
 }
 
 function _chaosStartHudTick() {
@@ -82,15 +93,18 @@ function _chaosStartHudTick() {
   }, 500);
 }
 
-// Лента убийств: строки сверху по центру, гаснут через 5 с.
+// Лента убийств: справа под табло, не больше CHAOS_FEED_MAX строк «убийца ⚔
+// жертва», гаснут через 5 с. Своё убийство и так видно баннером.
+const CHAOS_FEED_MAX = 2;
 function _chaosFeed(html, cls) {
   const box = _chaosEl('chaos-feed');
   box.style.display = 'flex';
+  _chaosPlaceFeed();
   const row = document.createElement('div');
   row.className = 'chaos-feed-row' + (cls ? ' ' + cls : '');
   row.innerHTML = html;
   box.prepend(row);
-  while (box.children.length > 4) box.lastChild.remove();
+  while (box.children.length > CHAOS_FEED_MAX) box.lastChild.remove();
   setTimeout(() => row.classList.add('fade'), 4200);
   setTimeout(() => row.remove(), 5000);
 }
@@ -133,8 +147,8 @@ function chaosOnKill(d) {
   const myId = typeof socket !== 'undefined' && socket ? socket.id : null;
   const a = `<b class="k">${_chaosEsc(d.killer)}</b>`;
   const b = `<b class="v">${_chaosEsc(d.victim)}</b>`;
-  if (d.killer) _chaosFeed('⚔️ ' + _chaosT('a3KillFmt', { a, b }), d.killerId === myId ? 'mine' : (d.victimId === myId ? 'me-dead' : ''));
-  else _chaosFeed('💀 ' + _chaosT('a3DiedFmt', { b }), d.victimId === myId ? 'me-dead' : '');
+  if (d.killer) _chaosFeed(`${a}<i>⚔</i>${b}`, d.killerId === myId ? 'mine' : (d.victimId === myId ? 'me-dead' : ''));
+  else _chaosFeed(`<i>💀</i>${b}`, d.victimId === myId ? 'me-dead' : '');
   if (d.killerId === myId && typeof showEventBossBanner === 'function') {
     showEventBossBanner(_chaosT('a3YouKilledFmt', { b: d.victim || '?' }), '#ffd36b');
     if (typeof Sound !== 'undefined' && Sound.loot) Sound.loot();
