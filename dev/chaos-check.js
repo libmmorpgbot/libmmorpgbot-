@@ -147,6 +147,10 @@ async function main() {
   const lastScore = C.ev.score[C.ev.score.length - 1];
   ok(lastScore && lastScore.table[0].name === A.name && lastScore.table[0].kills === 1, 'табло: убийца первым, 1 очко');
 
+  // Дебаффы с прошлой жизни не должны пережить возрождение.
+  { const rBd = room.players.get(B.sock.id);
+    if (rBd) { rBd._atkSlowPct = 0.3; rBd._atkSlowUntil = Date.now() + 60000; rBd._defDownPct = 0.3; rBd._defDownUntil = Date.now() + 60000; } }
+
   // Повторные удары по мёртвому — не очки.
   A.sock.emit('pvpAttack', { targetId: B.sock.id });
   await wait(200);
@@ -156,6 +160,9 @@ async function main() {
   ok(resp && resp.hp === resp.maxHp && resp.hp > 0, 'возрождение с полным здоровьем');
   const rB2 = room.players.get(B.sock.id);
   ok(rB2 && rB2.hp > 0 && rB2._chaosProtectUntil > Date.now(), 'и с защитой после возрождения');
+  ok(rB2 && !(rB2._atkSlowUntil > Date.now()) && !(rB2._defDownUntil > Date.now()) && !rB2._atkSlowPct && !rB2._defDownPct,
+    'и без дебаффов (замедление атаки, снижение защиты)');
+  ok(resp && resp.cp === (rB2 && rB2.cp) && resp.maxCp != null, 'CP в пакете возрождения', JSON.stringify(resp));
   const hpB = rB2.hp;
   const rA2 = room.players.get(A.sock.id); rA2.x = rB2.x + 40; rA2.y = rB2.y;
   A.sock.emit('pvpAttack', { targetId: B.sock.id });

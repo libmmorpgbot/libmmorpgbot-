@@ -178,7 +178,13 @@ function chaosOnRespawn(d) {
   _chaosRecompute();
   if (d.maxHp) player.maxHp = d.maxHp;
   player.hp = d.hp || player.maxHp;
+  if (d.maxCp != null) player.maxCp = d.maxCp;
+  if (d.cp != null) player.cp = d.cp;
   player.hurtTimer = 0;
+  // Без отрицательных эффектов: стан, замедления, заморозка с прошлой жизни
+  // не переезжают в новую (серверные дебаффы снимает Room.chaosRespawn).
+  player.stunTimer = 0; player.slowTimer = 0; player.freezeTimer = 0;
+  player.atkSlowTimer = 0; player.atkSlowPct = 0;
   if (typeof state !== 'undefined') state = 'playing';
   if (typeof _teleportTo === 'function') _teleportTo(d.x, d.y, _chaosT('a3ArenaLbl'));
   else { player.x = d.x; player.y = d.y; }

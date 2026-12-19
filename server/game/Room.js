@@ -5275,12 +5275,15 @@ class Room {
     p.x = sp.x; p.y = sp.y;
     p._chaosRageUntil = 0; p._chaosShieldUntil = 0; p._chaosHasteUntil = 0;
     p._chaosProtectUntil = Date.now() + (protectMs || 0);
-    p._atkSlowPct = 0; p._atkSlowUntil = 0; p._defDownUntil = 0;
+    // Возрождение — с чистого листа: полные HP и CP, без дебаффов (замедление
+    // атаки, снижение защиты). Стан/замедление движения живут на клиенте —
+    // их снимает chaosOnRespawn (js/chaos.js).
+    p._atkSlowPct = 0; p._atkSlowUntil = 0; p._defDownUntil = 0; p._defDownPct = 0;
     p.pvpMode = true;
     p._profileRev++;
     this.setPlayerHp(socketId, this._maxHpOf(p));
     p.cp = this._maxCpOf(p);
-    return { x: p.x, y: p.y, hp: p.hp, maxHp: this._maxHpOf(p) };
+    return { x: p.x, y: p.y, hp: p.hp, maxHp: this._maxHpOf(p), cp: p.cp, maxCp: p.cp };
   }
 
   // The one pit a private tournament Room was generated with (see
