@@ -16,7 +16,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP, SNOW_RUSH_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
         SPOT_RESPAWN_S, SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_SIZE_MULT,
-  dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, throneEpicNextSpawnAt,
+  dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, MIRROR_SKILL_EVERY_MS, MIRROR_SKILL_MULT, throneEpicNextSpawnAt,
   spotGateLockedAt,
 } = require('../../shared/definitions');
 const _ATK_SLOW_CLS = new Set(ATK_SLOW_CLASSES);
@@ -1443,6 +1443,68 @@ class Room {
     p._guildBoss = clanId;
     p._profileRev++;
     return { x: p.x, y: p.y };
+  }
+
+  // ── Зеркальный зал ───────────────────────────────────────────────────────
+  // Копия игрока в дорожке 0 зала (тот же зал, что у гильдийского босса —
+  // участники входят через guildBossJoin). Класс — в eid ('mirror_<класс>'):
+  // по нему клиент рисует копию спрайтом этого класса. Характеристики —
+  // снимок оригинала на момент раунда, умноженный на k (MIRROR_ROUNDS).
+  // e.mirror — id забега: по нему убийство уходит в server/game/mirror.js, а
+  // не в Страх; e.mirrorPvp — удар по формуле PvP (см. тик монстров).
+  mirrorSpawn(src, k, runId) {
+    const spot = this._dungeon.fear.lanes[0];
+    if (!src || !spot) return null;
+    const cd = _charDef(src.type) || {};
+    const a = Math.random() * Math.PI * 2;
+    let ex = spot.entryX + Math.cos(a) * 140, ey = spot.entryY - FEAR_SPAWN_RING_MIN + Math.sin(a) * 40;
+    if (this._isWall(ex, ey)) { ex = spot.entryX; ey = spot.entryY - FEAR_SPAWN_RING_MIN; }
+    const hp = Math.max(100, Math.floor((this._maxHpOf(src) || src.maxHp || 100) * k.hp));
+    const as = Math.max(0.3, Number(src.atkSpeed) || cd.atkSpeed || 1);
+    const e = {
+      id: `mirror_${runId}_${this._mirSeq = (this._mirSeq || 0) + 1}`,
+      eid: `mirror_${src.type || 'lev'}`, eType: 'boss', isBoss: false, elite: true,
+      arm: 'fear', lane: 0, rlvl: src.lvl || 1,
+      mirror: runId, mirrorPvp: true, mirrorOf: src.socketId,
+      name: `Отражение ${src.username || ''}`.trim(), color: cd.color || '#9aa3ab', size: 18,
+      maxHp: hp, hp,
+      atk: Math.max(1, Math.round(this._atkOf(src) * k.atk)),
+      def: Math.max(0, Math.round(this._defOf(src) * k.def)),
+      critChance: Math.min(0.5, this._critChanceOf(src) || 0), critPower: this._critPowerOf(src) || 1.5,
+      spd: Math.round((cd.speed || 150) * 0.85),
+      atkRange: cd.atkType === 'ranged' ? cd.atkRange : 0,
+      // Пауза между ударами монстра — (1.4..2.0 с) × atkCdMult; у игрока
+      // atkSpeed ударов в секунду. 1/(as·1.7) — та же частота.
+      atkCdMult: Math.min(1.5, Math.max(0.25, 1 / (as * 1.7))),
+      xp: 0, gold: 0,
+      x: ex, y: ey, spawnX: ex, spawnY: ey,
+      atkTimer: 1.2, aggro: true, aggroR: FEAR_AGGRO_R, ccImmune: false,
+      _idx: this._allocIdx(),
+    };
+    this.enemies.push(e);
+    this._enemyMap.set(e.id, e);
+    return e;
+  }
+
+  // Живые копии забега.
+  mirrorAlive(runId) {
+    let n = 0;
+    for (const e of this.enemies) if (e.mirror === runId && e.hp > 0) n++;
+    return n;
+  }
+
+  // Убрать копии забега (трупы между раундами, всё — в конце).
+  mirrorPurge(runId, deadOnly) {
+    const removed = [];
+    this.enemies = this.enemies.filter(e => {
+      if (e.mirror !== runId || (deadOnly && e.hp > 0)) return true;
+      this._enemyMap.delete(e.id);
+      this._forgetEnemy(e.id);
+      this._releaseIdx(e);
+      removed.push(e.id);
+      return false;
+    });
+    return removed;
   }
 
   // Живые участники клана в зале — кому платить дроп.
@@ -2919,7 +2981,16 @@ class Room {
           // Владыка Подземелья: ближнему бою защита ×DUNGEON_BOSS_MELEE_DEF_MULT.
           let _vDef = this._defOf(closest);
           if ((e.dungeonBoss || e.epicBoss) && _charDef(closest.type)?.atkType === 'melee') _vDef *= DUNGEON_BOSS_MELEE_DEF_MULT;
-          const dmg = Math.max(1, Math.round(e.atk - _vDef));
+          let dmg;
+          if (e.mirrorPvp) {
+            // Отражение бьёт как игрок: доля защиты и крит, раз в
+            // MIRROR_SKILL_EVERY_MS — удар навыком.
+            let mult = 1;
+            if (!e._mirSkillAt) e._mirSkillAt = now + MIRROR_SKILL_EVERY_MS * (0.5 + Math.random() * 0.5);
+            else if (now >= e._mirSkillAt) { mult = MIRROR_SKILL_MULT; e._mirSkillAt = now + MIRROR_SKILL_EVERY_MS; }
+            const base = _pvpBase(e.atk, this._pvpDefOf(closest), mult, pvpDamageMult(e.rlvl, closest.lvl));
+            dmg = _critDmg(base, e.critChance, e.critPower).dmg;
+          } else dmg = Math.max(1, Math.round(e.atk - _vDef));
           closest.hp = Math.max(0, closest.hp - dmg);
           // Straight down the victim's own socket, not io.to(id): the room
           // form builds a BroadcastOperator plus a rooms Set on every call,
@@ -6059,7 +6130,7 @@ class Room {
       // alone reads every later kill of that spawn as a repeat of the first.
       // The reward path keys its idempotency on it, and without this a player
       // farming one spawn was paid exactly once, ever.
-      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, spotElite: !!enemy.spotElite, throne: !!(this._dungeon && this._dungeon.throne) };
+      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, mirror: enemy.mirror || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, spotElite: !!enemy.spotElite, throne: !!(this._dungeon && this._dungeon.throne) };
     }
     if (enemy.raceBoss) return { killed: false, hp: enemy.hp, dmg, isCrit, raceBoss: true };
     return { killed: false, hp: enemy.hp, dmg, isCrit };
@@ -6159,7 +6230,7 @@ class Room {
       // alone reads every later kill of that spawn as a repeat of the first.
       // The reward path keys its idempotency on it, and without this a player
       // farming one spawn was paid exactly once, ever.
-      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, spotElite: !!enemy.spotElite, throne: !!(this._dungeon && this._dungeon.throne) };
+      return { killed: true, at: now, xp: enemy.xp, gold: g, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color, isBoss: !!enemy.isBoss, bossLair: !!enemy.bossLair, guildBoss: enemy.guildBoss || null, mirror: enemy.mirror || null, eid: enemy.eid, rlvl: enemy.rlvl || 0, arm: enemy.arm, lane: enemy.lane, respawnAt, farmZone: !!enemy.farmZone, farmHigh: !!enemy.farmHigh, farmZone2: !!enemy.farmZone2, xpDungeon: !!enemy.xpDungeon, eliteSeason: !!enemy.eliteSeason, openWorld: !!enemy.openWorld, abyss: !!enemy.abyss, spot: enemy.spot, dungeon: !!enemy.dungeon, dungeonBoss: !!enemy.dungeonBoss, epicBoss: !!enemy.epicBoss, dungeonClass: enemy.dungeonClass, elite: !!enemy.elite, spotElite: !!enemy.spotElite, throne: !!(this._dungeon && this._dungeon.throne) };
     }
     if (enemy.raceBoss) return { killed: false, hp: enemy.hp, dmg, isCrit, raceBoss: true };
     return { killed: false, hp: enemy.hp, dmg, isCrit };

@@ -39,7 +39,7 @@ const {
   FARM2_DAILY_MINUTES, WORLD_BOSS_DAYS_MSK, WORLD_BOSS_HOURS_MSK,
   EVENT_NOTIFY_BEFORE_MS, nextEventStartAt,
   FEAR_MAX_WAVE, COOP_STAGE_LEVELS, FARM2_ENTRY_LEVEL, FARM2_PARTY_SIZE,
-  BOSS_LAIR_DAILY_KILLS, TOURNAMENT_SIZE, MSK_OFFSET_H, XPD_DAILY_ATTEMPTS,
+  BOSS_LAIR_DAILY_KILLS, TOURNAMENT_SIZE, MSK_OFFSET_H, XPD_DAILY_ATTEMPTS, MIRROR_DAILY_ATTEMPTS,
 } = require('../shared/definitions');
 
 // telegram-id → player_id, с памятью на процесс. Пара «id в базе — id в
@@ -61,6 +61,7 @@ const createGuildBoss = require('./game/guildboss');
 const createCoop = require('./game/coop');
 const createFarm2 = require('./game/farm2');
 const createXpDungeon = require('./game/xpdungeon');
+const createMirror = require('./game/mirror');
 const createGuildWar = require('./game/guildwar');
 const createTournament = require('./game/tournament');
 
@@ -83,6 +84,8 @@ function capOf(mode) {
     case 'bosslair': return BOSS_LAIR_DAILY_KILLS;
     // Подземелье опыта — вход в день (handlers2/xpdungeon.js).
     case 'xpd':    return XPD_DAILY_ATTEMPTS;
+    // Зеркальный зал — вход в день у каждого из группы (handlers2/mirror.js).
+    case 'mirror': return MIRROR_DAILY_ATTEMPTS;
     default:       return 0;
   }
 }
@@ -560,6 +563,8 @@ function init(io) {
   modes._socketTid = socketTid;
   // Подземелье опыта — пятёрка на 5 минут (server/game/xpdungeon.js).
   Object.assign(modes, createXpDungeon(shared));
+  // Зеркальный зал — группа против своих отражений (server/game/mirror.js).
+  Object.assign(modes, createMirror(shared));
 
   // ── the two cross-mode predicates ───────────────────────────────────────
   // Every mode has its own freeze window and its own idea of what elimination
@@ -819,6 +824,7 @@ function init(io) {
     if (!Number.isFinite(oldFloor)) return;
     try {
       if (oldFloor === FLOOR_IDS.fear) {
+        if (modes._mirLeftFloor && modes._mirLeftFloor(socketId)) return;
         const run = modes._fearReleaseRun(socketId);
         // A Boss Lair run walked out of: nothing was spent (only a kill
         // counts), the client just has to stop showing the fight.
@@ -940,7 +946,11 @@ function init(io) {
 
     // Fear and co-op kills still pay through the ordinary reward path — these
     // only advance the run, so neither gates the rest of the handler.
-    if (result.guildBoss) {
+    // Зеркальный зал: раунды считает тик server/game/mirror.js — убитая
+    // копия только убывает из mirrorAlive. В Страх она не идёт.
+    if (result.mirror) {
+      // nothing: mirror.js
+    } else if (result.guildBoss) {
       modes._gbTrackKill(socketId, result)
         .catch(err => ops.alertError('modes.guildBoss', 'Ошибка награды гильдийского босса', err));
     } else if (result.arm === 'fear') modes._fearTrackKill(socketId, result);

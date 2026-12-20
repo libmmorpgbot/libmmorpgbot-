@@ -2558,6 +2558,30 @@ const XPD_RESPAWN_S = 4;
 const XPD_DURATION_S = 10 * 60;
 const XPD_DAILY_ATTEMPTS = 1;
 
+// ── Зеркальный зал ───────────────────────────────────────────────────────
+// Событие из «Событий»: группа (или один игрок) входит в закрытый зал и
+// бьётся с отражениями самих себя — на каждого живого участника по копии его
+// класса и его текущих характеристик (server/game/mirror.js). Раундов
+// MIRROR_ROUNDS.length, каждый сильнее: множитель к атаке/здоровью копии.
+// Копия раз в MIRROR_SKILL_EVERY_MS бьёт навыком ×MIRROR_SKILL_MULT.
+// Урон копии по игроку считается по формуле PvP (доля защиты), а не
+// вычитанием — иначе защита игрока гасила бы его же атаку в ноль.
+// Награда — каждому живому в зале за каждый пройденный раунд.
+// Погибший выходит в город; погибли все или вышло время — забег окончен.
+const MIRROR_ENTRY_LEVEL = 40;
+const MIRROR_DAILY_ATTEMPTS = 1;
+const MIRROR_TIME_LIMIT_S = 6 * 60;
+const MIRROR_ROUND_PAUSE_MS = 4000;
+const MIRROR_SKILL_EVERY_MS = 8000;
+const MIRROR_SKILL_MULT = 2.5;
+// def — доля защиты оригинала: монстра бьют вычитанием (atk − def), и полная
+// защита сделала бы копию неуязвимой для своего же хозяина.
+const MIRROR_ROUNDS = [
+  { atk: 0.6, hp: 1.5, def: 0.25, reward: [{ id: 'norm_stone', qty: 3 }, { id: 'star_shard', qty: 20 }] },
+  { atk: 0.8, hp: 2.5, def: 0.3,  reward: [{ id: 'bless_stone', qty: 1 }, { id: 'star_shard', qty: 40 }] },
+  { atk: 1.0, hp: 4.0, def: 0.35, reward: [{ id: 'bless_stone', qty: 2 }, { id: 'star_shard', qty: 80 }] },
+];
+
 // Kill-loot rolls (_rollFarm2Loot, server/index.js) — flat 0-1 chances, one
 // independent roll per kind per kill, same convention as FARM_SHARD_CHANCE/
 // FARM_EPIC_RECIPE_CHANCE above. Liberty is not part of this table — it is
@@ -6799,6 +6823,7 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
   FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_STAT_MULT, FARM2_SEASON_DAILY_MINUTES,
   XPD_PARTY_SIZE, XPD_MOB_LEVEL, XPD_ENTRY_LEVEL, XPD_XP_PER_KILL, XPD_MOBS, XPD_RESPAWN_S, XPD_DURATION_S, XPD_DAILY_ATTEMPTS,
+  MIRROR_ENTRY_LEVEL, MIRROR_DAILY_ATTEMPTS, MIRROR_TIME_LIMIT_S, MIRROR_ROUND_PAUSE_MS, MIRROR_SKILL_EVERY_MS, MIRROR_SKILL_MULT, MIRROR_ROUNDS,
   ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, ABYSS_GEAR_RARITY_SWAP,
   WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_LIBERTY_CHANCE,
   WORLD_BOSS_HP_MULT, WORLD_BOSS_DROP_MULT, WORLD_W, WORLD_H, WORLD_SPAWN, WORLD_TIERS, WORLD_SPOTS, WORLD_BOSS_SPOT,

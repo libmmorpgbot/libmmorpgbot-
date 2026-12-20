@@ -10884,6 +10884,8 @@ const _EVT_META = {
   farm2s:     { color: '#ffcf56', art: 'farm2',    title: 'farm2sTab',    sub: 'eventSubFarm2s',     sched: 'eventSchedFarm2s' },
   // Подземелье опыта — пятёрка на 5 минут (server/game/xpdungeon.js).
   xpd:        { color: '#9be37a', art: 'fear',     title: 'xpdTab',       sub: 'eventSubXpd',        sched: 'eventSchedXpd' },
+  // Зеркальный зал — группа против своих отражений (server/game/mirror.js).
+  mirror:     { color: '#b9c7ff', art: 'fear',     title: 'mirrorTab',    sub: 'eventSubMirror',     sched: 'eventSchedFear' },
   boss:       { color: '#ffd18a', art: 'boss',     title: 'worldBossTab', sub: 'eventSubBoss',       sched: 'eventSchedBoss' },
   guildWar:   { color: '#8a5cf6', art: 'guildWar', title: 'guildWarTab',  sub: 'eventSubGuildWar',   sched: 'eventSchedGuildWar' },
   // No dedicated art yet — battle.jpg stands in until tournament.jpg exists.
@@ -10891,7 +10893,7 @@ const _EVT_META = {
   // «Снеговики» — каждый день в 16:00 МСК (server/game/snowrush.js).
   snowRush:   { color: '#7fd4ff', art: 'snowRush', title: 'snowRushTitle', sub: 'eventSubSnowRush',   sched: 'eventSchedSnowRush' },
 };
-const _EVT_ORDER = ['snowRush', 'xpd', 'a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
+const _EVT_ORDER = ['snowRush', 'mirror', 'xpd', 'a3', 'race10', 'fear', 'bossLair', 'coop', 'farm2', 'farm2s', 'boss', 'guildWar', 'tournament'];
 
 function _evtModel(tab) {
   return tab === 'boss'       ? _worldBossModel()
@@ -10902,6 +10904,7 @@ function _evtModel(tab) {
        : tab === 'farm2'      ? _farm2Model()
        : tab === 'farm2s'     ? _farm2SeasonModel()
        : tab === 'xpd'        ? _xpdModel()
+       : tab === 'mirror'     ? _mirrorModel()
        : tab === 'guildWar'   ? _guildWarModel()
        : tab === 'tournament' ? _tournamentModel()
        : tab === 'snowRush'   ? _snowRushModel()
@@ -11041,6 +11044,7 @@ function openEventsPanel() {
   if (typeof netCoopSync === 'function') netCoopSync();
   if (typeof netFarm2Sync === 'function') netFarm2Sync();
   if (typeof netXpdSync === 'function') netXpdSync();
+  if (typeof netMirrorSync === 'function') netMirrorSync();
   if (typeof netTournamentSync === 'function') netTournamentSync();
   if (typeof socket !== 'undefined' && socket && socket.connected) socket.emit('snowRushStatus');
   showEventsList();
@@ -12071,6 +12075,87 @@ function drawXpdHud() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = `bold ${hudF(13)}px ${F}`; ctx.fillStyle = '#eaffdf';
   ctx.fillText(`⚔ ${t('xpdTab')} · ${_srFmt(left)}`, x + w / 2, y + h / 2, w - hud(8));
+  ctx.restore();
+}
+
+// ── Зеркальный зал ───────────────────────────────────────────────────────────
+// Без лобби: входит текущая группа целиком (или один). В забеге — раунд и таймер.
+function _mirLeftMs() { return Math.max(0, (_mirEndsAt || 0) - (Date.now() + (_mirSkew || 0))); }
+function _mirRewardsHTML(st) {
+  const rows = (st.rounds || []).map((r, i) => {
+    const items = (r.reward || []).map(it => {
+      const def = (typeof CRAFT_MATS !== 'undefined' ? CRAFT_MATS : []).find(m => m.id === it.id);
+      return `${def ? def.name : it.id} ×${it.qty}`;
+    }).join(', ');
+    return `<li>${tVars('mirrorRewardRowFmt', { n: i + 1, a: Math.round(r.atk * 100), h: Math.round(r.hp * 100) })}: ${items}</li>`;
+  });
+  return rows.length ? `<ol class="evp-steps">${rows.join('')}</ol>` : '';
+}
+function _mirrorModel() {
+  const st = (typeof _mirState !== 'undefined' && _mirState) || { entryLevel: 40, maxAttempts: 1, attemptsLeft: null, timeLimitS: 360, rounds: [] };
+  const inRun = typeof _mirInRun !== 'undefined' && _mirInRun;
+  const tooLow = !inRun && _evtLvl() < st.entryLevel;
+  const spent = _evtKnown(st.attemptsLeft) && st.attemptsLeft <= 0;
+  const mins = Math.round((st.timeLimitS || 360) / 60);
+  const size = Math.max(1, st.groupSize || 1);
+  const aStat = note => _evtAttemptsStat(st, note);
+  let pill, stat, action;
+  if (inRun) {
+    pill = _evtPill('mine', t('evtPillInMatch'));
+    stat = { label: tVars('mirrorRoundFmt', { n: _mirRound || 0, max: _mirMaxRound }), value: _srFmt(_mirLeftMs()), text: true };
+    action = _evtBtn(t('mirrorLeaveBtn'), 'netMirrorLeave()');
+  } else if (tooLow) {
+    pill = _evtPill('off', tVars('evtPillLvlFmt', { n: st.entryLevel }));
+    stat = aStat(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
+    action = _evtBtn(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
+  } else if (spent) {
+    pill = _evtPill('off', t('evtPillNoAttempts'));
+    stat = aStat(t('evtNoteTomorrow'));
+    action = _evtBtn(t('xpdNoAttemptLbl'));
+  } else {
+    pill = _evtPill('open', t('evtPillReady'));
+    stat = aStat(size > 1 ? tVars('mirrorGroupNoteFmt', { n: size }) : t('mirrorSoloNote'));
+    action = _evtBtn(size > 1 ? tVars('mirrorEnterGroupFmt', { n: size }) : t('mirrorEnterBtn'), 'netMirrorStart()');
+  }
+  return {
+    pill, stat, action,
+    facts: [
+      [t('evtFactLevel'), `${st.entryLevel}+`],
+      [t('evtFactWhen'), t('eventSchedFear')],
+      [t('evtFactPlayers'), '1–5'],
+      [t('evtFactLimit'), tVars('xpdMinutesFmt', { n: mins })],
+      _evtAttemptsFact(st),
+    ],
+    rules: [
+      tVars('mirrorRule1', { n: st.entryLevel }),
+      t('mirrorRule2'),
+      tVars('mirrorRule3', { n: (st.rounds || []).length || 3, m: mins }),
+      t('mirrorRule4'),
+      t('mirrorRule5'),
+    ],
+    rewards: _mirRewardsHTML(st),
+  };
+}
+function onMirrorState() {
+  if (_eventsPanelOpen() && _eventTab === 'mirror') _renderEventsBody();
+}
+// Плашка «Раунд n/3 · таймер» сверху, пока идёт забег.
+function drawMirrorHud() {
+  if (typeof _mirInRun === 'undefined' || !_mirInRun || !player || !player.type) return;
+  const left = _mirLeftMs();
+  const F = 'system-ui, -apple-system, Arial';
+  const w = hud(230), h = hud(34);
+  // Ниже рамки цели — в зале цель выбрана почти всегда.
+  const x = (W - w) / 2, y = hud(166);
+  ctx.save();
+  ctx.fillStyle = 'rgba(18,20,40,.86)';
+  roundRect(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = left < 30000 ? 'rgba(255,140,120,.85)' : 'rgba(185,199,255,.75)'; ctx.lineWidth = 1.5;
+  roundRect(ctx, x, y, w, h, 10); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${hudF(13)}px ${F}`; ctx.fillStyle = '#eef1ff';
+  const r = _mirRound ? tVars('mirrorRoundFmt', { n: _mirRound, max: _mirMaxRound }) : t('mirrorGetReady');
+  ctx.fillText(`🪞 ${r} · ${_srFmt(left)}`, x + w / 2, y + h / 2, w - hud(8));
   ctx.restore();
 }
 

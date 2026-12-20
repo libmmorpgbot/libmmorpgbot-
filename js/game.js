@@ -1914,6 +1914,7 @@ function _renderUI() {
   if (typeof drawEventExitButton === 'function') drawEventExitButton();
   if (typeof drawSnowRushHud === 'function') drawSnowRushHud();
   if (typeof drawXpdHud === 'function') drawXpdHud();
+  if (typeof drawMirrorHud === 'function') drawMirrorHud();
   drawBuffStrip();
   drawPartyButton();
   drawPartyHUD();

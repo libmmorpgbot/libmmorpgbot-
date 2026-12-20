@@ -2773,9 +2773,74 @@ function _snowmanOverlay(e, g, lbl, tm, K, base, barY, ringG) {
   lbl.x = 0; lbl.y = by - 6;
 }
 
+// Зеркальный зал: копия игрока (eid 'mirror_<класс>', server/game/mirror.js)
+// рисуется спрайтом своего класса, чуть прозрачной и с голубым отливом, —
+// как отражение. Полоса здоровья и подпись — как у элитного монстра.
+function _updateMirrorObj(e, obj, dt) {
+  const { ct, spr, gfx, lbl, aura } = obj;
+  ct.x = e.x; ct.y = e.y;
+  if (obj.pmSpr) obj.pmSpr.visible = false;
+  if (aura && aura.visible) { aura.clear(); aura.visible = false; }
+  const cls = e.eid.slice(7);
+  const def = typeof SPRITE_DEF !== 'undefined' ? SPRITE_DEF[cls] : null;
+  // Направление — по движению, в ударе и стоя — к своему игроку.
+  const mx = e.x - (e._mirPx ?? e.x), my = e.y - (e._mirPy ?? e.y);
+  e._mirPx = e.x; e._mirPy = e.y;
+  const moving = Math.abs(mx) + Math.abs(my) > 0.3;
+  let vx = mx, vy = my;
+  if (!moving && player) { vx = player.x - e.x; vy = player.y - e.y; }
+  if (moving || (e.atkAnimTimer || 0) > 0) e._mirDir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'front' : 'back');
+  const dir = e._mirDir || 'front';
+  const want = e.hp <= 0 ? 'front-idle' : (e.atkAnimTimer || 0) > 0 ? `${dir}-attack` : moving ? `${dir}-run` : `${dir}-idle`;
+  if (e._mirKey !== want) { e._mirKey = want; e._mirT = 0; }
+  e._mirT = (e._mirT || 0) + dt;
+  const got = def ? _fallbackTextures(_playerTextures, typeof loadSpriteSheet === 'function' ? loadSpriteSheet : null, cls, want) : null;
+  let dh = _PLAYER_DISPLAY_H;
+  if (got && def) {
+    const ad = def.anims[got.key] || {};
+    const n = ad.n || 1;
+    const fi = ad.loop === false ? Math.min(n - 1, Math.floor(e._mirT * (ad.fps || 10)))
+      : Math.floor(e._mirT * (ad.fps || 10)) % n;
+    const img = spriteCache[cls]?.[got.key];
+    const fw = img?.frameW || def.frameW || 64, fh = img?.frameH || def.frameH || 64;
+    dh = _PLAYER_DISPLAY_H * (def.dispScale || 1);
+    const dw = dh * fw / fh;
+    _setTexSize(spr, got.tex[fi] || got.tex[0] || PIXI.Texture.WHITE, dw, dh);
+    spr.x = -dw / 2; spr.y = -dh * 0.62;
+    spr.tint = (e.hurtTimer || 0) > 0 ? 0xff6666 : 0xc8d6ff;
+    spr.alpha = e.hp > 0 ? 0.82 : 0.35;
+    spr.visible = true;
+  } else spr.visible = false;
+  gfx.clear();
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
+  if (e.hp > 0) {
+    gfx.lineStyle(2, 0xb9c7ff, 0.35 + 0.35 * pulse);
+    gfx.drawEllipse(0, 6, 22, 8);
+    gfx.lineStyle(0);
+  }
+  if (e.id === targetId && !targetIsPlayer) {
+    gfx.lineStyle(2.5, 0xff3c3c, 0.65 + 0.35 * pulse);
+    gfx.drawEllipse(0, 6, 28, 11);
+    gfx.lineStyle(0);
+  }
+  if (e.hp <= 0) { if (lbl.text) lbl.text = ''; return; }
+  const bw = 60, by = -dh * 0.62 - 6;
+  gfx.beginFill(0x10142a, 0.85); gfx.drawRect(-bw / 2 - 1, by - 1, bw + 2, 7); gfx.endFill();
+  const pct = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1)));
+  gfx.beginFill(0x9fb4ff); gfx.drawRect(-bw / 2, by, bw * pct, 5); gfx.endFill();
+  const who = String(e.name || '').replace(/^Отражение\s*/, '');
+  const txt = typeof tVars === 'function' ? tVars('mirrorCopyFmt', { name: who }) : (e.name || '');
+  if (lbl.text !== txt) lbl.text = txt;
+  lbl.style.fill = '#c9d4ff';
+  lbl.style.fontSize = 14; lbl.style.strokeThickness = 4;
+  lbl.x = 0; lbl.y = by - 4;
+  if (obj.warn) obj.warn.visible = false;
+}
+
 function _updateEnemyObj(e, obj, dt, pulse, bossGlow) {
   if (e.eid === 'guildwar_tower') { _updateGwTowerObj(e, obj, performance.now()); return; }
   if (e.eid === 'snowman') { _updateSnowmanObj(e, obj, performance.now()); return; }
+  if (typeof e.eid === 'string' && e.eid.startsWith('mirror_')) { _updateMirrorObj(e, obj, dt); return; }
   const { ct, spr, gfx } = obj;
   ct.x = e.x; ct.y = e.y;
 
@@ -2977,7 +3042,7 @@ function _updateEnemies(dt, pulse, bossGlow) {
     if (!_isOnScreen(e.x, e.y)) return;
     if (visIds && !e.isBoss && !e.elite && e.eid !== 'guildwar_tower' && !visIds.has(e.id)) return;
     // Lazy-load sprites on first encounter (mirrors old drawEnemySprite behaviour)
-    if (!enemySpriteCache[e.eid]) loadEnemySprites(e.eid);
+    if (!enemySpriteCache[e.eid] && !String(e.eid).startsWith('mirror_')) loadEnemySprites(e.eid);
     _seen('e|' + e.eid);
     _visEnm++;
     const obj = _getEnemy(e.id);

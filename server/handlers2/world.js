@@ -546,6 +546,8 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // Босс Логова: только его фиксированная награда (две заточки и
     // осколки, server/game/fear.js) — ни таблицы зоны, ни боссовых сундуков.
     if (result.bossLair) return out;
+    // Зеркальный зал: копии ничего не роняют — награда за раунд (mirror.js).
+    if (result.mirror) return out;
 
     // Таблица той зоны, где убит монстр. Функцией, а не одним вызовом: бонус
     // к дропу ниже бросает её же второй раз.
@@ -902,7 +904,7 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // `result.gram` was emitted to the client while nothing set it.
     // Элитный монстр сезонного крыла — фиксированные ELITE_MOB_GRAM убийце,
     // хотя обычные монстры фарм-зон GRAM не дают.
-    const myGram = result.elite ? (ELITE_MOB_GRAM || 0)
+    const myGram = result.mirror ? 0 : result.elite ? (ELITE_MOB_GRAM || 0)
       : (result.farmZone || result.farmHigh || result.farmZone2 || result.xpDungeon || result.openWorld || result.dungeon || result.arm === 'coop') ? 0
       : (rand() < (GRAM_DROP_CHANCE || 0) ? (result.rlvl || 1) * (GRAM_PER_LEVEL || 0) : 0);
 

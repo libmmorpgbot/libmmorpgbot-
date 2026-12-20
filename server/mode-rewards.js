@@ -188,6 +188,7 @@ function attach(socket, s) {
     return null;
   };
   attachBossLair(socket, s, pid);
+  attachMirror(socket, s, pid);
 
   // ── season points for entering and for winning ───────────────────────────
   // The two closures arena3.js and death-battle.js call through
@@ -350,6 +351,34 @@ function attachBossLair(socket, s, pid) {
         return { counted: true, items: g.given, missed: g.missed, killsLeft: took.left, maxKilled };
       });
     } catch (err) { return _report('bosslair', err, id); }
+  };
+}
+
+// Зеркальный зал: награда раунда (MIRROR_ROUNDS[i].reward) — каждому живому
+// в зале, когда пала последняя копия (server/game/mirror.js). Раунд — один
+// раз за забег: runId+раунд в _paid, повторный вызов ничего не даст.
+function attachMirror(socket, s, pid) {
+  const _paid = new Set();
+  socket.data._grantMirrorReward = async (roundIdx, runId) => {
+    const id = pid();
+    const { MIRROR_ROUNDS } = require('../shared/definitions');
+    const row = MIRROR_ROUNDS[roundIdx];
+    if (!id || !row) return null;
+    const key = `${runId}:${roundIdx}`;
+    if (_paid.has(key)) return null;
+    _paid.add(key);
+    try {
+      return await payTx(id, async (t) => {
+        const list = row.reward.map(it => {
+          const def = CRAFT_MATS.find(m => m.id === it.id);
+          return { ...it, name: def ? def.name : it.id, img: def ? def.img : null };
+        });
+        const g = await grantItems(t, id, list);
+        if (g.given.length) await s.pushItems(t);
+        _recordPayout(id, 'mirror', { round: roundIdx + 1, ...g });
+        return { items: g.given, missed: g.missed };
+      });
+    } catch (err) { return _report('mirror', err, id); }
   };
 }
 

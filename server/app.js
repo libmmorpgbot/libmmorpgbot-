@@ -1499,6 +1499,8 @@ io.on('connection', (socket) => {
   require('./handlers2/farm2season').register(s, safeOn, deps);
   // Подземелье опыта — группа из пяти через «События».
   require('./handlers2/xpdungeon')(s, safeOn, deps);
+  // Зеркальный зал — группа против своих отражений.
+  require('./handlers2/mirror')(s, safeOn, deps);
   require('./handlers2/trial')(s, safeOn, deps);
   require('./handlers2/offline')(s, safeOn, deps);
   require('./handlers2/skins')(s, safeOn, deps);
@@ -1590,6 +1592,7 @@ io.on('connection', (socket) => {
         if (m._coopGroupDropOnDisconnect) m._coopGroupDropOnDisconnect(socket.id);
         if (m._farm2GroupDropOnDisconnect) m._farm2GroupDropOnDisconnect(socket.id);
         if (m._xpdOnDisconnect) m._xpdOnDisconnect(socket.id);
+        if (m._mirOnDisconnect) m._mirOnDisconnect(socket.id);
       } catch (err) {
         console.error('[disconnect:modes]', err);
       }

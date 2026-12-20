@@ -5347,6 +5347,7 @@ function _initEventBossHandlers(s) {
   _initCoopHandlers(s);
   _initFarm2Handlers(s);
   _initXpdHandlers(s);
+  _initMirrorHandlers(s);
   _initGuildWarHandlers(s);
 }
 
@@ -6137,6 +6138,78 @@ function netFarm2GroupStart()  { if (socket?.connected) socket.emit('farm2GroupS
 // ── Подземелье опыта (server/handlers2/xpdungeon.js) ─────────────────────────
 function netXpdSync()        { if (socket?.connected) socket.emit('xpdSync'); }
 function netXpdReturn()      { if (socket?.connected) socket.emit('xpdReturn'); }
+function netMirrorSync()     { if (socket?.connected) socket.emit('mirrorSync'); }
+function netMirrorStart()    { if (socket?.connected) socket.emit('mirrorStart'); }
+function netMirrorLeave()    { if (socket?.connected) socket.emit('mirrorLeave'); }
+
+// ── Зеркальный зал ───────────────────────────────────────────────────────
+function _mirApplyRun(st) {
+  if (!st) return;
+  if (st.round != null) _mirRound = Math.max(0, st.round);
+  if (st.maxRound) _mirMaxRound = st.maxRound;
+  if (st.endsAt) _mirEndsAt = st.endsAt;
+  if (Number.isFinite(st.now)) _mirSkew = st.now - Date.now();
+  if (st.fighting != null) _mirFighting = !!st.fighting;
+}
+function _mirItemsText(items) {
+  return (items || []).map(it => `${it.name || it.id} ×${it.qty}`).join(', ');
+}
+function _initMirrorHandlers(s) {
+  s.on('mirrorState', (st = {}) => {
+    _mirState = { ..._mirState, ...st };
+    _mirInRun = !!st.inRun;
+    if (st.inRun) _mirApplyRun(st);
+    if (typeof onMirrorState === 'function') onMirrorState();
+  });
+  s.on('mirrorError', ({ msg } = {}) => {
+    if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
+  });
+  s.on('mirrorStarted', (st = {}) => {
+    if (!player) return;
+    _mirInRun = true;
+    _mirApplyRun(st);
+    _mirRound = 0;
+    _mirFighting = false;
+    if (st.attemptsLeft != null) _mirState = { ..._mirState, attemptsLeft: st.attemptsLeft };
+    if (st.hp) player.hp = st.hp;
+    if (typeof _teleportTo === 'function') _teleportTo(st.x, st.y, t('mirrorTab'));
+    else { player.x = st.x; player.y = st.y; }
+    if (typeof closeEventsPanel === 'function') closeEventsPanel();
+    if (typeof showEventBossBanner === 'function') showEventBossBanner(t('mirrorStartMsg'), '#b9c7ff');
+    if (typeof onMirrorState === 'function') onMirrorState();
+  });
+  s.on('mirrorRound', (st = {}) => {
+    _mirApplyRun(st);
+    _mirFighting = true;
+    if (typeof showEventBossBanner === 'function') {
+      showEventBossBanner(tVars('mirrorRoundFmt', { n: st.round, max: st.maxRound }), '#b9c7ff');
+    }
+    if (typeof Sound !== 'undefined' && Sound.bossSpawn) Sound.bossSpawn();
+  });
+  s.on('mirrorCleared', ({ round, maxRound, last } = {}) => {
+    _mirFighting = false;
+    if (typeof showEventBossBanner === 'function') {
+      showEventBossBanner(last ? t('mirrorAllClearedMsg') : tVars('mirrorClearedFmt', { n: round, max: maxRound }), '#9be37a');
+    }
+  });
+  s.on('mirrorReward', ({ items, missed } = {}) => {
+    if (items && items.length && typeof _marketToast === 'function') _marketToast(`${t('mirrorRewardLbl')}: ${_mirItemsText(items)}`, 'ok');
+    if (missed && missed.length && typeof _marketToast === 'function') _marketToast(t('mirrorBagFullMsg'), 'err');
+  });
+  s.on('mirrorFinished', ({ reason, cleared, maxRound, rewards, x, y } = {}) => {
+    _mirInRun = false;
+    _mirFighting = false;
+    _mirEndsAt = 0;
+    if (player && Number.isFinite(x) && Number.isFinite(y) && typeof _teleportTo === 'function') _teleportTo(x, y);
+    const key = reason === 'cleared' ? 'mirrorEndCleared' : reason === 'time' ? 'mirrorEndTime'
+      : reason === 'dead' ? 'mirrorEndDead' : reason === 'wiped' ? 'mirrorEndWiped' : 'mirrorEndLeft';
+    const got = rewards && rewards.length ? ` · ${_mirItemsText(rewards)}` : '';
+    if (typeof _marketToast === 'function') {
+      _marketToast(`${tVars(key, { n: cleared || 0, max: maxRound || _mirMaxRound })}${got}`, reason === 'cleared' ? 'ok' : 'err');
+    }
+    netMirrorSync();
+  });
+}
 function netXpdGroupCreate() { if (socket?.connected) socket.emit('xpdGroupCreate'); }
 function netXpdGroupJoin(leaderId) { if (socket?.connected) socket.emit('xpdGroupJoin', { leaderId }); }
 function netXpdGroupKick(memberId) { if (socket?.connected) socket.emit('xpdGroupKick', { memberId }); }
