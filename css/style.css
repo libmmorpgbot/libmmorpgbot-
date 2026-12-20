@@ -6781,3 +6781,6 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 .tl-svg .tl-mid { font-size:15px; font-weight:800; fill:#f3d9a0; text-anchor:middle; }
 .tl-svg .tl-pulse { animation:tlPulse 1.6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
 @keyframes tlPulse { 0%,100% { opacity:0.25; transform:scale(0.92); } 50% { opacity:1; transform:scale(1.12); } }
+.tl-svg .tl-img { image-rendering:pixelated; }
+.tl-svg .tl-img.dim { opacity:0.7; }
+.tl-svg .tl-img.off { opacity:0.3; filter:grayscale(1); }

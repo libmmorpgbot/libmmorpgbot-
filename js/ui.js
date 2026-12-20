@@ -2721,7 +2721,7 @@ function updateTalentUI() {
     else if (why === 'locked') btn = `<button class="skill-upg-btn disabled">🔒 ${tVars('talentLockedFmt', { n: talentTierNeed(nd.tier) })}</button>`;
     else btn = `<button class="skill-upg-btn${points < 1 ? ' disabled' : ''}" onclick="talentLearnSel()"><img src="/images/material/talent_point.png" width="16" height="16" style="image-rendering:pixelated;vertical-align:-3px"> ${tVars('talentLearnBtnFmt', { n: points })}</button>`;
     detail = `<div class="tl-detail">
-      <div class="tl-detail-name">${nd.keystone ? '★ ' + _talentName(nd.name) : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
+      <div class="tl-detail-name"><img src="${_talentImg(nd, info.branch)}" width="26" height="26" style="image-rendering:pixelated;vertical-align:-7px;margin-right:4px">${nd.keystone ? _talentName(nd.name) : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
       ${nd.keystone ? `<div class="tl-detail-row">${t('talentKeystoneLbl')}: ${_talentEffectText(nd, 1)}</div>`
         : `<div class="tl-detail-row">${t('talentNowLbl')}: ${now}${next ? ` <span class="sk-bonus-next">→ ${next}</span>` : ''}</div>`}
       ${btn}
@@ -2740,7 +2740,7 @@ function updateTalentUI() {
       <button class="tl-zoom" onclick="_talentToggleZoom()">🔍 ${t(_talentZoom === 2 ? 'talentZoomOut' : 'talentZoomIn')}</button>
     </div>
     ${detail}
-    <button class="skill-upg-btn tl-reset${scrolls < 1 || spent < 1 ? ' disabled' : ''}" onclick="talentResetAsk()">📜 ${tVars('talentResetBtnFmt', { n: scrolls })}</button>
+    <button class="skill-upg-btn tl-reset${scrolls < 1 || spent < 1 ? ' disabled' : ''}" onclick="talentResetAsk()"><img src="/images/material/talent_reset_scroll.png" width="18" height="18" style="image-rendering:pixelated;vertical-align:-4px"> ${tVars('talentResetBtnFmt', { n: scrolls })}</button>
   `;
   const sc = document.getElementById('tl-scroll');
   if (sc) {
@@ -2768,6 +2768,11 @@ const _TL_ICON = {
   moveSpeedPct: 'run', critPowerFlat: 'crosshair', cdrPct: 'hourglass', hpRegenFlat: 'hpPlus',
 };
 const _TL_KS_ICON = { fury: 'flame', guard: 'castle', storm: 'wind' };
+// Пиксельные иконки узлов (images/talents/*.png) — из набора «496 pixel art
+// icons for medieval/fantasy RPG», Henrique Lazarini (7Soul1), CC0.
+function _talentImg(nd, branch) {
+  return `/images/talents/${nd.keystone ? 'ks_' + branch : nd.stat}.png`;
+}
 
 function _tlPolar(branch, tier, col) {
   const r = _tlR(tier);
@@ -2839,7 +2844,7 @@ function _talentCircleSVG(tree, tl, cls, points) {
       const R = nd.keystone ? 19 : 13;
       const fill = r > 0 ? color : '#1d1420';
       const stroke = locked ? '#3d2d40' : (r > 0 ? '#f3d9a0' : color);
-      const ic = nd.keystone ? _TL_KS_ICON[b.id] : _TL_ICON[nd.stat];
+      const ic = _talentImg(nd, b.id);
       const icColor = r > 0 ? '#fff6e0' : (locked ? '#5b4a5e' : '#d9c9b0');
       let g = `<g class="tl-n${ready ? ' ready' : ''}" onclick="_talentSelect('${nd.id}')" style="cursor:pointer">`;
       g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 5}" fill="transparent"/>`;
@@ -2856,7 +2861,10 @@ function _talentCircleSVG(tree, tl, cls, points) {
         const C = 2 * Math.PI * (R + 2.5);
         g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2.5}" fill="none" stroke="#f3d9a0" stroke-width="2" stroke-dasharray="${(C * r / nd.max).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${p.x.toFixed(1)} ${p.y.toFixed(1)})"/>`;
       }
-      g += _tlIcon(ic, p.x, p.y, nd.keystone ? 20 : 14, icColor);
+      // Пиксельная иконка узла: у закрытого — тусклая и серая, у открытого,
+      // но не изученного — приглушённая, у изученного — в полную силу.
+      const isz = nd.keystone ? 30 : 21;
+      g += `<image href="${ic}" x="${(p.x - isz / 2).toFixed(1)}" y="${(p.y - isz / 2).toFixed(1)}" width="${isz}" height="${isz}" class="tl-img${locked ? ' off' : (r > 0 ? '' : ' dim')}" pointer-events="none"/>`;
       if (!nd.keystone) g += `<text x="${(p.x + R * 0.75).toFixed(1)}" y="${(p.y + R + 1).toFixed(1)}" class="tl-rk${r >= nd.max ? ' full' : ''}">${locked ? '' : r}</text>`;
       g += '</g>';
       nodes.push(g);
