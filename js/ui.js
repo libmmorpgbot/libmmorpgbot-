@@ -2701,26 +2701,9 @@ function updateTalentUI() {
   const spent = talentSpent(tl, cls);
   if (_talentSel && !talentNode(_talentSel)) _talentSel = null;
 
-  const cols = tree.map(b => {
-    const bSpent = talentBranchSpent(tl, cls, b.id);
-    const nodes = b.nodes.map(nd => {
-      const r = tl[nd.id] || 0;
-      const need = talentTierNeed(nd.tier);
-      const open = r > 0 || talentCanLearn(tl, cls, nd.id) !== 'locked';
-      const full = r >= nd.max;
-      const sel = _talentSel === nd.id;
-      const cls2 = ['tl-node', nd.keystone ? 'ks' : '', open ? '' : 'locked', r > 0 ? 'has' : '', full ? 'full' : '', sel ? 'sel' : ''].join(' ');
-      const label = nd.keystone ? _talentName(nd.name) : _talentStatShort(nd.stat);
-      return `<div class="${cls2}" onclick="_talentSelect('${nd.id}')">
-        <div class="tl-node-name">${nd.keystone ? '★ ' : ''}${label}</div>
-        <div class="tl-node-rank">${open ? `${r}/${nd.max}` : `🔒 ${need}`}</div>
-      </div>`;
-    }).join('<div class="tl-link"></div>');
-    return `<div class="tl-col">
-      <div class="tl-col-hdr">${_talentName(b.name)}<span>${bSpent}</span></div>
-      ${nodes}
-    </div>`;
-  }).join('');
+  const circle = _talentCircleSVG(tree, tl, cls, points);
+  const legend = tree.map((b, bi) => `<div class="tl-leg" style="--c:${_TL_COLORS[b.id]}">
+      <i></i><b>${_talentName(b.name)}</b><span>${talentBranchSpent(tl, cls, b.id)}</span></div>`).join('');
 
   let detail = `<div class="tl-detail tl-hint">${t('talentPickHint')}</div>`;
   if (_talentSel) {
@@ -2748,10 +2731,123 @@ function updateTalentUI() {
       <span class="skill-upg-hint">${tVars('talentSpentFmt', { n: spent })}</span>
     </div>
     <div class="tl-rules">${tVars('talentRulesFmt', { lvl: TALENT_DROP_MIN_LEVEL, step: TALENT_TIER_STEP })}</div>
-    <div class="tl-tree">${cols}</div>
+    <div class="tl-legend">${legend}</div>
+    <div class="tl-circle">${circle}</div>
     ${detail}
     <button class="skill-upg-btn tl-reset${scrolls < 1 || spent < 1 ? ' disabled' : ''}" onclick="talentResetAsk()">📜 ${tVars('talentResetBtnFmt', { n: scrolls })}</button>
   `;
+}
+
+// ── круговое дерево ──
+// Центр — медальон с очками; ветки расходятся по 120° (ярость вверх, защита
+// влево-вниз, буря вправо-вниз). Ярус = кольцо, развилка = две дорожки по
+// обе стороны луча ветки. Связи — по соседним ярусам ветки с |Δcol| ≤ 1.
+const _TL_COLORS = { fury: '#e8553e', guard: '#4f9be8', storm: '#a774ef' };
+const _TL_ANGLE  = { fury: -90, guard: 150, storm: 30 };
+const _TL_RADIUS = [0, 56, 86, 114, 140, 162, 176];
+const _TL_ICON = {
+  atkPct: 'sword', defPct: 'shield', hpPct: 'heart', atkSpeedPct: 'lightning',
+  moveSpeedPct: 'run', critPowerFlat: 'crosshair', cdrPct: 'hourglass', hpRegenFlat: 'hpPlus',
+};
+const _TL_KS_ICON = { fury: 'flame', guard: 'castle', storm: 'wind' };
+
+function _tlPolar(branch, tier, col) {
+  const r = _TL_RADIUS[tier];
+  const a = _TL_ANGLE[branch] * Math.PI / 180 + (r ? col * 27 / r : 0);
+  return { x: r * Math.cos(a), y: r * Math.sin(a), r, a };
+}
+
+// Изогнутая связь: интерполяция в полярных координатах, так дорожки
+// развилки расходятся дугой, а не прямой.
+function _tlEdgePath(p, q) {
+  const pts = [];
+  for (let k = 0; k <= 8; k++) {
+    const u = k / 8, r = p.r + (q.r - p.r) * u, a = p.a + (q.a - p.a) * u;
+    pts.push(`${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`);
+  }
+  return 'M' + pts.join(' L');
+}
+
+function _tlIcon(name, x, y, size, color) {
+  const p = (typeof ICON_SVG !== 'undefined') && ICON_SVG[name];
+  if (!p) return '';
+  return `<svg x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="${color}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${p}</svg>`;
+}
+
+function _talentCircleSVG(tree, tl, cls, points) {
+  const defs = [`<radialGradient id="tlBg" cx="0" cy="0" r="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a1a33"/><stop offset="0.7" stop-color="#160e1b"/><stop offset="1" stop-color="#0d0910"/></radialGradient>
+    <filter id="tlGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`];
+  const back = [], edges = [], nodes = [];
+  back.push(`<circle r="199" fill="url(#tlBg)" stroke="#5a3d2a" stroke-width="2"/>`);
+  back.push(`<circle r="193" fill="none" stroke="#3a2a1f" stroke-width="1"/>`);
+  // Насечки по ободу.
+  for (let k = 0; k < 72; k++) {
+    const a = k * 5 * Math.PI / 180, r1 = k % 6 ? 195 : 191;
+    back.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${(198 * Math.cos(a)).toFixed(1)}" y2="${(198 * Math.sin(a)).toFixed(1)}" stroke="#6b4a30" stroke-width="1"/>`);
+  }
+  for (let t = 1; t < _TL_RADIUS.length; t++) back.push(`<circle r="${_TL_RADIUS[t]}" fill="none" stroke="#2e2133" stroke-width="1" stroke-dasharray="2 4"/>`);
+
+  for (const b of tree) {
+    const color = _TL_COLORS[b.id];
+    const base = _TL_ANGLE[b.id] * Math.PI / 180;
+    // Сектор ветки — лёгкая подсветка её цветом.
+    defs.push(`<radialGradient id="tlSec_${b.id}" cx="0" cy="0" r="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0.1" stop-color="${color}" stop-opacity="0.16"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`);
+    const a0 = base - Math.PI / 3 + 0.06, a1 = base + Math.PI / 3 - 0.06, R = 190;
+    back.push(`<path d="M0,0 L${(R * Math.cos(a0)).toFixed(1)},${(R * Math.sin(a0)).toFixed(1)} A${R},${R} 0 0 1 ${(R * Math.cos(a1)).toFixed(1)},${(R * Math.sin(a1)).toFixed(1)} Z" fill="url(#tlSec_${b.id})"/>`);
+
+    const pos = {};
+    for (const nd of b.nodes) pos[nd.id] = _tlPolar(b.id, nd.tier, nd.col || 0);
+    const center = { x: 0, y: 0, r: 26, a: base };
+    for (const nd of b.nodes) {
+      const r = tl[nd.id] || 0;
+      const parents = nd.tier === 1 ? [null] : b.nodes.filter(x => x.tier === nd.tier - 1 && Math.abs((x.col || 0) - (nd.col || 0)) <= 1);
+      for (const par of parents) {
+        const from = par ? pos[par.id] : center;
+        const lit = r > 0 && (!par || (tl[par.id] || 0) > 0);
+        edges.push(`<path d="${_tlEdgePath(from, pos[nd.id])}" fill="none" stroke="${lit ? color : '#3d2d40'}" stroke-width="${lit ? 3.2 : 2}" stroke-linecap="round"${lit ? ' filter="url(#tlGlow)"' : ''}/>`);
+      }
+    }
+    for (const nd of b.nodes) {
+      const p = pos[nd.id], r = tl[nd.id] || 0;
+      const why = talentCanLearn(tl, cls, nd.id);
+      const locked = r === 0 && why === 'locked';
+      const ready = !why && points > 0;
+      const sel = _talentSel === nd.id;
+      const R = nd.keystone ? 16 : 12;
+      const fill = r > 0 ? color : '#1d1420';
+      const stroke = locked ? '#3d2d40' : (r > 0 ? '#f3d9a0' : color);
+      const ic = nd.keystone ? _TL_KS_ICON[b.id] : _TL_ICON[nd.stat];
+      const icColor = r > 0 ? '#fff6e0' : (locked ? '#5b4a5e' : '#d9c9b0');
+      let g = `<g class="tl-n${ready ? ' ready' : ''}" onclick="_talentSelect('${nd.id}')" style="cursor:pointer">`;
+      g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 5}" fill="transparent"/>`;
+      if (sel) g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 4.5}" fill="none" stroke="#8fd0ff" stroke-width="2"/>`;
+      if (ready) g += `<circle class="tl-pulse" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2}" fill="none" stroke="${color}" stroke-width="2"/>`;
+      if (nd.keystone) {
+        // Ключевой — ромб-оправа вокруг круга.
+        const d = R + 5;
+        g += `<path d="M${p.x.toFixed(1)},${(p.y - d).toFixed(1)} L${(p.x + d).toFixed(1)},${p.y.toFixed(1)} L${p.x.toFixed(1)},${(p.y + d).toFixed(1)} L${(p.x - d).toFixed(1)},${p.y.toFixed(1)} Z" transform="rotate(${_TL_ANGLE[b.id] + 90} ${p.x.toFixed(1)} ${p.y.toFixed(1)})" fill="#120c15" stroke="${locked ? '#3d2d40' : '#e3c56d'}" stroke-width="1.6"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
+      }
+      g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R}" fill="${fill}" fill-opacity="${r > 0 ? 0.9 : 1}" stroke="${stroke}" stroke-width="${r > 0 ? 2 : 1.5}"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
+      // Кольцо ранга: доля r/max дугой по ободу узла.
+      if (!nd.keystone && r > 0 && r < nd.max) {
+        const C = 2 * Math.PI * (R + 2.5);
+        g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2.5}" fill="none" stroke="#f3d9a0" stroke-width="2" stroke-dasharray="${(C * r / nd.max).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${p.x.toFixed(1)} ${p.y.toFixed(1)})"/>`;
+      }
+      g += _tlIcon(ic, p.x, p.y, nd.keystone ? 17 : 13, icColor);
+      if (!nd.keystone) g += `<text x="${(p.x + R * 0.75).toFixed(1)}" y="${(p.y + R + 1).toFixed(1)}" class="tl-rk${r >= nd.max ? ' full' : ''}">${locked ? '' : r}</text>`;
+      g += '</g>';
+      nodes.push(g);
+    }
+  }
+  // Медальон в центре: очки таланта.
+  const mid = `<circle r="27" fill="#1a1020" stroke="#e3c56d" stroke-width="2" filter="url(#tlGlow)"/>
+    <circle r="22" fill="none" stroke="#6b4a30" stroke-width="1"/>
+    ${_tlIcon('sparkles', 0, -7, 14, '#f0c060')}
+    <text y="13" class="tl-mid">${points}</text>`;
+  return `<svg viewBox="-202 -202 404 404" class="tl-svg"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
 }
 
 function _talentSelect(id) { _talentSel = id; updateTalentUI(); }

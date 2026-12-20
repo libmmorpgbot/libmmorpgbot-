@@ -83,7 +83,7 @@ async function main() {
   ok(await qty(pid, 'talent_point') === 20, 'выдано 20 очков');
 
   console.log('  ── ярусы ──');
-  r = await learn(sock, 'mage.fury.2');
+  r = await learn(sock, 'mage.fury.2a');
   ok(r && /закрыт/.test(r.msg || ''), 'ярус 2 закрыт без очков в ярусе 1');
   r = await learn(sock, 'mage.guard.1');
   ok(r && r.msg && /Неизвестный|закрыт|очко/.test(r.msg) === false ? true : r && r.rank === 1, 'чужая ветка своего класса учится', JSON.stringify(r));
@@ -96,15 +96,15 @@ async function main() {
   ok(r && /максимум/.test(r.msg || ''), 'выше максимума нельзя');
   await new Promise(res => setTimeout(res, 300));
   ok(me().atk > atk0, `атака выросла: ${atk0} → ${me().atk}`);
-  r = await learn(sock, 'mage.fury.2');
+  r = await learn(sock, 'mage.fury.2a');
   ok(r && r.rank === 1, 'ярус 2 открылся');
   ok(await qty(pid, 'talent_point') === 20 - 5, 'очки списаны (5)');
 
   console.log('  ── ключевой узел ──');
-  for (const n of ['mage.fury.2', 'mage.fury.2', 'mage.fury.3', 'mage.fury.3', 'mage.fury.3', 'mage.fury.4', 'mage.fury.4', 'mage.fury.4']) await learn(sock, n);
+  for (const n of ['mage.fury.2a', 'mage.fury.2a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.4', 'mage.fury.4', 'mage.fury.4']) await learn(sock, n);
   r = await learn(sock, 'mage.fury.ks');
   ok(r && /закрыт/.test(r.msg || ''), 'ключевой закрыт при 11 очках в ветке');
-  for (let i = 0; i < 3; i++) await learn(sock, 'mage.fury.5');
+  for (let i = 0; i < 3; i++) await learn(sock, 'mage.fury.5a');
   const def0 = me().def, atk1 = me().atk;
   r = await learn(sock, 'mage.fury.ks');
   ok(r && r.rank === 1, 'ключевой изучен на 15 очках');

@@ -6767,3 +6767,15 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 .tl-detail-name span { font-size:11px; color:#e3941d; margin-left:4px; }
 .tl-detail-row { font-size:11px; color:#c9b89a; }
 .tl-reset { margin-top:10px; width:100%; }
+.tl-legend { display:flex; gap:6px; margin:2px 0 6px; }
+.tl-leg { flex:1; min-width:0; display:flex; align-items:center; gap:5px; padding:5px 7px; border-radius:9px; background:rgba(216,207,190,0.04); border:1px solid #332334; font-size:10px; }
+.tl-leg i { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 6px var(--c); flex-shrink:0; }
+.tl-leg b { color:#e2d7c2; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+.tl-leg span { color:#ebab4b; font-weight:700; }
+.tl-circle { width:100%; max-width:420px; margin:0 auto; }
+.tl-svg { width:100%; height:auto; display:block; }
+.tl-svg .tl-rk { font-size:9px; font-weight:800; fill:#e3c56d; paint-order:stroke; stroke:#0d0910; stroke-width:2.5px; }
+.tl-svg .tl-rk.full { fill:#fff1c4; }
+.tl-svg .tl-mid { font-size:15px; font-weight:800; fill:#f3d9a0; text-anchor:middle; }
+.tl-svg .tl-pulse { animation:tlPulse 1.6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+@keyframes tlPulse { 0%,100% { opacity:0.25; transform:scale(0.92); } 50% { opacity:1; transform:scale(1.12); } }

@@ -5802,10 +5802,13 @@ function passiveBonusTotal(passiveLevels, cls) {
 }
 
 // ── Таланты ─────────────────────────────────────────────────────────────────
-// Дерево на класс: три ветки сверху вниз. В ветке TALENT_TIERS ярусов по
-// одному узлу характеристики (до TALENT_NODE_MAX очков в каждом), последний —
-// ключевой узел (одно очко): сильный бонус и плата за него. Ярус t открыт,
-// когда в этой ветке вложено TALENT_TIER_STEP·(t−1) очков.
+// Дерево на класс: три ветки, расходятся из центра круга (js/ui.js рисует их
+// по 120°). В ветке TALENT_TIERS ярусов; на ярусах 2, 3 и 5 ветка
+// раздваивается — две дорожки (col −1 и +1), на 1 и 4 сходится в один узел
+// (col 0). В узле до TALENT_NODE_MAX очков; последний ярус — ключевой узел
+// (одно очко): сильный бонус и плата за него. Ярус t открыт, когда в ярусы
+// выше него этой ветки вложено TALENT_TIER_STEP·(t−1) очков — по любой из
+// дорожек.
 //
 // Очко таланта — предмет 'talent_point': падает с монстров
 // TALENT_DROP_MIN_LEVEL+ с шансом TALENT_POINT_CHANCE, вкладывается в узел
@@ -5827,15 +5830,16 @@ const TALENT_TIERS = 6;                           // 5 ярусов узлов +
 // За одно очко.
 const TALENT_STAT_STEP = {
   atkPct: 0.02, defPct: 0.03, hpPct: 0.03, atkSpeedPct: 0.02,
-  moveSpeedPct: 0.02, critPowerFlat: 0.05, cdrPct: 0.02, hpRegenFlat: 3,
+  moveSpeedPct: 0.01, critPowerFlat: 0.05, cdrPct: 0.02, hpRegenFlat: 3,
 };
-// Три направления. stats — пять ярусов узлов, keystone — ключевой узел.
+// Три направления. tiers — пять ярусов узлов: один стат — узел по центру,
+// два — развилка (левая и правая дорожки). keystone — ключевой узел.
 const _TALENT_ARCHETYPES = {
-  fury:  { stats: ['atkPct', 'critPowerFlat', 'atkPct', 'atkSpeedPct', 'critPowerFlat'],
+  fury:  { tiers: [['atkPct'], ['critPowerFlat', 'atkSpeedPct'], ['critPowerFlat', 'atkPct'], ['atkPct'], ['critPowerFlat', 'atkSpeedPct']],
            keystone: { atkPct: 0.15, critPowerFlat: 0.20, defPct: -0.15 } },
-  guard: { stats: ['hpPct', 'defPct', 'hpRegenFlat', 'defPct', 'hpPct'],
+  guard: { tiers: [['hpPct'], ['defPct', 'hpRegenFlat'], ['defPct', 'hpPct'], ['hpPct'], ['defPct', 'hpRegenFlat']],
            keystone: { defPct: 0.20, hpPct: 0.15, atkSpeedPct: -0.10 } },
-  storm: { stats: ['atkSpeedPct', 'moveSpeedPct', 'cdrPct', 'atkSpeedPct', 'cdrPct'],
+  storm: { tiers: [['atkSpeedPct'], ['moveSpeedPct', 'cdrPct'], ['atkSpeedPct', 'cdrPct'], ['atkSpeedPct'], ['moveSpeedPct', 'cdrPct']],
            keystone: { atkSpeedPct: 0.12, cdrPct: 0.08, hpPct: -0.12 } },
 };
 // Названия веток и ключевых узлов по классам: [ветка, ключевой узел].
@@ -5853,10 +5857,13 @@ for (const cls of Object.keys(_TALENT_NAMES)) {
   TALENT_TREES[cls] = ['fury', 'guard', 'storm'].map(br => {
     const a = _TALENT_ARCHETYPES[br];
     const [name, ksName] = _TALENT_NAMES[cls][br];
-    const nodes = a.stats.map((stat, i) => ({
-      id: `${cls}.${br}.${i + 1}`, tier: i + 1, max: TALENT_NODE_MAX, stat, per: TALENT_STAT_STEP[stat],
-    }));
-    nodes.push({ id: `${cls}.${br}.ks`, tier: TALENT_TIERS, max: 1, keystone: true, name: ksName, bonus: a.keystone });
+    const nodes = [];
+    a.tiers.forEach((stats, i) => stats.forEach((stat, j) => nodes.push({
+      id: stats.length > 1 ? `${cls}.${br}.${i + 1}${'ab'[j]}` : `${cls}.${br}.${i + 1}`,
+      tier: i + 1, col: stats.length > 1 ? (j ? 1 : -1) : 0,
+      max: TALENT_NODE_MAX, stat, per: TALENT_STAT_STEP[stat],
+    })));
+    nodes.push({ id: `${cls}.${br}.ks`, tier: TALENT_TIERS, col: 0, max: 1, keystone: true, name: ksName, bonus: a.keystone });
     return { id: br, name, nodes };
   });
 }
