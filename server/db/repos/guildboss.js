@@ -40,7 +40,8 @@ async function activeOf(db, clanId) {
   return rows.length ? { id: Number(rows[0].id), level: Number(rows[0].level), at: rows[0].created_at } : null;
 }
 
-// Лидер вызывает босса. Плата — 500 Liberty с его собственного баланса.
+// Лидер вызывает босса. Плата — GUILD_BOSS_SUMMON_COST Liberty с его
+// собственного баланса (сейчас 0 — вызов бесплатный).
 async function summon(db, playerId, level) {
   if (!await ready()) err('off', 'Гильдийские боссы ещё не включены на сервере');
   const lvl = Math.floor(Number(level));
@@ -67,12 +68,18 @@ async function summon(db, playerId, level) {
     VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
     [m.clanId, lvl, week, playerId, GUILD_BOSS_SUMMON_COST]);
   const id = Number(rows[0].id);
-  const paid = await money.spend(db, playerId, 'nexum', GUILD_BOSS_SUMMON_COST, {
-    reason: 'guild_boss_summon', refType: 'guild_boss', refId: String(id),
-    idemKey: `guild_boss:${id}`,
-  });
-  if (!paid) err('no_nexum', `Нужно ${GUILD_BOSS_SUMMON_COST} Liberty`);
-  return { id, clanId: m.clanId, level: lvl, at: new Date(rows[0].created_at).getTime(), balance: paid.balance };
+  // Бесплатный вызов (GUILD_BOSS_SUMMON_COST = 0) — без списания: вызов,
+  // как и прежде, ограничен GUILD_BOSS_SUMMONS_PER_WEEK.
+  let balance;
+  if (GUILD_BOSS_SUMMON_COST > 0) {
+    const paid = await money.spend(db, playerId, 'nexum', GUILD_BOSS_SUMMON_COST, {
+      reason: 'guild_boss_summon', refType: 'guild_boss', refId: String(id),
+      idemKey: `guild_boss:${id}`,
+    });
+    if (!paid) err('no_nexum', `Нужно ${GUILD_BOSS_SUMMON_COST} Liberty`);
+    balance = paid.balance;
+  }
+  return { id, clanId: m.clanId, level: lvl, at: new Date(rows[0].created_at).getTime(), balance };
 }
 
 // Итог вызова. Только из 'active' — второй итог (убийство и истечение в одну
@@ -116,6 +123,7 @@ async function refundOne(summonId) {
       UPDATE guild_boss_summons SET status = 'refunded', ended_at = now()
        WHERE id = $1 AND status = 'active' RETURNING summoned_by, cost`, [summonId]);
     if (!rows.length || rows[0].summoned_by == null) return false;
+    if (!(Number(rows[0].cost) > 0)) return true;   // бесплатный вызов — возвращать нечего
     await money.credit(t, Number(rows[0].summoned_by), 'nexum', Number(rows[0].cost), {
       reason: 'guild_boss_refund', refType: 'guild_boss', refId: String(summonId),
       idemKey: `guild_boss_refund:${summonId}`,

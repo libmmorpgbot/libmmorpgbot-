@@ -1326,7 +1326,9 @@ function bossLairScaling(level) {
 // умерший вылетает и в этот вызов больше не входит. Дроп получает каждый,
 // кто стоит в зале живым в момент убийства (guildBossRollReward).
 const GUILD_BOSS_LEVELS = BOSS_LAIR_LEVELS.filter(l => l >= 35);
-const GUILD_BOSS_SUMMON_COST = 500;
+// Бесплатно (20 декабря, отзыв игроков: «делать фри запуск… бить 30 мин того
+// не стоит»); было 500.
+const GUILD_BOSS_SUMMON_COST = 0;
 const GUILD_BOSS_SUMMONS_PER_WEEK = 2;
 const GUILD_BOSS_MIN_CLAN_LEVEL = 11;
 const GUILD_BOSS_HP_MULT = 20;

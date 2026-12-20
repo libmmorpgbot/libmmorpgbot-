@@ -1024,7 +1024,7 @@ function _clanBossHTML() {
   const fact = (k, val) => `<div class="clx-fact"><span>${k}</span><b>${val}</b></div>`;
   html += `<div class="clx-hdr">Гильдийские боссы<span class="clx-hdr-note">боссы Логова от 35 ур. — вызывает лидер, бьёт весь клан; кто умер — вылетает</span></div>
     <div class="clx-facts">
-      ${fact('Вызов', `${_num(v.cost)} Liberty`)}
+      ${fact('Вызов', v.cost > 0 ? `${_num(v.cost)} Liberty` : 'Бесплатно')}
       ${fact('На неделе', `${v.usedThisWeek} / ${v.perWeek}`)}
       ${fact('Стоит', `${Math.round(v.lifetimeMs / 60000)} мин`)}
       ${fact('Здоровье', '×20')}
@@ -1062,8 +1062,8 @@ function _clanBossHTML() {
 function _gbSummonAsk(level) {
   const row = bossLairBoss(level) || {};
   const name = row.key ? t(row.key) : (row.name || '');
-  const cost = (_gbView && _gbView.cost) || 500;
-  _showConfirmModal(`Вызвать «${name}» (${level} ур.) за ${cost} Liberty? Босс будет стоять час.`,
+  const cost = _gbView && _gbView.cost != null ? _gbView.cost : 500;
+  _showConfirmModal(`Вызвать «${name}» (${level} ур.)${cost > 0 ? ` за ${cost} Liberty` : ' бесплатно'}? Босс будет стоять час.`,
     () => netGuildBossSummon(level), 'Вызвать');
 }
 // Итог: что упало в хранилище клана (сервер прислал после записи).
