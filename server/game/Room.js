@@ -2087,7 +2087,7 @@ class Room {
     // coop only ever carries `bounds` here (see generateCoop's own comment)
     // — `lanes`/`boss`/`bossRoomX0` are per-run geometry Room.js reads
     // directly off this._dungeon.coop, never meant for the wire.
-    return { gridPacked: this._gridPacked, rooms: d.rooms, spawn: d.spawn, w: d.w, h: d.h, safeZone: d.safeZone, armEntries: d.armEntries, farmZoneEntry: d.farmZoneEntry, farmHighEntry: d.farmHighEntry, worldEntry: d.worldEntry, abyssEntry: d.abyssEntry, dungeonEntry: d.dungeonEntry, throneEntry: d.throneEntry, throne: d.throne, returnPad: d.returnPad, seasonPad: d.seasonPad, corridorGates: d.corridorGates, race10: d.race10, guildWar: d.guildWar, farmZone: d.farmZone, farmHigh: d.farmHigh, farmZone2: d.farmZone2, openWorld: d.openWorld, aeMap: d.aeMap, aeEvent: d.aeEvent, classPads: d.classPads, dungeonZone: d.dungeonZone, tournamentArena: d.tournamentArena, coop: d.coop ? { bounds: d.coop.bounds, barriers: d.coop.barriers } : undefined };
+    return { gridPacked: this._gridPacked, rooms: d.rooms, spawn: d.spawn, w: d.w, h: d.h, safeZone: d.safeZone, armEntries: d.armEntries, farmZoneEntry: d.farmZoneEntry, farmHighEntry: d.farmHighEntry, worldEntry: d.worldEntry, abyssEntry: d.abyssEntry, dungeonEntry: d.dungeonEntry, throneEntry: d.throneEntry, throne: d.throne, returnPad: d.returnPad, bossPortal: d.bossPortal, seasonPad: d.seasonPad, corridorGates: d.corridorGates, race10: d.race10, guildWar: d.guildWar, farmZone: d.farmZone, farmHigh: d.farmHigh, farmZone2: d.farmZone2, openWorld: d.openWorld, aeMap: d.aeMap, aeEvent: d.aeEvent, classPads: d.classPads, dungeonZone: d.dungeonZone, tournamentArena: d.tournamentArena, coop: d.coop ? { bounds: d.coop.bounds, barriers: d.coop.barriers } : undefined };
   }
 
   _inSafeZone(x, y) {
@@ -6271,6 +6271,7 @@ class Room {
     // расстояния в несколько десятков пикселей, и появиться рядом значит
     // мгновенно уехать в хаб.
     if (d.returnPad) zones.push({ x: d.returnPad.x, y: d.returnPad.y, r: RETURN_PAD_CLEAR });
+    if (d.bossPortal) zones.push({ x: d.bossPortal.x, y: d.bossPortal.y, r: RETURN_PAD_CLEAR });
     for (let i = 0; i < tries; i++) {
       let x, y;
       if (within && within.length) {

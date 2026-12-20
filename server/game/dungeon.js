@@ -1071,6 +1071,7 @@ function generateDungeonHub() {
     // 'all' — общая локация: клиент по этому полю узнаёт Подземелье
     // (подпись места, бестиарий, круг АВТО), класс спота — в rooms.
     dungeonZone: 'all',
+    bossPortal: L.bossPortal,
     aeMap: { biome: 'lair', name: 'Подземелье', terrain: M.rle, spots: spotInfo, spine: L.spine },
     enemies: enemyList,
   };
@@ -1207,6 +1208,7 @@ function generateThrone() {
     spawn: { x: spawnT.x * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2 },
     returnPad: { x: returnT.x * TILE + TILE / 2, y: returnT.y * TILE + TILE / 2 },
     throne: true,
+    bossPortal: L.bossPortal,
     aeMap: { biome: 'lair', name: THRONE_NAME, terrain: M.rle, spots: spotInfo, spine: L.spine },
     enemies: enemyList,
   };
@@ -2058,7 +2060,16 @@ function _aeCaveSpine(o) {
     groves: o.groves, ponds: o.ponds, rockShare: o.rockShare, keep: [{ x: returnT.x, y: returnT.y, r: 2 }] });
   // Ось дороги в пикселях — для снеговиков (Room._spinePoint).
   const spine = { x: cx * TILE + TILE / 2, y0: (boss.y + Math.max(7, bossR + (o.moat ? o.moat[1] : 0) + 2)) * TILE, y1: spawnT.y * TILE };
-  return { M, W, H, spots, caves, boss, spawnT, returnT, spine };
+  // Портал к боссу (отзыв: «добежать до босса на локе теперь целый поход с
+  // рюкзаком и палатками»): пад в стороне от дороги у входа, выход — на
+  // дороге перед площадью босса, за пределами его аггро и за рвом, если он
+  // есть. Переносит сервер (handlers2/world.js, 'bossPortal').
+  const portalDy = Math.max(12, bossR + (o.moat ? o.moat[1] : 0) + 2);
+  const bossPortal = {
+    x: (spawnT.x + 4) * TILE + TILE / 2, y: spawnT.y * TILE + TILE / 2,
+    toX: cx * TILE + TILE / 2, toY: (boss.y + portalDy) * TILE + TILE / 2,
+  };
+  return { M, W, H, spots, caves, boss, spawnT, returnT, spine, bossPortal };
 }
 // Поля пещеры для spotInfo: радиус замка (вся скала) и устье тоннеля, у
 // которого клиент рисует замок.

@@ -313,6 +313,7 @@ const I18N_UI = {
   a3StartedMsg: { ru: '⚔️ Арена Хаоса! Каждый сам за себя', en: '⚔️ Chaos Arena! Every man for himself', uk: '⚔️ Арена Хаосу! Кожен сам за себе', es: '⚔️ ¡Arena del Caos! Todos contra todos', tr: '⚔️ Kaos Arenası! Herkes kendi için', pt: '⚔️ Arena do Caos! Cada um por si' },
   a3GatherFmt: { ru: 'Старт через {t}', en: 'Starts in {t}', uk: 'Старт через {t}', es: 'Empieza en {t}', tr: '{t} sonra başlıyor', pt: 'Começa em {t}' },
   a3MyScoreFmt: { ru: 'Убийств: {k} · место {p}/{n}', en: 'Kills: {k} · place {p}/{n}', uk: 'Вбивств: {k} · місце {p}/{n}', es: 'Bajas: {k} · puesto {p}/{n}', tr: 'Leş: {k} · sıra {p}/{n}', pt: 'Abates: {k} · lugar {p}/{n}' },
+  bossPortalLbl: { ru: '💀 К боссу', en: '💀 To the boss', uk: '💀 До боса', es: '💀 Al jefe', tr: '💀 Boss\'a', pt: '💀 Ao chefe' },
   a3KillFmt: { ru: '{a} убил {b}', en: '{a} killed {b}', uk: '{a} вбив {b}', es: '{a} mató a {b}', tr: '{a}, {b} oyuncusunu öldürdü', pt: '{a} matou {b}' },
   a3DiedFmt: { ru: '{b} погиб', en: '{b} died', uk: '{b} загинув', es: '{b} murió', tr: '{b} öldü', pt: '{b} morreu' },
   a3YouKilledFmt: { ru: 'Вы убили {b}! +1 очко', en: 'You killed {b}! +1 point', uk: 'Ви вбили {b}! +1 очко', es: '¡Mataste a {b}! +1 punto', tr: '{b} oyuncusunu öldürdün! +1 puan', pt: 'Você matou {b}! +1 ponto' },

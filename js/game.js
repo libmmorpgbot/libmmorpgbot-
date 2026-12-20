@@ -2206,6 +2206,10 @@ let _returnPads = null;   // arm-side: [{x, y, target}] (at most one) — enterL
 // Сезонное крыло Фарм-зоны: {x, y, req} — пад внутри первой Фарм-зоны, за
 // которым лежат ещё четыре комнаты. Дверь в них одна, и это она.
 let _seasonPad = null;
+// Портал к боссу в Подземелье и Троне: {x, y} — пад у входа; переносит
+// сервер ('bossPortal', handlers2/world.js), клиент ждёт 'bossPortalDone'.
+let _bossPortal = null;
+let _bossPortalCd = 0;
 let _seasonMsgCd = 0; // троттлинг надписи «нужен билет», как у _gateMsgCd выше
 
 // Держит ли игрок билет ПРЯМО СЕЙЧАС. Обе половины обязательны и обе уже есть
@@ -2261,7 +2265,7 @@ const _DUNGEON_ZONE_TARGET = {
 
 function _buildArmGates() {
   _closePortalModal();
-  if (!dungeon) { _armGates = []; _portalPad = null; _portalDestinations = null; _returnPads = []; _seasonPad = null; _raceBarriers = []; _coopBarriers = []; _dungeonClassPads = []; return; }
+  if (!dungeon) { _bossPortal = null; _armGates = []; _portalPad = null; _portalDestinations = null; _returnPads = []; _seasonPad = null; _raceBarriers = []; _coopBarriers = []; _dungeonClassPads = []; return; }
   _armGates = (dungeon.corridorGates || []).map(g => (
     { dir: g.dir, x: g.tx * TILE + TILE / 2, y: g.ty * TILE + TILE / 2, req: g.req }
   ));
@@ -2294,6 +2298,7 @@ function _buildArmGates() {
   _returnPads = dungeon.returnPad
     ? [{ x: dungeon.returnPad.x, y: dungeon.returnPad.y, target: dungeon.returnPad.target || 'hub' }]
     : [];
+  _bossPortal = dungeon.bossPortal ? { x: dungeon.bossPortal.x, y: dungeon.bossPortal.y } : null;
   // Пад в сезонное крыло — только внутри первой Фарм-зоны, и только там, где
   // сервер его прислал.
   // target — в какое крыло: у первой Фарм-зоны 'farmSeason' (поля нет), у
@@ -2399,6 +2404,7 @@ function minimapPads() {
   if (_portalPad) out.push({ x: _portalPad.x, y: _portalPad.y, kind: 'portal' });
   (_returnPads || []).forEach(p => out.push({ x: p.x, y: p.y, kind: 'return' }));
   if (_seasonPad) out.push({ x: _seasonPad.x, y: _seasonPad.y, kind: 'season' });
+  if (_bossPortal) out.push({ x: _bossPortal.x, y: _bossPortal.y, kind: 'event' });
   (_dungeonClassPads || []).forEach(p => out.push({ x: p.x, y: p.y, kind: p.cls === (player && player.type) ? 'portal' : 'locked' }));
   if (_evtPad && _evtArenaOpen()) out.push({ x: _evtPad.x, y: _evtPad.y, kind: 'event' });
   if (_gwPad && _gwOpen()) out.push({ x: _gwPad.x, y: _gwPad.y, kind: 'event' });
@@ -2492,7 +2498,7 @@ function _updateTeleportPads(dt) {
   // Отказ (или карма) держит пады, пока игрок не отойдёт от всех.
   if (_padHold) {
     const near = q => q && dist(player.x, player.y, q.x, q.y) < TRIGGER_R + 14;
-    const any = (_returnPads || []).some(near) || near(_seasonPad) || (_dungeonClassPads || []).some(near)
+    const any = (_returnPads || []).some(near) || near(_seasonPad) || near(_bossPortal) || (_dungeonClassPads || []).some(near)
       || near(_evtPad) || near(_gwPad);
     if (!any) _padHold = false;
   }
@@ -2504,6 +2510,13 @@ function _updateTeleportPads(dt) {
       if (_portalModalOpen) _closePortalModal();
       _portalDismissed = false;
     }
+  }
+  // Портал к боссу: просьба серверу, раз в 2 с, пока стоишь на паде.
+  if (_bossPortalCd > 0) _bossPortalCd -= dt;
+  if (_bossPortal && !_padHold && _bossPortalCd <= 0 && state === 'playing'
+      && dist(player.x, player.y, _bossPortal.x, _bossPortal.y) < TRIGGER_R) {
+    _bossPortalCd = 2;
+    if (typeof socket !== 'undefined' && socket) socket.emit('bossPortal');
   }
   (_returnPads || []).forEach(p => {
     if (dist(player.x, player.y, p.x, p.y) >= TRIGGER_R) return;
@@ -2773,6 +2786,7 @@ function _buildDecals(ts) {
     p.target === 'farmZone' ? (typeof t === 'function' ? t('farmZoneShort') : '\u0424\u0430\u0440\u043c')
       : p.target === 'farmHigh' ? (typeof t === 'function' ? t('farmHighShort') : '\u0424\u0430\u0440\u043c 2') : hallLbl,
     '#f17e8b', '#8ff0c0'));
+  if (_bossPortal) _pushSwirlPad(_bossPortal.x, _bossPortal.y, typeof t === 'function' ? t('bossPortalLbl') : '\u{1F480} К боссу', 'red');
   // Мир: подпись над каждым спотом — имя, полоса уровней и цвет яруса, чтобы
   // лоу от топа отличался ещё до первого удара.
   if (dungeon.openWorld && dungeon.openWorld.spots) {

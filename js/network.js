@@ -2824,6 +2824,12 @@ function netConnect(onReady) {
   // in enforce mode. Applied rather than argued with: the server's copy is
   // what every other player, every monster and every hit test already uses, so
   // a client that ignores this is playing somewhere nobody else can see.
+  // Портал к боссу (Подземелье, Трон): сервер уже поставил игрока к площади.
+  socket.on('bossPortalDone', ({ x, y } = {}) => {
+    if (!player || typeof _teleportTo !== 'function') return;
+    _teleportTo(x, y, typeof t === 'function' ? t('bossPortalLbl') : 'К боссу');
+  });
+
   socket.on('posCorrect', ({ x, y } = {}) => {
     if (!player || !Number.isFinite(x) || !Number.isFinite(y)) return;
     // Small corrections are walked off over ~150ms rather than applied in one

@@ -1485,6 +1485,22 @@ module.exports = function registerWorld(s, safeOn, deps) {
   // ── floors ───────────────────────────────────────────────────────────────
   // `target` is a floor KEY, which is what the portal table in the client
   // holds. A refusal is its own event, because the client has a modal for it.
+  // ── портал к боссу (Подземелье, Трон) ──────────────────────────────────
+  // Пад у входа (dungeon.bossPortal, server/game/dungeon.js _aeCaveSpine)
+  // переносит на дорогу перед площадью босса. Внутри этажа, поэтому без
+  // перехода: сервер сам ставит игрока и говорит клиенту, куда.
+  const BOSS_PORTAL_R = 70;
+  safeOn('bossPortal', () => {
+    if (!s.authed || !s.room) return;
+    const bp = s.room._dungeon && s.room._dungeon.bossPortal;
+    const p = s.room.players.get(s.socket.id);
+    if (!bp || !p || !(p.hp > 0)) return;
+    if (Math.hypot(p.x - bp.x, p.y - bp.y) > BOSS_PORTAL_R) return;
+    p.x = bp.toX; p.y = bp.toY;
+    p._mvAt = undefined;   // новый отсчёт бюджета движения с новой точки
+    s.socket.emit('bossPortalDone', { x: p.x, y: p.y });
+  });
+
   safeOn('enterLocation', ({ target } = {}) => s.act('enterLocation', 'locationError', async (t, pid) => {
     const want = floorIdOf(target);
     if (!Number.isFinite(want)) fail('Такой локации нет', 'bad_target');
