@@ -2520,11 +2520,15 @@ function switchSkillTab(tab) {
   const btnPassive  = document.getElementById('sktab-passive');
   if (!wrapActive || !wrapPassive) return;
   const onPassive = tab === 'passive';
-  wrapActive.style.display  = onPassive ? 'none' : '';
+  const onTalent  = tab === 'talent';
+  const wrapTalent = document.getElementById('skill-talent-wrap');
+  wrapActive.style.display  = (onPassive || onTalent) ? 'none' : '';
   wrapPassive.style.display = onPassive ? '' : 'none';
-  btnActive?.classList.toggle('active', !onPassive);
+  if (wrapTalent) wrapTalent.style.display = onTalent ? '' : 'none';
+  btnActive?.classList.toggle('active', !onPassive && !onTalent);
   btnPassive?.classList.toggle('active', onPassive);
-  if (onPassive) updatePassiveSkillsUI(); else updateSkillsUI();
+  document.getElementById('sktab-talent')?.classList.toggle('active', onTalent);
+  if (onTalent) updateTalentUI(); else if (onPassive) updatePassiveSkillsUI(); else updateSkillsUI();
 }
 
 function _passiveBonusText(p, level) {
@@ -2647,6 +2651,123 @@ function upgradePassiveSkillWithBook(id) {
     return;
   }
   netUpgradePassive(id);
+}
+
+// ─────────────────────────────────────────────────────────
+//  TALENT TREE UI (shared/definitions.js TALENT_TREES)
+// ─────────────────────────────────────────────────────────
+// Три ветки колонками, ярусы сверху вниз, ключевой узел внизу. Нажатие на
+// узел только выбирает его — очко таланта редкое, поэтому трата идёт отдельной
+// кнопкой под деревом, где видно, что именно даст узел.
+let _talentSel = null;
+
+function _talentName(ru) {
+  if (typeof currentLang === 'undefined' || currentLang === 'ru') return ru;
+  const e = (typeof I18N_TALENTS !== 'undefined') && I18N_TALENTS[ru];
+  return (e && e[currentLang]) || ru;
+}
+
+function _talentStatShort(stat) {
+  return t({
+    atkPct: 'tlStatAtk', defPct: 'tlStatDef', hpPct: 'tlStatHp', atkSpeedPct: 'tlStatAtkSpd',
+    moveSpeedPct: 'tlStatMove', critPowerFlat: 'tlStatCrit', cdrPct: 'tlStatCdr', hpRegenFlat: 'tlStatRegen',
+  }[stat] || 'tlStatAtk');
+}
+
+function _talentValText(stat, v) {
+  const sign = v < 0 ? '−' : '+';
+  const a = Math.abs(v);
+  if (stat === 'hpRegenFlat') return `${sign}${+a.toFixed(1)}`;
+  return `${sign}${+(a * 100).toFixed(1)}%`;
+}
+
+function _talentEffectText(nd, ranks) {
+  if (nd.keystone) {
+    return Object.entries(nd.bonus).map(([k, v]) =>
+      `<span style="color:${v < 0 ? '#f17e8b' : '#8fe08f'}">${_talentValText(k, v)} ${_talentStatShort(k)}</span>`).join(', ');
+  }
+  return `${_talentValText(nd.stat, nd.per * Math.max(1, ranks))} ${_talentStatShort(nd.stat)}`;
+}
+
+function updateTalentUI() {
+  const el = document.getElementById('talent-panel');
+  if (!el || !player) return;
+  const cls = player.type;
+  const tree = (typeof TALENT_TREES !== 'undefined') && TALENT_TREES[cls];
+  if (!tree) { el.innerHTML = ''; return; }
+  const tl = player.talents || {};
+  const points = countMaterial('talent_point');
+  const scrolls = countMaterial('talent_reset_scroll');
+  const spent = talentSpent(tl, cls);
+  if (_talentSel && !talentNode(_talentSel)) _talentSel = null;
+
+  const cols = tree.map(b => {
+    const bSpent = talentBranchSpent(tl, cls, b.id);
+    const nodes = b.nodes.map(nd => {
+      const r = tl[nd.id] || 0;
+      const need = talentTierNeed(nd.tier);
+      const open = r > 0 || talentCanLearn(tl, cls, nd.id) !== 'locked';
+      const full = r >= nd.max;
+      const sel = _talentSel === nd.id;
+      const cls2 = ['tl-node', nd.keystone ? 'ks' : '', open ? '' : 'locked', r > 0 ? 'has' : '', full ? 'full' : '', sel ? 'sel' : ''].join(' ');
+      const label = nd.keystone ? _talentName(nd.name) : _talentStatShort(nd.stat);
+      return `<div class="${cls2}" onclick="_talentSelect('${nd.id}')">
+        <div class="tl-node-name">${nd.keystone ? '★ ' : ''}${label}</div>
+        <div class="tl-node-rank">${open ? `${r}/${nd.max}` : `🔒 ${need}`}</div>
+      </div>`;
+    }).join('<div class="tl-link"></div>');
+    return `<div class="tl-col">
+      <div class="tl-col-hdr">${_talentName(b.name)}<span>${bSpent}</span></div>
+      ${nodes}
+    </div>`;
+  }).join('');
+
+  let detail = `<div class="tl-detail tl-hint">${t('talentPickHint')}</div>`;
+  if (_talentSel) {
+    const info = talentNode(_talentSel);
+    const nd = info.node;
+    const r = tl[nd.id] || 0;
+    const why = talentCanLearn(tl, cls, nd.id);
+    const now = r > 0 ? _talentEffectText(nd, r) : '—';
+    const next = r < nd.max ? _talentEffectText(nd, r + 1) : null;
+    let btn;
+    if (why === 'maxed') btn = `<button class="skill-upg-btn disabled">${t('maxLbl')}</button>`;
+    else if (why === 'locked') btn = `<button class="skill-upg-btn disabled">🔒 ${tVars('talentLockedFmt', { n: talentTierNeed(nd.tier) })}</button>`;
+    else btn = `<button class="skill-upg-btn${points < 1 ? ' disabled' : ''}" onclick="talentLearnSel()">${tVars('talentLearnBtnFmt', { n: points })}</button>`;
+    detail = `<div class="tl-detail">
+      <div class="tl-detail-name">${nd.keystone ? '★ ' + _talentName(nd.name) : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
+      ${nd.keystone ? `<div class="tl-detail-row">${t('talentKeystoneLbl')}: ${_talentEffectText(nd, 1)}</div>`
+        : `<div class="tl-detail-row">${t('talentNowLbl')}: ${now}${next ? ` <span class="sk-bonus-next">→ ${next}</span>` : ''}</div>`}
+      ${btn}
+    </div>`;
+  }
+
+  el.innerHTML = `
+    <div class="skill-upg-header">
+      <span>✨ ${tVars('talentPointsFmt', { n: points })}</span>
+      <span class="skill-upg-hint">${tVars('talentSpentFmt', { n: spent })}</span>
+    </div>
+    <div class="tl-rules">${tVars('talentRulesFmt', { lvl: TALENT_DROP_MIN_LEVEL, step: TALENT_TIER_STEP })}</div>
+    <div class="tl-tree">${cols}</div>
+    ${detail}
+    <button class="skill-upg-btn tl-reset${scrolls < 1 || spent < 1 ? ' disabled' : ''}" onclick="talentResetAsk()">📜 ${tVars('talentResetBtnFmt', { n: scrolls })}</button>
+  `;
+}
+
+function _talentSelect(id) { _talentSel = id; updateTalentUI(); }
+
+function talentLearnSel() {
+  if (!player || !_talentSel) return;
+  if (countMaterial('talent_point') < 1) { dmgNum(player.x, player.y - 30, t('talentNoPointToast'), '#f17e8b'); return; }
+  if (talentCanLearn(player.talents || {}, player.type, _talentSel)) return;
+  netTalentLearn(_talentSel);
+}
+
+function talentResetAsk() {
+  if (!player) return;
+  if (countMaterial('talent_reset_scroll') < 1) { dmgNum(player.x, player.y - 30, t('talentNoScrollToast'), '#f17e8b'); return; }
+  if (talentSpent(player.talents || {}, player.type) < 1) return;
+  _showConfirmModal(t('talentResetConfirm'), () => netTalentReset(), t('talentResetShortBtn'));
 }
 
 // Which location (hub or one of the 4 corridor arms) the player is currently

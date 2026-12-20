@@ -153,6 +153,22 @@ module.exports = function registerProgression(s, safeOn) {
     s.socket.emit('upgradeRolled', { kind: 'passive', ok: res.changed, level: res.level });
   }));
 
+  // ── таланты (shared/definitions.js TALENT_TREES, repos/talents.js) ──────
+  // Очко таланта — предмет, тратится на узел; свиток забвения сбрасывает
+  // дерево текущего класса и возвращает очки предметами.
+  const talentsRepo = require('../db/repos/talents');
+  safeOn('talentLearn', ({ node } = {}) => s.act('talentLearn', 'progressError', async (t, pid) => {
+    if (typeof node !== 'string' || !node || node.length > 64) fail('Не выбран талант', 'bad_node');
+    const r = await talentsRepo.learn(t, pid, node);
+    await s.pushItems(t); await pushAfterStat(t);
+    s.socket.emit('talentLearned', { node: r.node, rank: r.rank });
+  }));
+  safeOn('talentReset', () => s.act('talentReset', 'progressError', async (t, pid) => {
+    const r = await talentsRepo.reset(t, pid);
+    await s.pushItems(t); await pushAfterStat(t);
+    s.socket.emit('talentResetDone', { refunded: r.refunded });
+  }));
+
   safeOn('learnAdvSkill', ({ key } = {}) => s.act('learnAdvSkill', 'progressError', async (t, pid) => {
     if (!SLOTS.has(key)) fail('Неизвестный навык', 'bad_slot');
     const prog = await players.progressOf(t, pid);

@@ -428,6 +428,11 @@ function recompute() {
   if (pt && Array.isArray(player.wskinPassives)) {
     for (const wp of player.wskinPassives) if (wp.def && Object.hasOwn(pt, wp.def.stat)) pt[wp.def.stat] += wp.def.perLevel * wp.level;
   }
+  // Таланты (TALENT_TREES) — как в compute() на сервере, тем же talentBonusTotal.
+  if (pt && typeof talentBonusTotal === 'function') {
+    const _tb = talentBonusTotal(player.talents, player.type);
+    for (const k of Object.keys(pt)) pt[k] += _tb[k] || 0;
+  }
   if (pt) hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 
@@ -1987,6 +1992,7 @@ function restoreFromSave(data) {
 
   player.skillLevels = { Q:0, W:0, E:0, R:0, ...(data.skillLevels || {}) };
   player.passiveLevels = { ...(data.passiveLevels || {}) };
+  player.talents = { ...(data.talents || {}) };
   // "Вторая профессия" — advSkillLearned is permanent (one-time book spend,
   // see learnAdvSkill, js/ui.js); advSkillActive is a free toggle on top of
   // it and defaults to false (base skill) even once learned, same as any

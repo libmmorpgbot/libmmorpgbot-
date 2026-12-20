@@ -1497,6 +1497,7 @@ function netConnect(onReady) {
       // one-time-per-login _savedData machinery a trial must stay out of.
       player.skillLevels = { Q: 0, W: 0, E: 0, R: 0, ...(payload.skillLevels || {}) };
       player.passiveLevels = { ...(payload.passiveLevels || {}) };
+      player.talents = { ...(payload.talents || {}) };
       player.advSkillLearned = { Q: false, W: false, E: false, R: false, ...(payload.advSkillLearned || {}) };
       player.advSkillActive = { Q: false, W: false, E: false, R: false, ...(payload.advSkillActive || {}) };
       player.advSkillLevels = { ...(payload.advSkillLevels || {}) };
@@ -2886,6 +2887,7 @@ function netConnect(onReady) {
     if (Number.isFinite(data.empowers)) player.empowers = data.empowers;
     if (data.skillLevels)     player.skillLevels     = { Q:0, W:0, E:0, R:0, ...data.skillLevels };
     if (data.passiveLevels)   player.passiveLevels   = { ...data.passiveLevels };
+    if (data.talents && typeof data.talents === 'object') player.talents = { ...data.talents };
     if (data.advSkillLearned) player.advSkillLearned = { Q:false, W:false, E:false, R:false, ...data.advSkillLearned };
     if (data.advSkillActive)  player.advSkillActive  = { Q:false, W:false, E:false, R:false, ...data.advSkillActive };
     if (data.advSkillLevels)  player.advSkillLevels  = { ...data.advSkillLevels };
@@ -2899,6 +2901,7 @@ function netConnect(onReady) {
     if (typeof recompute === 'function') recompute();
     if (typeof updateSkillsUI === 'function') updateSkillsUI();
     if (typeof updatePassiveSkillsUI === 'function') updatePassiveSkillsUI();
+    if (typeof updateTalentUI === 'function') updateTalentUI();
     if (typeof _refreshProfessionPanelIfOpen === 'function') _refreshProfessionPanelIfOpen();
     if (typeof updateInvUI === 'function') updateInvUI();
     if (typeof updateUpgradeUI === 'function') updateUpgradeUI();
@@ -3043,6 +3046,19 @@ function netConnect(onReady) {
     if (!player || !msg) return;
     if (typeof _invMsg === 'function') _invMsg(msg);
     else dmgNum(player.x, player.y - 30, msg, '#f17e8b');
+  });
+
+  socket.on('talentLearned', ({ node, rank } = {}) => {
+    if (!player || typeof node !== 'string') return;
+    player.talents = { ...(player.talents || {}), [node]: rank };
+    if (typeof recompute === 'function') recompute();
+    if (typeof updateTalentUI === 'function') updateTalentUI();
+    dmgNum(player.x, player.y - 30, t('talentLearnedToast'), '#8fe08f');
+  });
+  socket.on('talentResetDone', ({ refunded } = {}) => {
+    if (!player) return;
+    if (typeof updateTalentUI === 'function') updateTalentUI();
+    dmgNum(player.x, player.y - 30, tVars('talentResetToastFmt', { n: refunded || 0 }), '#e3c56d');
   });
 
   socket.on('progressError', ({ msg } = {}) => {
@@ -4170,6 +4186,8 @@ function netUpgradeSkill(key)    { if (socket?.connected) socket.emit('upgradeSk
 function netUpgradeForeignSkill() { if (socket?.connected) socket.emit('upgradeForeignSkill', {}); }
 function netLearnPassive(id)     { if (socket?.connected) socket.emit('learnPassive', { id }); }
 function netUpgradePassive(id)   { if (socket?.connected) socket.emit('upgradePassive', { id }); }
+function netTalentLearn(node)    { if (socket?.connected) socket.emit('talentLearn', { node }); }
+function netTalentReset()        { if (socket?.connected) socket.emit('talentReset'); }
 function netLearnAdvSkill(key)   { if (socket?.connected) socket.emit('learnAdvSkill', { key }); }
 function netUpgradeAdvSkill(key) { if (socket?.connected) socket.emit('upgradeAdvSkill', { key }); }
 function netToggleAdvSkill(key)  { if (socket?.connected) socket.emit('toggleAdvSkill', { key }); }

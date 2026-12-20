@@ -109,7 +109,7 @@ const LOAD_SQL = `
 // The catalog is the source of an item's stats — the row stores only id and
 // enhancement, exactly like _canonSavedItem did, so a forged stat block has
 // nowhere to live.
-const { ITEM_DEF, CRAFT_MATS, BOX_DEF } = require('../../../shared/definitions');
+const { ITEM_DEF, CRAFT_MATS, BOX_DEF, talentBonusTotal } = require('../../../shared/definitions');
 const _byId = new Map([...ITEM_DEF, ...CRAFT_MATS, ...BOX_DEF].map(d => [d.id, d]));
 
 // ── пятый слот: заимствованная способность ──────────────────────────────────
@@ -178,6 +178,7 @@ async function load(db, playerId) {
   const helpersOk = await hasColumn('player_items', 'hl_level');
   const skinsOk = await hasColumn('player_progress', 'skin_active');
   const starsOk = await hasColumn('player_items', 'stars');
+  const talentsOk = await hasColumn('player_progress', 'talents');
   let sql = runesOk ? LOAD_SQL_WITH_RUNES : LOAD_SQL_NO_RUNES;
   if (!upgOk) sql = sql.replace(_UPG_NEW_COLS, _UPG_NEW_ZERO);
   if (helpersOk) sql = sql.replace('    COALESCE((\n      SELECT c.level FROM clan_members', _HELPER_FRAGMENT + '\n    COALESCE((\n      SELECT c.level FROM clan_members');
@@ -191,6 +192,8 @@ async function load(db, playerId) {
       WHERE ps.player_id = pr.player_id AND ps.skin_id = pr.skin_active) AS skin_stars,
     COALESCE((SELECT json_object_agg(ps.skin_id, ps.stars) FROM player_skins ps
       WHERE ps.player_id = pr.player_id), '{}'::json) AS skins_owned,`);
+  // Таланты (миграция 070) — тем же приёмом.
+  if (talentsOk) sql = sql.replace('pr.char_class, pr.lvl,', 'pr.char_class, pr.talents, pr.lvl,');
   const { rows } = await query(db, sql, [playerId]);
   if (!rows.length) return null;
   // Бонус за место в рейтинге кодекса — из первой десятки в памяти
@@ -451,6 +454,10 @@ function compute(row) {
     for (const k of Object.keys(pt)) pt[k] += wb[k] || 0;
     for (const p of wskinPassivesOf(id, st)) wskinPassives.push({ id: p.id, level: p.level, from: id });
   }
+  // Таланты дерева текущего класса (talentBonusTotal) — в тот же pt, поле
+  // к полю. Клиент делает то же в recompute() (js/player.js).
+  const tb = talentBonusTotal(row.talents || {}, charClass);
+  for (const k of Object.keys(pt)) pt[k] += tb[k] || 0;
   hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 

@@ -71,6 +71,7 @@ const WRITE_ACTIONS = new Set([
   // возникает, а к лечилке нет.
   'useBuffPotion', 'spendUpgrade', 'resetUpgrades', 'empower',
   'learnSkill', 'upgradeSkill', 'upgradeForeignSkill', 'learnPassive', 'upgradePassive', 'learnAdvSkill',
+  'talentLearn', 'talentReset',
   'claimQuest', 'completeSpecialQuest', 'claimVipRewards',
   'gramDepositRequest', 'gramWithdrawRequest', 'usdtDepositRequest', 'usdtDepositClaim',
   'clanCreate', 'clanApply', 'clanApprove', 'clanDecline', 'clanKick', 'clanLeave',
@@ -1003,6 +1004,8 @@ class Session {
       // and had no caller.
       specialQuestsDone: await require('./db/repos/progression').claimedSpecialQuests(db, this.playerId),
       codex: p.codex || {},
+      // Таланты (TALENT_TREES): клиент кладёт их в recompute(), как сервер в compute().
+      talents: p.talents || {},
 
       skillLevels: skills.skillLevels || {},
       passiveLevels: skills.passiveLevels || {},

@@ -6744,3 +6744,26 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 .chaos-note { font-size: 11px; color: #e0b070; margin-top: 4px; }
 .chaos-reward-row small { display: block; color: #a89a88; font-size: 11px; }
 .chaos-place { display: inline-block; min-width: 22px; font-weight: 800; color: #ffd36b; }
+
+/* ── Таланты (js/ui.js updateTalentUI) ── */
+.tl-rules { font-size:10px; color:#8a7560; margin:6px 0 8px; line-height:1.35; }
+.tl-tree { display:flex; gap:6px; }
+.tl-col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:stretch; }
+.tl-col-hdr { font-size:11px; font-weight:700; color:#ebab4b; text-align:center; margin-bottom:6px; line-height:1.2; min-height:26px; }
+.tl-col-hdr span { display:block; font-size:10px; color:#a2803d; font-weight:600; }
+.tl-node { background:rgba(216,207,190,0.04); border:1px solid #3b2a3c; border-radius:9px; padding:5px 4px; text-align:center; cursor:pointer; }
+.tl-node.locked { opacity:0.45; }
+.tl-node.has { border-color:#a8772e; background:rgba(235,171,75,0.08); }
+.tl-node.full { border-color:#e3941d; background:rgba(235,171,75,0.16); }
+.tl-node.ks { border-radius:14px; border-style:double; border-width:3px; }
+.tl-node.ks.has { border-color:#e3c56d; box-shadow:0 0 8px rgba(227,197,109,0.4); }
+.tl-node.sel { outline:2px solid #8fd0ff; outline-offset:1px; }
+.tl-node-name { font-size:10px; font-weight:700; color:#e2d7c2; line-height:1.15; overflow-wrap:anywhere; }
+.tl-node-rank { font-size:10px; color:#c19c5d; margin-top:2px; }
+.tl-link { width:2px; height:6px; background:#3b2a3c; margin:0 auto; }
+.tl-detail { margin-top:10px; background:rgba(216,207,190,0.03); border:1px solid #332334; border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+.tl-detail.tl-hint { font-size:11px; color:#8a7560; text-align:center; }
+.tl-detail-name { font-size:13px; font-weight:700; color:#e2d7c2; }
+.tl-detail-name span { font-size:11px; color:#e3941d; margin-left:4px; }
+.tl-detail-row { font-size:11px; color:#c9b89a; }
+.tl-reset { margin-top:10px; width:100%; }

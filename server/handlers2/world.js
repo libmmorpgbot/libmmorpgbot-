@@ -41,7 +41,7 @@ const { query } = require('../db');
 const {
   CHAR_DEF, FEAR_MAX_WAVE,
   VIP_BONUSES, SEASON_TICKET_DROP_PCT, SEASON_TICKET_XP_PCT, SEASON_TICKET_LIBERTY_PCT, seasonActive, seasonTicketPeriodOn,
-  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS,
+  FARM2_LIBERTY_CHANCE, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_DAILY_MINUTES, COOP_LIBERTY_CHANCE, FARM_HIGH_LIBERTY_CHANCE, WORLD_LIBERTY_CHANCE, WORLD_BOSS_DROP_MULT, WORLD_BOSS_CLAN_XP, WORLD_CLOVER_CHANCE, WORLD_SCROLL_CHANCE, WORLD_SPOTS, TALENT_DROP_MIN_LEVEL, TALENT_POINT_CHANCE, TALENT_RESET_CHANCE,
   DUNGEON_BOSS_UNIQUE_SET_CHANCE, DUNGEON_BOSS_CLAN_XP, THRONE_EPIC_CLAN_XP, THRONE_XP_MULT, DUNGEON_BOSS_STAR_SHARDS, ITEM_DEF, GEAR_DROP_MULT,
   GRAM_DROP_CHANCE, GRAM_PER_LEVEL, clanBonusOf, LEVEL_UP_HEAL,
   FARM_LIBERTY_CHANCE,
@@ -610,6 +610,14 @@ module.exports = function registerWorld(s, safeOn, deps) {
       if (pool.length) {
         const it = pool[Math.floor(rand() * pool.length)];
         out.items.push({ id: it.id, name: it.name, rarity: it.rarity, qty: 1 });
+      }
+    }
+    // Таланты: очко и свиток забвения — с монстров TALENT_DROP_MIN_LEVEL+.
+    if ((result.rlvl || 0) >= (TALENT_DROP_MIN_LEVEL || Infinity)) {
+      for (const [id, ch] of [['talent_point', TALENT_POINT_CHANCE], ['talent_reset_scroll', TALENT_RESET_CHANCE]]) {
+        if (!(rand() < (ch || 0))) continue;
+        const m = CRAFT_MATS.find(x => x.id === id);
+        if (m) out.items.push({ id: m.id, name: m.name, rarity: m.rarity, qty: 1 });
       }
     }
     // Свитки уникальных сетов — свои у каждого спота Мира (WORLD_SPOTS[].scrolls),

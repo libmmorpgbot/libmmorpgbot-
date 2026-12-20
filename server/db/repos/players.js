@@ -563,6 +563,8 @@ function _progress(r) {
     mailBonusClaimed: r.mail_bonus2_claimed,
     // До миграции 066 колонки нет — undefined, то есть «не получен».
     apkBonusClaimed: !!r.apk_bonus_claimed,
+    // Таланты (миграция 070): { id узла: ранг }; до миграции — пусто.
+    talents: r.talents || {},
   };
 }
 

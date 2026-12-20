@@ -16,7 +16,7 @@ const { calcGoldDrop, CHAR_DEF, ARM_NAMES, EVENT_BOSS, EVENT_BOSS_DROP_LIFE_MS, 
         DK_MICROSTUN_CHANCE, DK_MICROSTUN_SEC, ELITE_MOB_HP, ELITE_MOB_SIZE_MULT, SNOWMAN_HP, SNOW_RUSH_HP,
         ELITE_MOB_LVL_MIN, ELITE_MOB_LVL_MAX, PVP_OFF_COOLDOWN_MS,
         SPOT_RESPAWN_S, SPOT_ELITE_CHANCE, SPOT_ELITE_HP_MULT, SPOT_ELITE_XP_MULT, SPOT_ELITE_SIZE_MULT,
-  dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, MIRROR_SKILL_EVERY_MS, MIRROR_SKILL_MULT, throneEpicNextSpawnAt,
+  dungeonBossNextSpawnAt, DUNGEON_BOSS_MELEE_DEF_MULT, TALENT_MOVE_SPEED_MAX_PCT, MIRROR_SKILL_EVERY_MS, MIRROR_SKILL_MULT, throneEpicNextSpawnAt,
   spotGateLockedAt,
 } = require('../../shared/definitions');
 const _ATK_SLOW_CLS = new Set(ATK_SLOW_CLASSES);
@@ -44,6 +44,8 @@ const _MOVE_SPEED_ITEM_MAX = Math.max(0, ...ITEM_DEF.map(d => d.speedPct || 0));
 const _MOVE_SPEED_MAX = Math.max(...Object.values(CHAR_DEF).map(c => c.speed || 0)) *
   (1 + PASSIVE_MAX_LEVEL * ((PASSIVE_COMMON_DEF.find(p => p.stat === 'moveSpeedPct') || {}).perLevel || 0)
      + _MOVE_SPEED_ITEM_MAX + SKILL_SPEED_MAX_PCT
+     // Ветка талантов с бегом (TALENT_TREES), вложенная целиком.
+     + TALENT_MOVE_SPEED_MAX_PCT
      // Бонус «Скорость» Арены Хаоса (CHAOS_BONUSES.haste) — кладётся поверх.
      + ((CHAOS_BONUSES.haste && CHAOS_BONUSES.haste.speedPct) || 0)
      // Пассивка легендарного скина («Быстрые ноги» поверх своих) на ★max.

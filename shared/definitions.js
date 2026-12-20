@@ -1487,6 +1487,10 @@ const CRAFT_MATS = [
   // per kill as the boss's level. Nothing spends it yet; it is stockpiled
   // for what comes next. ─────────────────────────────────────────────────
   { id:'star_shard', name:'Звёздный осколок', img:'/images/material/shard.png', slot:'material', rarity:'epic' },
+  // ── Таланты (TALENT_TREES ниже) — очко таланта и свиток сброса дерева.
+  // Падают с монстров TALENT_DROP_MIN_LEVEL+ (handlers2/world.js rollLoot).
+  { id:'talent_point', name:'Очко таланта', img:'/images/material/gem_jewel.png', slot:'material', rarity:'legendary' },
+  { id:'talent_reset_scroll', name:'Свиток забвения', img:'/images/material/rece.png', slot:'material', rarity:'epic' },
   // ── Room-level keys (от монстров в комнатах подземелья) ──
   { id:'key_uncommon', name:'Необычный ключ', img:'/images/material/keyu.png', slot:'material', rarity:'uncommon' },
   { id:'key_rare',      name:'Редкий ключ',    img:'/images/material/keyr.png', slot:'material', rarity:'rare'     },
@@ -5797,6 +5801,114 @@ function passiveBonusTotal(passiveLevels, cls) {
   return totals;
 }
 
+// ── Таланты ─────────────────────────────────────────────────────────────────
+// Дерево на класс: три ветки сверху вниз. В ветке TALENT_TIERS ярусов по
+// одному узлу характеристики (до TALENT_NODE_MAX очков в каждом), последний —
+// ключевой узел (одно очко): сильный бонус и плата за него. Ярус t открыт,
+// когда в этой ветке вложено TALENT_TIER_STEP·(t−1) очков.
+//
+// Очко таланта — предмет 'talent_point': падает с монстров
+// TALENT_DROP_MIN_LEVEL+ с шансом TALENT_POINT_CHANCE, вкладывается в узел
+// (repos/talents.js). Свиток забвения ('talent_reset_scroll') сбрасывает
+// дерево ТЕКУЩЕГО класса и возвращает очки предметами.
+//
+// Хранится player_progress.talents: { nodeId: ранг }. id узла начинается с
+// класса, поэтому у каждого класса своё дерево: после смены класса старое
+// дерево лежит и снова работает, если вернуться.
+//
+// Узлы дают те же поля, что пассивки (passiveBonusTotal): ложатся в тот же
+// pt и в compute() на сервере (repos/stats.js), и в recompute() на клиенте.
+const TALENT_DROP_MIN_LEVEL = 55;
+const TALENT_POINT_CHANCE = 0.000001 / 100;      // 0.000001%
+const TALENT_RESET_CHANCE = 0.00001 / 100;       // 0.00001%
+const TALENT_NODE_MAX = 3;
+const TALENT_TIER_STEP = 3;
+const TALENT_TIERS = 6;                           // 5 ярусов узлов + ключевой
+// За одно очко.
+const TALENT_STAT_STEP = {
+  atkPct: 0.02, defPct: 0.03, hpPct: 0.03, atkSpeedPct: 0.02,
+  moveSpeedPct: 0.02, critPowerFlat: 0.05, cdrPct: 0.02, hpRegenFlat: 3,
+};
+// Три направления. stats — пять ярусов узлов, keystone — ключевой узел.
+const _TALENT_ARCHETYPES = {
+  fury:  { stats: ['atkPct', 'critPowerFlat', 'atkPct', 'atkSpeedPct', 'critPowerFlat'],
+           keystone: { atkPct: 0.15, critPowerFlat: 0.20, defPct: -0.15 } },
+  guard: { stats: ['hpPct', 'defPct', 'hpRegenFlat', 'defPct', 'hpPct'],
+           keystone: { defPct: 0.20, hpPct: 0.15, atkSpeedPct: -0.10 } },
+  storm: { stats: ['atkSpeedPct', 'moveSpeedPct', 'cdrPct', 'atkSpeedPct', 'cdrPct'],
+           keystone: { atkSpeedPct: 0.12, cdrPct: 0.08, hpPct: -0.12 } },
+};
+// Названия веток и ключевых узлов по классам: [ветка, ключевой узел].
+const _TALENT_NAMES = {
+  lev:         { fury: ['Ярость щита', 'Карающий бастион'], guard: ['Несокрушимость', 'Живая крепость'], storm: ['Натиск', 'Таран'] },
+  deathknight: { fury: ['Жатва', 'Смертный приговор'],      guard: ['Нечестивая броня', 'Костяной трон'], storm: ['Ледяной марш', 'Зимняя буря'] },
+  ranger:      { fury: ['Меткость', 'Смертельный выстрел'], guard: ['Выживание', 'Шкура зверя'],        storm: ['Охота', 'Шквал стрел'] },
+  mage:        { fury: ['Пламя', 'Огненная душа'],          guard: ['Чародейский щит', 'Вечный барьер'], storm: ['Тайная магия', 'Поток силы'] },
+  warlock:     { fury: ['Кара', 'Священный гнев'],          guard: ['Благодать', 'Нетленность'],       storm: ['Вдохновение', 'Божественный ритм'] },
+  runefighter: { fury: ['Руны силы', 'Руна разрушения'],    guard: ['Руны камня', 'Руна гор'],         storm: ['Руны ветра', 'Руна вихря'] },
+  assassin:    { fury: ['Убийство', 'Кровавый пир'],        guard: ['Уклонение', 'Тень'],              storm: ['Ядовитый клинок', 'Танец клинков'] },
+};
+const TALENT_TREES = {};
+for (const cls of Object.keys(_TALENT_NAMES)) {
+  TALENT_TREES[cls] = ['fury', 'guard', 'storm'].map(br => {
+    const a = _TALENT_ARCHETYPES[br];
+    const [name, ksName] = _TALENT_NAMES[cls][br];
+    const nodes = a.stats.map((stat, i) => ({
+      id: `${cls}.${br}.${i + 1}`, tier: i + 1, max: TALENT_NODE_MAX, stat, per: TALENT_STAT_STEP[stat],
+    }));
+    nodes.push({ id: `${cls}.${br}.ks`, tier: TALENT_TIERS, max: 1, keystone: true, name: ksName, bonus: a.keystone });
+    return { id: br, name, nodes };
+  });
+}
+const _TALENT_NODE = new Map();
+for (const cls of Object.keys(TALENT_TREES)) for (const b of TALENT_TREES[cls]) for (const n of b.nodes) _TALENT_NODE.set(n.id, { cls, branch: b.id, node: n });
+function talentNode(id) { return _TALENT_NODE.get(id) || null; }
+// Сколько очков нужно вложить в ветку, чтобы открылся ярус.
+function talentTierNeed(tier) { return TALENT_TIER_STEP * (Math.max(1, tier) - 1); }
+// Очки в ветке (без узлов выше и ниже — всех).
+function talentBranchSpent(talents, cls, branch) {
+  const b = (TALENT_TREES[cls] || []).find(x => x.id === branch);
+  if (!b) return 0;
+  let n = 0;
+  for (const nd of b.nodes) n += Math.max(0, Math.min(nd.max, Number((talents || {})[nd.id]) || 0));
+  return n;
+}
+function talentSpent(talents, cls) {
+  return (TALENT_TREES[cls] || []).reduce((n, b) => n + talentBranchSpent(talents, cls, b.id), 0);
+}
+// Можно ли вложить ещё очко в узел: null — можно, иначе код причины.
+function talentCanLearn(talents, cls, nodeId) {
+  const info = talentNode(nodeId);
+  if (!info || info.cls !== cls) return 'bad_node';
+  const cur = Number((talents || {})[nodeId]) || 0;
+  if (cur >= info.node.max) return 'maxed';
+  // Ярус открывают очки в ярусах ВЫШЕ него — иначе очки в самом узле
+  // «открывали» бы его же.
+  const b = TALENT_TREES[cls].find(x => x.id === info.branch);
+  let above = 0;
+  for (const nd of b.nodes) if (nd.tier < info.node.tier) above += Math.max(0, Math.min(nd.max, Number((talents || {})[nd.id]) || 0));
+  if (above < talentTierNeed(info.node.tier)) return 'locked';
+  return null;
+}
+// Сумма бонусов дерева текущего класса — поля как у passiveBonusTotal.
+function talentBonusTotal(talents, cls) {
+  const t = { atkPct:0, defPct:0, hpPct:0, atkSpeedPct:0, moveSpeedPct:0, critPowerFlat:0, cdrPct:0, hpRegenFlat:0 };
+  for (const b of TALENT_TREES[cls] || []) for (const nd of b.nodes) {
+    const r = Math.max(0, Math.min(nd.max, Number((talents || {})[nd.id]) || 0));
+    if (!r) continue;
+    if (nd.keystone) { for (const [k, v] of Object.entries(nd.bonus)) t[k] += v; }
+    else t[nd.stat] += nd.per * r;
+  }
+  return t;
+}
+// Сколько бега может дать дерево — для потолка скорости на сервере
+// (Room._MOVE_SPEED_MAX).
+const TALENT_MOVE_SPEED_MAX_PCT = Math.max(0, ...Object.keys(TALENT_TREES).map(cls => {
+  const all = {};
+  for (const b of TALENT_TREES[cls]) for (const nd of b.nodes) all[nd.id] = nd.max;
+  return talentBonusTotal(all, cls).moveSpeedPct;
+}));
+
 // ── VIP System ────────────────────────────────────────────────────────────────
 // GRAM threshold to reach THIS level (counter resets after each level-up)
 const VIP_THRESHOLDS = [0, 1, 5, 10, 25, 50, 100, 150, 200, 300, 500, 700, 1000, 1500, 2000, 3000];
@@ -6825,6 +6937,8 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
   FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_STAT_MULT, FARM2_SEASON_DAILY_MINUTES,
   XPD_PARTY_SIZE, XPD_MOB_LEVEL, XPD_ENTRY_LEVEL, XPD_XP_PER_KILL, XPD_MOBS, XPD_RESPAWN_S, XPD_DURATION_S, XPD_DAILY_ATTEMPTS,
+  TALENT_DROP_MIN_LEVEL, TALENT_POINT_CHANCE, TALENT_RESET_CHANCE, TALENT_NODE_MAX, TALENT_TIER_STEP, TALENT_TIERS, TALENT_STAT_STEP,
+  TALENT_TREES, talentNode, talentTierNeed, talentBranchSpent, talentSpent, talentCanLearn, talentBonusTotal, TALENT_MOVE_SPEED_MAX_PCT,
   MIRROR_ENTRY_LEVEL, MIRROR_PARTY_SIZE, MIRROR_DAILY_ATTEMPTS, MIRROR_TIME_LIMIT_S, MIRROR_ROUND_PAUSE_MS, MIRROR_SKILL_EVERY_MS, MIRROR_SKILL_MULT, MIRROR_ROUNDS,
   ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, ABYSS_GEAR_RARITY_SWAP,
   WORLD_ENTRY_LEVEL, WORLD_LVL_MIN, WORLD_LVL_MAX, WORLD_BOSS_LEVEL, WORLD_XP_MULT, WORLD_LIBERTY_CHANCE,
