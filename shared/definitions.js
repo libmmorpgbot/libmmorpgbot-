@@ -1489,7 +1489,7 @@ const CRAFT_MATS = [
   { id:'star_shard', name:'Звёздный осколок', img:'/images/material/shard.png', slot:'material', rarity:'epic' },
   // ── Таланты (TALENT_TREES ниже) — очко таланта и свиток сброса дерева.
   // Падают с монстров TALENT_DROP_MIN_LEVEL+ (handlers2/world.js rollLoot).
-  { id:'talent_point', name:'Очко таланта', img:'/images/material/gem_jewel.png', slot:'material', rarity:'legendary' },
+  { id:'talent_point', name:'Очко таланта', img:'/images/material/talent_point.png', slot:'material', rarity:'legendary' },
   { id:'talent_reset_scroll', name:'Свиток забвения', img:'/images/material/rece.png', slot:'material', rarity:'epic' },
   // ── Room-level keys (от монстров в комнатах подземелья) ──
   { id:'key_uncommon', name:'Необычный ключ', img:'/images/material/keyu.png', slot:'material', rarity:'uncommon' },

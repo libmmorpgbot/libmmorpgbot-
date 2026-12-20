@@ -2719,7 +2719,7 @@ function updateTalentUI() {
     let btn;
     if (why === 'maxed') btn = `<button class="skill-upg-btn disabled">${t('maxLbl')}</button>`;
     else if (why === 'locked') btn = `<button class="skill-upg-btn disabled">🔒 ${tVars('talentLockedFmt', { n: talentTierNeed(nd.tier) })}</button>`;
-    else btn = `<button class="skill-upg-btn${points < 1 ? ' disabled' : ''}" onclick="talentLearnSel()">${tVars('talentLearnBtnFmt', { n: points })}</button>`;
+    else btn = `<button class="skill-upg-btn${points < 1 ? ' disabled' : ''}" onclick="talentLearnSel()"><img src="/images/material/talent_point.png" width="16" height="16" style="image-rendering:pixelated;vertical-align:-3px"> ${tVars('talentLearnBtnFmt', { n: points })}</button>`;
     detail = `<div class="tl-detail">
       <div class="tl-detail-name">${nd.keystone ? '★ ' + _talentName(nd.name) : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
       ${nd.keystone ? `<div class="tl-detail-row">${t('talentKeystoneLbl')}: ${_talentEffectText(nd, 1)}</div>`
@@ -2730,7 +2730,7 @@ function updateTalentUI() {
 
   el.innerHTML = `
     <div class="skill-upg-header">
-      <span>✨ ${tVars('talentPointsFmt', { n: points })}</span>
+      <span><img src="/images/material/talent_point.png" width="18" height="18" style="image-rendering:pixelated;vertical-align:-4px"> ${tVars('talentPointsFmt', { n: points })}</span>
       <span class="skill-upg-hint">${tVars('talentSpentFmt', { n: spent })}</span>
     </div>
     <div class="tl-rules">${tVars('talentRulesFmt', { lvl: TALENT_DROP_MIN_LEVEL, step: TALENT_TIER_STEP })}</div>
@@ -2865,7 +2865,7 @@ function _talentCircleSVG(tree, tl, cls, points) {
   // Медальон в центре: очки таланта.
   const mid = `<circle r="31" fill="#1a1020" stroke="#e3c56d" stroke-width="2.5" filter="url(#tlGlow)"/>
     <circle r="25" fill="none" stroke="#6b4a30" stroke-width="1"/>
-    ${_tlIcon('sparkles', 0, -8, 16, '#f0c060')}
+    <image href="/images/material/talent_point.png" x="-12" y="-22" width="24" height="24" style="image-rendering:pixelated"/>
     <text y="15" class="tl-mid">${points}</text>`;
   const V = RIM + 6;
   return `<svg viewBox="${-V} ${-V} ${2 * V} ${2 * V}" class="tl-svg" style="width:${_talentZoom === 2 ? 900 : 100}${_talentZoom === 2 ? 'px' : '%'}"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
