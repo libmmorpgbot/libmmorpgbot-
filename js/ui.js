@@ -2528,6 +2528,7 @@ function switchSkillTab(tab) {
   btnActive?.classList.toggle('active', !onPassive && !onTalent);
   btnPassive?.classList.toggle('active', onPassive);
   document.getElementById('sktab-talent')?.classList.toggle('active', onTalent);
+  if (!onTalent && typeof _talentCloseSheet === 'function') _talentCloseSheet();
   if (onTalent) updateTalentUI(); else if (onPassive) updatePassiveSkillsUI(); else updateSkillsUI();
 }
 
@@ -2656,10 +2657,14 @@ function upgradePassiveSkillWithBook(id) {
 // ─────────────────────────────────────────────────────────
 //  TALENT TREE UI (shared/definitions.js TALENT_TREES)
 // ─────────────────────────────────────────────────────────
-// Три ветки колонками, ярусы сверху вниз, ключевой узел внизу. Нажатие на
-// узел только выбирает его — очко таланта редкое, поэтому трата идёт отдельной
-// кнопкой под деревом, где видно, что именно даст узел.
+// Под телефон: ветки — вкладками, под ними ярусы обычным списком, который
+// листается вместе со страницей (своей прокрутки внутри нет). Узел — карточка,
+// на которой сразу видно, что он даёт и сколько в нём очков. Нажатие
+// открывает лист снизу экрана (#tl-sheet): полное описание и «Изучить» —
+// всегда на виду, листать к ним не нужно.
 let _talentSel = null;
+let _talentBranch = null;
+const _TL_COLORS = { fury: '#e8553e', guard: '#4f9be8', storm: '#a774ef' };
 
 function _talentName(ru) {
   if (typeof currentLang === 'undefined' || currentLang === 'ru') return ru;
@@ -2691,6 +2696,40 @@ function _talentEffectText(nd, ranks) {
   return `${_talentValText(nd.stat, nd.per * Math.max(1, ranks))} ${_talentStatShort(nd.stat)}`;
 }
 
+// Пиксельные иконки узлов (images/talents/*.png) — из набора «496 pixel art
+// icons for medieval/fantasy RPG», Henrique Lazarini (7Soul1), CC0.
+function _talentImg(nd, branch) {
+  return `/images/talents/${nd.keystone ? 'ks_' + branch : nd.notable ? 'nt_' + branch : nd.stat}.png`;
+}
+
+function _talentTitle(nd) {
+  return nd.keystone ? _talentName(nd.name) : nd.notable ? t('talentNotableLbl') : _talentStatShort(nd.stat);
+}
+
+// Ветка по умолчанию — та, куда вложено больше всего (сначала — первая).
+function _talentPickBranch(tree, tl, cls) {
+  if (_talentBranch && tree.some(b => b.id === _talentBranch)) return _talentBranch;
+  let best = tree[0].id, n = -1;
+  for (const b of tree) { const v = talentBranchSpent(tl, cls, b.id); if (v > n) { n = v; best = b.id; } }
+  return (_talentBranch = best);
+}
+
+function _talentNodeCard(nd, b, tl, cls, points) {
+  const r = tl[nd.id] || 0;
+  const why = talentCanLearn(tl, cls, nd.id);
+  const locked = r === 0 && why === 'locked';
+  const ready = !why && points > 0;
+  const kind = nd.keystone ? ' ks' : nd.notable ? ' nt' : '';
+  const st = locked ? ' locked' : r >= nd.max ? ' full' : r > 0 ? ' has' : '';
+  const pips = Array.from({ length: nd.max }, (_, k) => `<i class="${k < r ? 'on' : ''}"></i>`).join('');
+  const eff = nd.bonus ? _talentEffectText(nd, 1) : `${_talentValText(nd.stat, nd.per)} ${t('talentPerPointLbl')}`;
+  return `<button class="tl-card${kind}${st}${ready ? ' ready' : ''}" onclick="_talentOpen('${nd.id}')">
+    <img src="${_talentImg(nd, b.id)}" alt="">
+    <span class="tl-card-txt"><b>${_talentTitle(nd)}</b><small>${eff}</small></span>
+    <span class="tl-pips">${pips}</span>
+  </button>`;
+}
+
 function updateTalentUI() {
   const el = document.getElementById('talent-panel');
   if (!el || !player) return;
@@ -2701,208 +2740,99 @@ function updateTalentUI() {
   const points = countMaterial('talent_point');
   const scrolls = countMaterial('talent_reset_scroll');
   const spent = talentSpent(tl, cls);
-  if (_talentSel && !talentNode(_talentSel)) _talentSel = null;
+  const brId = _talentPickBranch(tree, tl, cls);
+  const b = tree.find(x => x.id === brId);
+  const color = _TL_COLORS[b.id];
+  const bSpent = talentBranchSpent(tl, cls, b.id);
 
-  const circle = _talentCircleSVG(tree, tl, cls, points);
-  // innerHTML ниже пересоздаёт прокрутку — запоминаем, где был игрок.
-  const oldSc = document.getElementById('tl-scroll');
-  const keep = oldSc && oldSc.dataset.z === String(_talentZoom) ? { l: oldSc.scrollLeft, t: oldSc.scrollTop } : null;
-  const legend = tree.map((b, bi) => `<div class="tl-leg" style="--c:${_TL_COLORS[b.id]}">
-      <i></i><b>${_talentName(b.name)}</b><span>${talentBranchSpent(tl, cls, b.id)}</span></div>`).join('');
+  // Итог всех веток — одной строкой чипов: что уже дают таланты.
+  const tot = talentBonusTotal(tl, cls);
+  const chips = Object.entries(tot).filter(([, v]) => Math.abs(v) > 1e-9)
+    .map(([k, v]) => `<span class="${v < 0 ? 'neg' : ''}">${_talentValText(k, v)} ${_talentStatShort(k)}</span>`).join('');
 
-  let detail = `<div class="tl-detail tl-hint">${t('talentPickHint')}</div>`;
-  if (_talentSel) {
-    const info = talentNode(_talentSel);
-    const nd = info.node;
-    const r = tl[nd.id] || 0;
-    const why = talentCanLearn(tl, cls, nd.id);
-    const now = r > 0 ? _talentEffectText(nd, r) : '—';
-    const next = r < nd.max ? _talentEffectText(nd, r + 1) : null;
-    let btn;
-    if (why === 'maxed') btn = `<button class="skill-upg-btn disabled">${t('maxLbl')}</button>`;
-    else if (why === 'locked') btn = `<button class="skill-upg-btn disabled">🔒 ${tVars('talentLockedFmt', { n: talentTierNeed(nd.tier) })}</button>`;
-    else btn = `<button class="skill-upg-btn${points < 1 ? ' disabled' : ''}" onclick="talentLearnSel()"><img src="/images/material/talent_point.png" width="16" height="16" style="image-rendering:pixelated;vertical-align:-3px"> ${tVars('talentLearnBtnFmt', { n: points })}</button>`;
-    detail = `<div class="tl-detail">
-      <div class="tl-detail-name"><img src="${_talentImg(nd, info.branch)}" width="26" height="26" style="image-rendering:pixelated;vertical-align:-7px;margin-right:4px">${nd.keystone ? _talentName(nd.name) : nd.notable ? t('talentNotableLbl') : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
-      ${nd.bonus ? `<div class="tl-detail-row">${t(nd.keystone ? 'talentKeystoneLbl' : 'talentNotableLbl')}: ${_talentEffectText(nd, 1)}</div>`
-        : `<div class="tl-detail-row">${t('talentNowLbl')}: ${now}${next ? ` <span class="sk-bonus-next">→ ${next}</span>` : ''}</div>`}
-      ${btn}
-    </div>`;
+  const tabs = tree.map(x => `<button class="tl-tab${x.id === b.id ? ' on' : ''}" style="--c:${_TL_COLORS[x.id]}" onclick="_talentSetBranch('${x.id}')">
+      <img src="/images/talents/ks_${x.id}.png" alt=""><b>${_talentName(x.name)}</b><span>${talentBranchSpent(tl, cls, x.id)}</span></button>`).join('');
+
+  // Ярусы ветки — строками; между строками связка цветом ветки, горит, если
+  // в ярусе выше уже есть очки.
+  const rows = [];
+  for (let tier = 1; tier <= TALENT_TIERS; tier++) {
+    const nodes = b.nodes.filter(n => n.tier === tier).sort((x, y) => (x.col || 0) - (y.col || 0));
+    if (!nodes.length) continue;
+    const need = talentTierNeed(tier);
+    const open = nodes.some(n => talentCanLearn(tl, cls, n.id) !== 'locked' || (tl[n.id] || 0) > 0);
+    const litAbove = tier > 1 && b.nodes.some(n => n.tier === tier - 1 && (tl[n.id] || 0) > 0);
+    if (tier > 1) rows.push(`<div class="tl-link${litAbove ? ' on' : ''}"></div>`);
+    rows.push(`<div class="tl-tier${open ? '' : ' locked'}">
+      <div class="tl-tier-hdr"><span>${tVars('talentTierFmt', { n: tier })}</span>${open ? '' : `<em>🔒 ${tVars('talentTierNeedFmt', { n: need, have: bSpent })}</em>`}${nodes.length > 1 ? `<i>${t('talentPickOneLbl')}</i>` : ''}</div>
+      <div class="tl-row n${nodes.length}">${nodes.map(n => _talentNodeCard(n, b, tl, cls, points)).join('')}</div>
+    </div>`);
   }
 
   el.innerHTML = `
-    <div class="skill-upg-header">
-      <span><img src="/images/material/talent_point.png" width="18" height="18" style="image-rendering:pixelated;vertical-align:-4px"> ${tVars('talentPointsFmt', { n: points })}</span>
-      <span class="skill-upg-hint">${tVars('talentSpentFmt', { n: spent })}</span>
+    <div class="tl-top">
+      <div class="tl-res"><img src="/images/material/talent_point.png" alt=""><b>${points}</b><span>${t('talentPointsLbl')}</span></div>
+      <div class="tl-res"><img src="/images/material/talent_reset_scroll.png" alt=""><b>${scrolls}</b><span>${t('talentScrollsLbl')}</span></div>
+      <div class="tl-res"><b>${spent}</b><span>${t('talentSpentLbl')}</span></div>
     </div>
     <div class="tl-rules">${tVars('talentRulesFmt', { lvl: TALENT_DROP_MIN_LEVEL, step: TALENT_TIER_STEP })}</div>
-    <div class="tl-legend">${legend}</div>
-    <div class="tl-circle-wrap">
-      <div class="tl-circle" id="tl-scroll">${circle}</div>
-      <button class="tl-zoom" onclick="_talentToggleZoom()">🔍 ${t(_talentZoom === 2 ? 'talentZoomOut' : 'talentZoomIn')}</button>
-    </div>
-    ${detail}
+    ${chips ? `<div class="tl-total">${chips}</div>` : ''}
+    <div class="tl-tabs">${tabs}</div>
+    <div class="tl-branch" style="--c:${color}">${rows.join('')}</div>
     <button class="skill-upg-btn tl-reset${scrolls < 1 || spent < 1 ? ' disabled' : ''}" onclick="talentResetAsk()"><img src="/images/material/talent_reset_scroll.png" width="18" height="18" style="image-rendering:pixelated;vertical-align:-4px"> ${tVars('talentResetBtnFmt', { n: scrolls })}</button>
   `;
-  const sc = document.getElementById('tl-scroll');
-  if (sc) {
-    sc.dataset.z = String(_talentZoom);
-    if (keep) { sc.scrollLeft = keep.l; sc.scrollTop = keep.t; }
-    else _talentCenter(sc, 0);
+  if (_talentSel) _talentRenderSheet();
+}
+
+function _talentSetBranch(id) { _talentBranch = id; updateTalentUI(); }
+
+// ── лист снизу: описание узла и «Изучить» ──
+function _talentOpen(id) { _talentSel = id; _talentRenderSheet(); }
+function _talentSelect(id) { _talentOpen(id); }
+function _talentCloseSheet() {
+  _talentSel = null;
+  const ov = document.getElementById('tl-sheet-ov');
+  if (ov) ov.remove();
+}
+
+function _talentRenderSheet() {
+  if (!player || !_talentSel) return;
+  const info = talentNode(_talentSel);
+  if (!info || info.cls !== player.type) { _talentCloseSheet(); return; }
+  const nd = info.node, cls = player.type, tl = player.talents || {};
+  const r = tl[nd.id] || 0, points = countMaterial('talent_point');
+  const why = talentCanLearn(tl, cls, nd.id);
+  const color = _TL_COLORS[info.branch];
+  const lines = [];
+  if (nd.bonus) {
+    lines.push(`<div class="tl-sh-row">${_talentEffectText(nd, 1)}</div>`);
+    lines.push(`<div class="tl-sh-note">${t(nd.keystone ? 'talentKeystoneDesc' : 'talentNotableDesc')}</div>`);
+  } else {
+    lines.push(`<div class="tl-sh-row">${tVars('talentPerPointFmt', { v: _talentValText(nd.stat, nd.per), s: _talentStatShort(nd.stat) })}</div>`);
+    lines.push(`<div class="tl-sh-row">${t('talentNowLbl')}: <b>${r > 0 ? _talentEffectText(nd, r) : '—'}</b>${r < nd.max ? ` <span class="sk-bonus-next">→ ${_talentEffectText(nd, r + 1)}</span>` : ''}</div>`);
   }
-}
-
-// ── круговое дерево ──
-// Центр — медальон с очками; ветки расходятся по 120° (ярость вверх, защита
-// влево-вниз, буря вправо-вниз). Ярус = кольцо, развилка = две дорожки по
-// обе стороны луча ветки. Связи — по соседним ярусам ветки с |Δcol| ≤ 1.
-const _TL_COLORS = { fury: '#e8553e', guard: '#4f9be8', storm: '#a774ef' };
-const _TL_ANGLE  = { fury: -90, guard: 150, storm: 30 };
-// Радиус яруса: 15 ярусов узлов + ключевой — круг большой (viewBox ±480),
-// поэтому он в прокрутке и с переключателем масштаба (_talentZoom).
-// Вокруг ярусов с особыми талантами (5 и 10) — лишний зазор: у них оправа шире.
-function _tlR(tier) {
-  if (!tier) return 0;
-  return 44 + tier * 28 + 7 * ((tier >= 5) + (tier >= 6) + (tier >= 10) + (tier >= 11));
-}
-const _TL_RIM = 552;
-// Лёгкая закрутка веток по ходу часовой — «галактика» из трёх рукавов.
-const _TL_TWIST = 1.3;
-let _talentZoom = 2;
-const _TL_ICON = {
-  atkPct: 'sword', defPct: 'shield', hpPct: 'heart', atkSpeedPct: 'lightning',
-  moveSpeedPct: 'run', critPowerFlat: 'crosshair', cdrPct: 'hourglass', hpRegenFlat: 'hpPlus',
-};
-const _TL_KS_ICON = { fury: 'flame', guard: 'castle', storm: 'wind' };
-// Пиксельные иконки узлов (images/talents/*.png) — из набора «496 pixel art
-// icons for medieval/fantasy RPG», Henrique Lazarini (7Soul1), CC0.
-function _talentImg(nd, branch) {
-  return `/images/talents/${nd.keystone ? 'ks_' + branch : nd.notable ? 'nt_' + branch : nd.stat}.png`;
-}
-
-function _tlPolar(branch, tier, col) {
-  const r = _tlR(tier);
-  const a = (_TL_ANGLE[branch] + tier * _TL_TWIST) * Math.PI / 180 + (r ? col * 33 / r : 0);
-  return { x: r * Math.cos(a), y: r * Math.sin(a), r, a };
-}
-
-// Изогнутая связь: интерполяция в полярных координатах, так дорожки
-// развилки расходятся дугой, а не прямой.
-function _tlEdgePath(p, q) {
-  const pts = [];
-  for (let k = 0; k <= 8; k++) {
-    const u = k / 8, r = p.r + (q.r - p.r) * u, a = p.a + (q.a - p.a) * u;
-    pts.push(`${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`);
+  let btn;
+  if (why === 'maxed') btn = `<button class="skill-upg-btn disabled">${t('maxLbl')}</button>`;
+  else if (why === 'locked') btn = `<button class="skill-upg-btn disabled">🔒 ${tVars('talentLockedFmt', { n: talentTierNeed(nd.tier) })}</button>`;
+  else if (points < 1) btn = `<button class="skill-upg-btn disabled">${t('talentNoPointToast')}</button>`;
+  else btn = `<button class="skill-upg-btn" onclick="talentLearnSel()"><img src="/images/material/talent_point.png" width="18" height="18" style="image-rendering:pixelated;vertical-align:-4px"> ${tVars('talentLearnBtnFmt', { n: points })}</button>`;
+  let ov = document.getElementById('tl-sheet-ov');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'tl-sheet-ov';
+    ov.onclick = (e) => { if (e.target === ov) _talentCloseSheet(); };
+    (document.getElementById('app') || document.body).appendChild(ov);
   }
-  return 'M' + pts.join(' L');
+  ov.innerHTML = `<div class="tl-sheet" style="--c:${color}">
+    <button class="tl-sh-x" onclick="_talentCloseSheet()">✕</button>
+    <div class="tl-sh-head">
+      <img src="${_talentImg(nd, info.branch)}" alt="">
+      <div><b>${_talentTitle(nd)}</b><span>${_talentName(TALENT_TREES[cls].find(x => x.id === info.branch).name)} · ${tVars('talentTierFmt', { n: nd.tier })} · ${r}/${nd.max}</span></div>
+    </div>
+    ${lines.join('')}
+    ${btn}
+  </div>`;
 }
-
-function _tlIcon(name, x, y, size, color) {
-  const p = (typeof ICON_SVG !== 'undefined') && ICON_SVG[name];
-  if (!p) return '';
-  return `<svg x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="${color}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${p}</svg>`;
-}
-
-function _talentCircleSVG(tree, tl, cls, points) {
-  const defs = [`<radialGradient id="tlBg" cx="0" cy="0" r="${_TL_RIM}" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#2a1a33"/><stop offset="0.7" stop-color="#160e1b"/><stop offset="1" stop-color="#0d0910"/></radialGradient>
-    <filter id="tlGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.2" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`];
-  const back = [], edges = [], nodes = [];
-  const RIM = _TL_RIM;
-  back.push(`<circle r="${RIM}" fill="url(#tlBg)" stroke="#5a3d2a" stroke-width="3"/>`);
-  back.push(`<circle r="${RIM - 8}" fill="none" stroke="#3a2a1f" stroke-width="1.5"/>`);
-  // Насечки по ободу.
-  for (let k = 0; k < 120; k++) {
-    const a = k * 3 * Math.PI / 180, r1 = k % 5 ? RIM - 6 : RIM - 13;
-    back.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${((RIM - 1) * Math.cos(a)).toFixed(1)}" y2="${((RIM - 1) * Math.sin(a)).toFixed(1)}" stroke="#6b4a30" stroke-width="1.5"/>`);
-  }
-  // Кольца на границах узора (ярусы 1, 6, 11) и перед ключевыми.
-  for (const t of [1, 6, 11, TALENT_TIERS]) back.push(`<circle r="${_tlR(t)}" fill="none" stroke="#3a2a40" stroke-width="1.5" stroke-dasharray="3 6"/>`);
-
-  for (const b of tree) {
-    const color = _TL_COLORS[b.id];
-    const base = _TL_ANGLE[b.id] * Math.PI / 180;
-    // Сектор ветки — лёгкая подсветка её цветом.
-    defs.push(`<radialGradient id="tlSec_${b.id}" cx="0" cy="0" r="${RIM}" gradientUnits="userSpaceOnUse">
-      <stop offset="0.1" stop-color="${color}" stop-opacity="0.16"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`);
-    const a0 = base - Math.PI / 3 + 0.06, a1 = base + Math.PI / 3 - 0.06, R = RIM - 16;
-    back.push(`<path d="M0,0 L${(R * Math.cos(a0)).toFixed(1)},${(R * Math.sin(a0)).toFixed(1)} A${R},${R} 0 0 1 ${(R * Math.cos(a1)).toFixed(1)},${(R * Math.sin(a1)).toFixed(1)} Z" fill="url(#tlSec_${b.id})"/>`);
-
-    const pos = {};
-    for (const nd of b.nodes) pos[nd.id] = _tlPolar(b.id, nd.tier, nd.col || 0);
-    const center = { x: 0, y: 0, r: 30, a: base };
-    for (const nd of b.nodes) {
-      const r = tl[nd.id] || 0;
-      const parents = nd.tier === 1 ? [null] : b.nodes.filter(x => x.tier === nd.tier - 1 && Math.abs((x.col || 0) - (nd.col || 0)) <= 1);
-      for (const par of parents) {
-        const from = par ? pos[par.id] : center;
-        const lit = r > 0 && (!par || (tl[par.id] || 0) > 0);
-        edges.push(`<path d="${_tlEdgePath(from, pos[nd.id])}" fill="none" stroke="${lit ? color : '#3d2d40'}" stroke-width="${lit ? 3.2 : 2}" stroke-linecap="round"${lit ? ' filter="url(#tlGlow)"' : ''}/>`);
-      }
-    }
-    for (const nd of b.nodes) {
-      const p = pos[nd.id], r = tl[nd.id] || 0;
-      const why = talentCanLearn(tl, cls, nd.id);
-      const locked = r === 0 && why === 'locked';
-      const ready = !why && points > 0;
-      const sel = _talentSel === nd.id;
-      const R = nd.keystone ? 19 : nd.notable ? 16 : 13;
-      const fill = r > 0 ? color : '#1d1420';
-      const stroke = locked ? '#3d2d40' : (r > 0 ? '#f3d9a0' : color);
-      const ic = _talentImg(nd, b.id);
-      const icColor = r > 0 ? '#fff6e0' : (locked ? '#5b4a5e' : '#d9c9b0');
-      let g = `<g class="tl-n${ready ? ' ready' : ''}" onclick="_talentSelect('${nd.id}')" style="cursor:pointer">`;
-      g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 5}" fill="transparent"/>`;
-      if (sel) g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 4.5}" fill="none" stroke="#8fd0ff" stroke-width="2"/>`;
-      if (ready) g += `<circle class="tl-pulse" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2}" fill="none" stroke="${color}" stroke-width="2"/>`;
-      if (nd.keystone) {
-        // Ключевой — ромб-оправа вокруг круга.
-        const d = R + 5;
-        g += `<path d="M${p.x.toFixed(1)},${(p.y - d).toFixed(1)} L${(p.x + d).toFixed(1)},${p.y.toFixed(1)} L${p.x.toFixed(1)},${(p.y + d).toFixed(1)} L${(p.x - d).toFixed(1)},${p.y.toFixed(1)} Z" transform="rotate(${_TL_ANGLE[b.id] + 90} ${p.x.toFixed(1)} ${p.y.toFixed(1)})" fill="#120c15" stroke="${locked ? '#3d2d40' : '#e3c56d'}" stroke-width="1.6"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
-      }
-      g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R}" fill="${fill}" fill-opacity="${r > 0 ? 0.9 : 1}" stroke="${stroke}" stroke-width="${r > 0 ? 2 : 1.5}"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
-      // Кольцо ранга: доля r/max дугой по ободу узла.
-      if (nd.notable) {
-        // Особый — серебряная восьмиугольная оправа.
-        const d = R + 4, pts = [];
-        for (let k = 0; k < 8; k++) { const a = (k * 45 + 22.5) * Math.PI / 180; pts.push(`${(p.x + d * Math.cos(a)).toFixed(1)},${(p.y + d * Math.sin(a)).toFixed(1)}`); }
-        g += `<polygon points="${pts.join(' ')}" fill="#120c15" stroke="${locked ? '#3d2d40' : '#cfd8e6'}" stroke-width="1.6"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
-      }
-      if (!nd.bonus && r > 0 && r < nd.max) {
-        const C = 2 * Math.PI * (R + 2.5);
-        g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2.5}" fill="none" stroke="#f3d9a0" stroke-width="2" stroke-dasharray="${(C * r / nd.max).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${p.x.toFixed(1)} ${p.y.toFixed(1)})"/>`;
-      }
-      // Пиксельная иконка узла: у закрытого — тусклая и серая, у открытого,
-      // но не изученного — приглушённая, у изученного — в полную силу.
-      const isz = nd.keystone ? 30 : nd.notable ? 25 : 21;
-      g += `<image href="${ic}" x="${(p.x - isz / 2).toFixed(1)}" y="${(p.y - isz / 2).toFixed(1)}" width="${isz}" height="${isz}" class="tl-img${locked ? ' off' : (r > 0 ? '' : ' dim')}" pointer-events="none"/>`;
-      if (!nd.bonus) g += `<text x="${(p.x + R * 0.75).toFixed(1)}" y="${(p.y + R + 1).toFixed(1)}" class="tl-rk${r >= nd.max ? ' full' : ''}">${locked ? '' : r}</text>`;
-      g += '</g>';
-      nodes.push(g);
-    }
-  }
-  // Медальон в центре: очки таланта.
-  const mid = `<circle r="31" fill="#1a1020" stroke="#e3c56d" stroke-width="2.5" filter="url(#tlGlow)"/>
-    <circle r="25" fill="none" stroke="#6b4a30" stroke-width="1"/>
-    <image href="/images/material/talent_point.png" x="-12" y="-22" width="24" height="24" style="image-rendering:pixelated"/>
-    <text y="15" class="tl-mid">${points}</text>`;
-  const V = RIM + 6;
-  return `<svg viewBox="${-V} ${-V} ${2 * V} ${2 * V}" class="tl-svg" style="width:${_talentZoom === 2 ? 1040 : 100}${_talentZoom === 2 ? 'px' : '%'}"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
-}
-
-// В центр круга. Панель могла ещё не получить размер (вкладка открывается
-// анимацией) — тогда пробуем ещё несколько раз.
-function _talentCenter(sc, tries) {
-  if (!sc.isConnected) return;
-  if (!sc.clientWidth && tries < 20) { setTimeout(() => _talentCenter(sc, tries + 1), 60); return; }
-  sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
-  sc.scrollTop = (sc.scrollHeight - sc.clientHeight) / 2;
-}
-
-function _talentToggleZoom() { _talentZoom = _talentZoom === 2 ? 1 : 2; updateTalentUI(); }
-
-function _talentSelect(id) { _talentSel = id; updateTalentUI(); }
 
 function talentLearnSel() {
   if (!player || !_talentSel) return;
@@ -10978,6 +10908,7 @@ function _marketMinPriceForRaw(it, qty) {
   if (it.id === 'hero_stone') return 37.5 * n;   // MARKET_MIN_PRICE_HERO_STONE
   if (it.gem) return 0.40 * n;                  // самоцветы Кодекса — MARKET_MIN_PRICE_GEM
   if (it.id === 'snowflake') return 0.3 * n;    // снежинка — MARKET_MIN_PRICE_SNOWFLAKE, за штуку
+  if (it.id === 'talent_point') return 5 * n;   // очко таланта — MARKET_MIN_PRICE_TALENT_POINT, за штуку
   if (it.id === 'key_rare') return 0.006 * n;
   if (it.id && it.id.startsWith('key_')) return 0.003 * n;
   if (it.slot === 'recipe') return 0.01 * n;
