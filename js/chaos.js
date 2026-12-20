@@ -20,16 +20,34 @@ function _chaosEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Бои гильдий на равных: статы с сервера ('gwEq'), пока игрок на этаже
+// Войны гильдий. Ушёл с этажа — снова свои (dungeon.guildWar пропал).
+let _gwEq = null;
+function _gwEqOn() { return !!(_gwEq && typeof dungeon !== 'undefined' && dungeon && dungeon.guildWar); }
+function gwOnEq(eq, hp) {
+  if (!eq || !player) return;
+  _gwEq = eq;
+  _chaosRecompute();
+  if (eq.maxHp) player.maxHp = eq.maxHp;
+  player.hp = hp || player.maxHp;
+  player.cp = 0; player.maxCp = 0;
+}
+
 // Из recompute (js/player.js): на панелях — те же числа, что бьют на сервере.
 function _chaosApplyToPlayer(p) {
-  if (!p || !_chaosIn()) return;
-  if (_chaosEq) {
-    p.atk = _chaosEq.atk; p.def = _chaosEq.def; p.maxHp = _chaosEq.maxHp;
-    if (_chaosEq.critChance != null) p.critChance = _chaosEq.critChance;
-    if (_chaosEq.critPower != null) p.critPower = _chaosEq.critPower;
-    if (_chaosEq.atkSpeed) p.atkSpeed = _chaosEq.atkSpeed;
+  if (!p) return;
+  if (!_chaosIn()) {
+    if (!_gwEqOn()) { _gwEq = null; return; }
+  }
+  const eq = _chaosIn() ? _chaosEq : _gwEq;
+  if (eq) {
+    p.atk = eq.atk; p.def = eq.def; p.maxHp = eq.maxHp;
+    if (eq.critChance != null) p.critChance = eq.critChance;
+    if (eq.critPower != null) p.critPower = eq.critPower;
+    if (eq.atkSpeed) p.atkSpeed = eq.atkSpeed;
     if (p.hp > p.maxHp) p.hp = p.maxHp;
   }
+  if (!_chaosIn()) return;
   if (_chaosHasteUntil > Date.now()) p.speed *= 1 + ((CHAOS_BONUSES.haste && CHAOS_BONUSES.haste.speedPct) || 0);
 }
 

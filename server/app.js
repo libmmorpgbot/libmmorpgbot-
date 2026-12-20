@@ -1741,6 +1741,8 @@ async function boot() {
     // combat and deliberately nothing about the clock, so the question is
     // handed in — without it a tower could be taken any hour of any day.
     gwRoom._gwIsOpen = () => !!(modesRuntime._gw && modesRuntime._gw.phase === 'live');
+    // Равные статы на время окна — те же, что на Арене Хаоса (30 000 БМ).
+    gwRoom._gwEqStats = type => require('./game/arena3').chaosStatsFor(type);
     const towers = gwRoom.spawnGuildWarTowers();
     console.log(`guild war: вышек ${towers.length}`
       + ` · правые: ${modesRuntime._gw.sides.right ? `«${modesRuntime._gw.sides.right.name}»` : 'ничьи'}`

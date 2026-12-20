@@ -2597,6 +2597,20 @@ class Room {
         p._profileRev++;
         this.io.to(p.socketId).emit('pvpModeSync', { pvpMode: true });
       }
+      // Бои гильдий на равных (отзыв: «может стоит сделать их по аналогии с
+      // 30к бм»): пока окно открыто, у каждого на этаже статы Арены Хаоса
+      // (chaosStatsFor, server/game/arena3.js) — один раз на запись в
+      // комнате; _eqLock не даёт сессии вернуть настоящие. Выход/смерть
+      // уводят с этажа, и новая запись снова со своими статами.
+      if (gw && p.type && !p._eqLock && this._gwEqStats && this._gwIsOpen && this._gwIsOpen()) {
+        const st = this._gwEqStats(p.type);
+        if (st && this.setChaosStats(p.socketId, st)) {
+          const maxHp = this._maxHpOf(p);
+          this.setPlayerHp(p.socketId, maxHp);
+          this.io.to(p.socketId).emit('gwEq', { eq: { level: st.level, atk: st.atk, def: st.def, maxHp,
+            critChance: st.critChance, critPower: st.critPower, atkSpeed: st.atkSpeed, bm: 30000 }, hp: maxHp });
+        }
+      }
       if (gw) {
         const nowInGw = p.x >= gw.bounds.x0 * TILE && p.x < gw.bounds.x1 * TILE
                       && p.y >= gw.bounds.y0 * TILE && p.y < gw.bounds.y1 * TILE;
@@ -5648,7 +5662,43 @@ class Room {
     for (const e of this.guildWarTowers()) {
       e.hp = e.maxHp; e._shp = -1;
       e.ownerClanId = null; e.ownerClanName = null; e.ownerClanIcon = null;
+      e._gwDmg = null;
     }
+  }
+
+  // ── вышка: захват по урону, а не по последнему удару ────────────────────
+  // Отзыв: «захват вышек не по ласт удару, а по урону». Урон по вышке
+  // копится по кланам с прошлого захвата; когда здоровье кончилось, вышку
+  // берёт клан, нанёсший больше всех (при равенстве — клан добившего).
+  // Игроки без клана вышку не бьют (immune 'no_clan' выше), так что в счёт
+  // идут только кланы.
+  _gwTally(enemy, attacker, dmg) {
+    if (!attacker.clanName || !(dmg > 0)) return;
+    const m = enemy._gwDmg || (enemy._gwDmg = new Map());
+    const key = attacker.clanName;
+    const r = m.get(key) || { dmg: 0, id: attacker.clanId || null, name: attacker.clanName, icon: attacker.clanIcon || null };
+    r.dmg += dmg;
+    m.set(key, r);
+  }
+
+  _gwCapture(enemy, attacker, dmg, isCrit) {
+    const prevOwnerClanName = enemy.ownerClanName;
+    let best = null;
+    for (const r of (enemy._gwDmg || new Map()).values()) {
+      if (!best || r.dmg > best.dmg || (r.dmg === best.dmg && r.name === attacker.clanName)) best = r;
+    }
+    const top = [...(enemy._gwDmg || new Map()).values()].sort((a, b) => b.dmg - a.dmg).slice(0, 3)
+      .map(r => ({ name: r.name, pct: Math.round(100 * r.dmg / Math.max(1, enemy.maxHp)) }));
+    enemy.hp = enemy.maxHp;
+    enemy._gwDmg = null;
+    enemy.ownerClanId = best ? best.id : (attacker.clanId || null);
+    enemy.ownerClanName = best ? best.name : (attacker.clanName || null);
+    enemy.ownerClanIcon = best ? best.icon : (attacker.clanIcon || null);
+    return {
+      killed: true, captured: true, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color,
+      newOwnerClanId: enemy.ownerClanId, newOwnerClanName: enemy.ownerClanName,
+      newOwnerClanIcon: enemy.ownerClanIcon, prevOwnerClanName, dmgTop: top,
+    };
   }
 
 
@@ -5979,23 +6029,14 @@ class Room {
     this._vampGain(attacker, dmg);
     enemy.aggro = true;
     this._wakePack(enemy);
+    if (enemy.guildWar) this._gwTally(enemy, attacker, dmg);
     if (enemy.hp <= 0) {
       // Guild War tower: never actually "dies" — capture resets its hp to
       // maxHp in place, on the exact same enemy object, and hands ownership
-      // to the attacker's clan. See spawnGuildWarTower's comment for why
+      // to the clan with the most damage since the last capture (_gwCapture).
+      // See spawnGuildWarTower's comment for why
       // this must never despawn/recreate the enemy instead.
-      if (enemy.guildWar) {
-        const prevOwnerClanName = enemy.ownerClanName;
-        enemy.hp = enemy.maxHp;
-        enemy.ownerClanId = attacker.clanId || null;
-        enemy.ownerClanName = attacker.clanName || null;
-        enemy.ownerClanIcon = attacker.clanIcon || null;
-        return {
-          killed: true, captured: true, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color,
-          newOwnerClanId: enemy.ownerClanId, newOwnerClanName: enemy.ownerClanName,
-          newOwnerClanIcon: enemy.ownerClanIcon, prevOwnerClanName,
-        };
-      }
+      if (enemy.guildWar) return this._gwCapture(enemy, attacker, dmg, isCrit);
       // Race10 boss: no xp/gold/loot either — server/index.js tallies dmg per
       // attacker across every hit (not just this killing one) to decide the
       // race's winner, so raceBoss has to come back on non-kills too (below).
@@ -6096,19 +6137,9 @@ class Room {
     this._vampGain(attacker, dmg);
     enemy.aggro = true;
     this._wakePack(enemy);
+    if (enemy.guildWar) this._gwTally(enemy, attacker, dmg);
     if (enemy.hp <= 0) {
-      if (enemy.guildWar) {
-        const prevOwnerClanName = enemy.ownerClanName;
-        enemy.hp = enemy.maxHp;
-        enemy.ownerClanId = attacker.clanId || null;
-        enemy.ownerClanName = attacker.clanName || null;
-        enemy.ownerClanIcon = attacker.clanIcon || null;
-        return {
-          killed: true, captured: true, dmg, isCrit, ex: enemy.x, ey: enemy.y, color: enemy.color,
-          newOwnerClanId: enemy.ownerClanId, newOwnerClanName: enemy.ownerClanName,
-          newOwnerClanIcon: enemy.ownerClanIcon, prevOwnerClanName,
-        };
-      }
+      if (enemy.guildWar) return this._gwCapture(enemy, attacker, dmg, isCrit);
       if (enemy.raceBoss) return { killed: true, dmg, isCrit, raceBoss: true, ex: enemy.x, ey: enemy.y, color: enemy.color };
       const g = calcGoldDrop(enemy);
       // Assigned right here rather than left for the AI tick loop to notice

@@ -13349,10 +13349,12 @@ function _gwShowBanner(text, kind, ms) {
 }
 
 // Вышка перешла к другому клану.
-function showGuildWarCapturedBanner(newOwnerClanName, newOwnerClanIcon, prevOwnerClanName, tower) {
+function showGuildWarCapturedBanner(newOwnerClanName, newOwnerClanIcon, prevOwnerClanName, tower, dmgTop) {
   const side = _gwSideOf(newOwnerClanName);
   const n = tower != null ? tower + 1 : '?';
-  _gwShowBanner(tVars('gwTowerCapturedFmt', { n, clan: newOwnerClanName || '?' }), side, 5000);
+  // Захват по урону: кто сколько процентов здоровья вышки снёс.
+  const top = (dmgTop || []).filter(r => r && r.name).map(r => `${r.name} ${r.pct}%`).join(' · ');
+  _gwShowBanner(tVars('gwTowerCapturedFmt', { n, clan: newOwnerClanName || '?' }) + (top ? ` (${top})` : ''), side, 5000);
 }
 
 // Клан удержал все четыре вышки.

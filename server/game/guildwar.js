@@ -23,8 +23,9 @@ module.exports = function createGuildWar(deps) {
   // ── Война гильдий (Guild War) ────────────────────────────────────────────────
   // Twice a week (GUILD_WAR_DAYS_MSK), 22:00-22:15 MSK, on its own floor with
   // four crystal towers, one per corner room (Room.spawnGuildWarTowers).
-  // Whoever lands the killing blow takes a tower for their clan and it comes
-  // back at full health (Room.attackEnemy).
+  // Когда здоровье вышки кончилось, её берёт клан, нанёсший ей больше всех
+  // урона с прошлого захвата (Room._gwCapture), и она снова целая. Пока окно
+  // открыто, у всех на этаже равные статы Арены Хаоса (Room tick, _gwEqStats).
   //
   // Награда — стороны поля, а не один замок. Клан, который к концу окна держит
   // обе правые вышки, владеет правой стороной (200 Liberty в сутки), обе
@@ -248,6 +249,8 @@ module.exports = function createGuildWar(deps) {
       tower: t ? t.gwIndex : null,
       newOwnerClanName: result.newOwnerClanName, newOwnerClanIcon: result.newOwnerClanIcon,
       prevOwnerClanName: result.prevOwnerClanName,
+      // Кто сколько снёс вышке (захват — по урону, Room._gwCapture).
+      dmgTop: result.dmgTop || [],
     });
     _gwRecheckHold();
     io.emit('guildWarState', _gwPublicState());

@@ -5755,10 +5755,15 @@ function _initGuildWarHandlers(s) {
     if (typeof onGuildWarState === 'function') onGuildWarState();
   });
 
-  s.on('guildWarCaptured', ({ tower, newOwnerClanName, newOwnerClanIcon, prevOwnerClanName }) => {
+  s.on('guildWarCaptured', ({ tower, newOwnerClanName, newOwnerClanIcon, prevOwnerClanName, dmgTop }) => {
     if (typeof showGuildWarCapturedBanner === 'function') {
-      showGuildWarCapturedBanner(newOwnerClanName, newOwnerClanIcon, prevOwnerClanName, tower);
+      showGuildWarCapturedBanner(newOwnerClanName, newOwnerClanIcon, prevOwnerClanName, tower, dmgTop);
     }
+  });
+
+  // Бои гильдий на равных: сервер выставил статы 30 000 БМ (Room tick).
+  s.on('gwEq', ({ eq, hp } = {}) => {
+    if (typeof gwOnEq === 'function') gwOnEq(eq, hp);
   });
 
   s.on('guildWarVictory', ({ clanName } = {}) => {
