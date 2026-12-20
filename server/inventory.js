@@ -63,6 +63,8 @@ const MARKET_MIN_PRICE_GEM = 0.40;
 // Снежинка (событие «Мороз», предмет snowflake) — за штуку. Без своей строки
 // стак любого размера уходил в общий MARKET_MIN_PRICE за весь лот.
 const MARKET_MIN_PRICE_SNOWFLAKE = 0.3;
+// Очко таланта (talent_point) — за штуку.
+const MARKET_MIN_PRICE_TALENT_POINT = 5;
 // Осколки для крафта уникального оружия (uniqueShard, UNIQUE_SHARDS) — per
 // unit. Без своей строки стак любого размера падал в общий MARKET_MIN_PRICE
 // (0.1 за весь лот).
@@ -149,6 +151,7 @@ function _marketMinPriceRaw(item) {
   if (item.id === 'star_shard') return MARKET_MIN_PRICE_STAR_SHARD * qty;
   if (item.gem) return MARKET_MIN_PRICE_GEM * qty;
   if (item.id === 'snowflake') return MARKET_MIN_PRICE_SNOWFLAKE * qty;
+  if (item.id === 'talent_point') return MARKET_MIN_PRICE_TALENT_POINT * qty;
   if (item.uniqueShard) return MARKET_MIN_PRICE_SHARD * qty;
   // Своя таблица по редкости, не общий rarity-чек ниже: руна не в
   // ENHANCEABLE_SLOTS, и без этой строки любая её редкость падала бы в
