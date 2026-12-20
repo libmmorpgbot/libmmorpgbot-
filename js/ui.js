@@ -2671,6 +2671,8 @@ function _talentStatShort(stat) {
   return t({
     atkPct: 'tlStatAtk', defPct: 'tlStatDef', hpPct: 'tlStatHp', atkSpeedPct: 'tlStatAtkSpd',
     moveSpeedPct: 'tlStatMove', critPowerFlat: 'tlStatCrit', cdrPct: 'tlStatCdr', hpRegenFlat: 'tlStatRegen',
+    critChance: 'tlStatCritCh', skillPct: 'tlStatSkill', pvpAtkPct: 'tlStatPvpAtk', pvpDefPct: 'tlStatPvpDef',
+    xpPct: 'tlStatXp', dropPct: 'tlStatDrop',
   }[stat] || 'tlStatAtk');
 }
 
@@ -2682,7 +2684,7 @@ function _talentValText(stat, v) {
 }
 
 function _talentEffectText(nd, ranks) {
-  if (nd.keystone) {
+  if (nd.bonus) {
     return Object.entries(nd.bonus).map(([k, v]) =>
       `<span style="color:${v < 0 ? '#f17e8b' : '#8fe08f'}">${_talentValText(k, v)} ${_talentStatShort(k)}</span>`).join(', ');
   }
@@ -2721,8 +2723,8 @@ function updateTalentUI() {
     else if (why === 'locked') btn = `<button class="skill-upg-btn disabled">🔒 ${tVars('talentLockedFmt', { n: talentTierNeed(nd.tier) })}</button>`;
     else btn = `<button class="skill-upg-btn${points < 1 ? ' disabled' : ''}" onclick="talentLearnSel()"><img src="/images/material/talent_point.png" width="16" height="16" style="image-rendering:pixelated;vertical-align:-3px"> ${tVars('talentLearnBtnFmt', { n: points })}</button>`;
     detail = `<div class="tl-detail">
-      <div class="tl-detail-name"><img src="${_talentImg(nd, info.branch)}" width="26" height="26" style="image-rendering:pixelated;vertical-align:-7px;margin-right:4px">${nd.keystone ? _talentName(nd.name) : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
-      ${nd.keystone ? `<div class="tl-detail-row">${t('talentKeystoneLbl')}: ${_talentEffectText(nd, 1)}</div>`
+      <div class="tl-detail-name"><img src="${_talentImg(nd, info.branch)}" width="26" height="26" style="image-rendering:pixelated;vertical-align:-7px;margin-right:4px">${nd.keystone ? _talentName(nd.name) : nd.notable ? t('talentNotableLbl') : _talentStatShort(nd.stat)} <span>${r}/${nd.max}</span></div>
+      ${nd.bonus ? `<div class="tl-detail-row">${t(nd.keystone ? 'talentKeystoneLbl' : 'talentNotableLbl')}: ${_talentEffectText(nd, 1)}</div>`
         : `<div class="tl-detail-row">${t('talentNowLbl')}: ${now}${next ? ` <span class="sk-bonus-next">→ ${next}</span>` : ''}</div>`}
       ${btn}
     </div>`;
@@ -2758,8 +2760,12 @@ const _TL_COLORS = { fury: '#e8553e', guard: '#4f9be8', storm: '#a774ef' };
 const _TL_ANGLE  = { fury: -90, guard: 150, storm: 30 };
 // Радиус яруса: 15 ярусов узлов + ключевой — круг большой (viewBox ±480),
 // поэтому он в прокрутке и с переключателем масштаба (_talentZoom).
-function _tlR(tier) { return tier ? 48 + tier * 25 : 0; }
-const _TL_RIM = 474;
+// Вокруг ярусов с особыми талантами (5 и 10) — лишний зазор: у них оправа шире.
+function _tlR(tier) {
+  if (!tier) return 0;
+  return 44 + tier * 28 + 7 * ((tier >= 5) + (tier >= 6) + (tier >= 10) + (tier >= 11));
+}
+const _TL_RIM = 552;
 // Лёгкая закрутка веток по ходу часовой — «галактика» из трёх рукавов.
 const _TL_TWIST = 1.3;
 let _talentZoom = 2;
@@ -2771,12 +2777,12 @@ const _TL_KS_ICON = { fury: 'flame', guard: 'castle', storm: 'wind' };
 // Пиксельные иконки узлов (images/talents/*.png) — из набора «496 pixel art
 // icons for medieval/fantasy RPG», Henrique Lazarini (7Soul1), CC0.
 function _talentImg(nd, branch) {
-  return `/images/talents/${nd.keystone ? 'ks_' + branch : nd.stat}.png`;
+  return `/images/talents/${nd.keystone ? 'ks_' + branch : nd.notable ? 'nt_' + branch : nd.stat}.png`;
 }
 
 function _tlPolar(branch, tier, col) {
   const r = _tlR(tier);
-  const a = (_TL_ANGLE[branch] + tier * _TL_TWIST) * Math.PI / 180 + (r ? col * 30 / r : 0);
+  const a = (_TL_ANGLE[branch] + tier * _TL_TWIST) * Math.PI / 180 + (r ? col * 33 / r : 0);
   return { x: r * Math.cos(a), y: r * Math.sin(a), r, a };
 }
 
@@ -2841,7 +2847,7 @@ function _talentCircleSVG(tree, tl, cls, points) {
       const locked = r === 0 && why === 'locked';
       const ready = !why && points > 0;
       const sel = _talentSel === nd.id;
-      const R = nd.keystone ? 19 : 13;
+      const R = nd.keystone ? 19 : nd.notable ? 16 : 13;
       const fill = r > 0 ? color : '#1d1420';
       const stroke = locked ? '#3d2d40' : (r > 0 ? '#f3d9a0' : color);
       const ic = _talentImg(nd, b.id);
@@ -2857,15 +2863,21 @@ function _talentCircleSVG(tree, tl, cls, points) {
       }
       g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R}" fill="${fill}" fill-opacity="${r > 0 ? 0.9 : 1}" stroke="${stroke}" stroke-width="${r > 0 ? 2 : 1.5}"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
       // Кольцо ранга: доля r/max дугой по ободу узла.
-      if (!nd.keystone && r > 0 && r < nd.max) {
+      if (nd.notable) {
+        // Особый — серебряная восьмиугольная оправа.
+        const d = R + 4, pts = [];
+        for (let k = 0; k < 8; k++) { const a = (k * 45 + 22.5) * Math.PI / 180; pts.push(`${(p.x + d * Math.cos(a)).toFixed(1)},${(p.y + d * Math.sin(a)).toFixed(1)}`); }
+        g += `<polygon points="${pts.join(' ')}" fill="#120c15" stroke="${locked ? '#3d2d40' : '#cfd8e6'}" stroke-width="1.6"${r > 0 ? ' filter="url(#tlGlow)"' : ''}/>`;
+      }
+      if (!nd.bonus && r > 0 && r < nd.max) {
         const C = 2 * Math.PI * (R + 2.5);
         g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2.5}" fill="none" stroke="#f3d9a0" stroke-width="2" stroke-dasharray="${(C * r / nd.max).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${p.x.toFixed(1)} ${p.y.toFixed(1)})"/>`;
       }
       // Пиксельная иконка узла: у закрытого — тусклая и серая, у открытого,
       // но не изученного — приглушённая, у изученного — в полную силу.
-      const isz = nd.keystone ? 30 : 21;
+      const isz = nd.keystone ? 30 : nd.notable ? 25 : 21;
       g += `<image href="${ic}" x="${(p.x - isz / 2).toFixed(1)}" y="${(p.y - isz / 2).toFixed(1)}" width="${isz}" height="${isz}" class="tl-img${locked ? ' off' : (r > 0 ? '' : ' dim')}" pointer-events="none"/>`;
-      if (!nd.keystone) g += `<text x="${(p.x + R * 0.75).toFixed(1)}" y="${(p.y + R + 1).toFixed(1)}" class="tl-rk${r >= nd.max ? ' full' : ''}">${locked ? '' : r}</text>`;
+      if (!nd.bonus) g += `<text x="${(p.x + R * 0.75).toFixed(1)}" y="${(p.y + R + 1).toFixed(1)}" class="tl-rk${r >= nd.max ? ' full' : ''}">${locked ? '' : r}</text>`;
       g += '</g>';
       nodes.push(g);
     }
@@ -2876,7 +2888,7 @@ function _talentCircleSVG(tree, tl, cls, points) {
     <image href="/images/material/talent_point.png" x="-12" y="-22" width="24" height="24" style="image-rendering:pixelated"/>
     <text y="15" class="tl-mid">${points}</text>`;
   const V = RIM + 6;
-  return `<svg viewBox="${-V} ${-V} ${2 * V} ${2 * V}" class="tl-svg" style="width:${_talentZoom === 2 ? 900 : 100}${_talentZoom === 2 ? 'px' : '%'}"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
+  return `<svg viewBox="${-V} ${-V} ${2 * V} ${2 * V}" class="tl-svg" style="width:${_talentZoom === 2 ? 1040 : 100}${_talentZoom === 2 ? 'px' : '%'}"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
 }
 
 // В центр круга. Панель могла ещё не получить размер (вкладка открывается

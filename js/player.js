@@ -432,6 +432,12 @@ function recompute() {
   if (pt && typeof talentBonusTotal === 'function') {
     const _tb = talentBonusTotal(player.talents, player.type);
     for (const k of Object.keys(pt)) pt[k] += _tb[k] || 0;
+    // Как в compute(): шанс крита — к extraCrit, урон навыков и PvP — к своим
+    // полям (опыт и дроп считает только сервер, в награде за убийство).
+    extraCrit += _tb.critChance || 0;
+    player.skillPct = (player.skillPct || 0) + (_tb.skillPct || 0);
+    player.pvpAtkPct = (player.pvpAtkPct || 0) + (_tb.pvpAtkPct || 0);
+    player.pvpDefPct = (player.pvpDefPct || 0) + (_tb.pvpDefPct || 0);
   }
   if (pt) hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));

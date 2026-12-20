@@ -458,6 +458,10 @@ function compute(row) {
   // к полю. Клиент делает то же в recompute() (js/player.js).
   const tb = talentBonusTotal(row.talents || {}, charClass);
   for (const k of Object.keys(pt)) pt[k] += tb[k] || 0;
+  // Остальные поля дерева — туда же, куда их кладут вещи и руны.
+  extraCrit += tb.critChance; skillPct += tb.skillPct;
+  xpPct += tb.xpPct; dropPct += tb.dropPct;
+  pvpAtkPct += tb.pvpAtkPct; pvpDefPct += tb.pvpDefPct;
   hpPct += pt.hpPct;
   h = Math.floor(h * (1 + hpPct));
 

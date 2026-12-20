@@ -5804,9 +5804,10 @@ function passiveBonusTotal(passiveLevels, cls) {
 
 // ── Таланты ─────────────────────────────────────────────────────────────────
 // Дерево на класс: три ветки, расходятся из центра круга (js/ui.js рисует их
-// по 120°). В ветке TALENT_TIERS ярусов: узор архетипа из пяти ярусов идёт
-// TALENT_TIER_REPEAT раз подряд; на ярусах-развилках ветка раздваивается —
-// две дорожки (col −1 и +1), на одиночных сходится в один узел (col 0). В узле до TALENT_NODE_MAX очков; последний ярус — ключевой узел
+// по 120°). В ветке TALENT_TIERS ярусов, у каждого свой набор узлов: один
+// узел, развилка на два или на три пути (col −1/0/+1), на 5-м и 10-м —
+// «особый талант» (одно очко, несколько бонусов разом). В узле до
+// TALENT_NODE_MAX очков; последний ярус — ключевой узел
 // (одно очко): сильный бонус и плата за него. Ярус t открыт, когда в ярусы
 // выше него этой ветки вложено TALENT_TIER_STEP·(t−1) очков — по любой из
 // дорожек.
@@ -5827,22 +5828,82 @@ const TALENT_POINT_CHANCE = 0.000001 / 100;      // 0.000001%
 const TALENT_RESET_CHANCE = 0.00001 / 100;       // 0.00001%
 const TALENT_NODE_MAX = 3;
 const TALENT_TIER_STEP = 3;
-const TALENT_TIER_REPEAT = 3;                     // узор из 5 ярусов повторяется трижды
-const TALENT_TIERS = 5 * TALENT_TIER_REPEAT + 1;  // 15 ярусов узлов + ключевой
-// За одно очко.
+const TALENT_TIERS = 16;                          // 15 ярусов узлов + ключевой
+// За одно очко. Первые восемь — те же поля, что у пассивок (pt в compute());
+// остальные шесть уходят в свои места: шанс крита — к extraCrit, урон
+// навыков — к skillPct, PvP — к pvpAtkPct/pvpDefPct, опыт и дроп — в путь
+// награды (gearXpPct/gearDropPct). repos/stats.js и js/player.js — шаг в шаг.
 const TALENT_STAT_STEP = {
   atkPct: 0.02, defPct: 0.03, hpPct: 0.03, atkSpeedPct: 0.02,
   moveSpeedPct: 0.01, critPowerFlat: 0.05, cdrPct: 0.02, hpRegenFlat: 3,
+  critChance: 0.01, skillPct: 0.03, pvpAtkPct: 0.02, pvpDefPct: 0.02, xpPct: 0.03, dropPct: 0.02,
 };
-// Три направления. tiers — пять ярусов узлов: один стат — узел по центру,
-// два — развилка (левая и правая дорожки). keystone — ключевой узел.
+const TALENT_STATS = Object.keys(TALENT_STAT_STEP);
+// Три направления, по 15 ярусов. Ярус — список узлов: строка — узел
+// характеристики (до TALENT_NODE_MAX очков), объект — «особый талант» (одно
+// очко, набор бонусов). Один узел — по центру луча, два — развилка, три —
+// тройная развилка (col −1/0/+1). keystone — ключевой узел на ободе.
 const _TALENT_ARCHETYPES = {
-  fury:  { tiers: [['atkPct'], ['critPowerFlat', 'atkSpeedPct'], ['critPowerFlat', 'atkPct'], ['atkPct'], ['critPowerFlat', 'atkSpeedPct']],
-           keystone: { atkPct: 0.15, critPowerFlat: 0.20, defPct: -0.15 } },
-  guard: { tiers: [['hpPct'], ['defPct', 'hpRegenFlat'], ['defPct', 'hpPct'], ['hpPct'], ['defPct', 'hpRegenFlat']],
-           keystone: { defPct: 0.20, hpPct: 0.15, atkSpeedPct: -0.10 } },
-  storm: { tiers: [['atkSpeedPct'], ['moveSpeedPct', 'cdrPct'], ['atkSpeedPct', 'cdrPct'], ['atkSpeedPct'], ['moveSpeedPct', 'cdrPct']],
-           keystone: { atkSpeedPct: 0.12, cdrPct: 0.08, hpPct: -0.12 } },
+  fury: {
+    tiers: [
+      ['atkPct'],
+      ['critChance', 'critPowerFlat'],
+      ['critChance', 'skillPct', 'critPowerFlat'],
+      ['atkPct'],
+      [{ atkPct: 0.05, critChance: 0.02 }],
+      ['pvpAtkPct', 'atkSpeedPct'],
+      ['pvpAtkPct', 'critPowerFlat', 'atkSpeedPct'],
+      ['skillPct'],
+      ['atkPct', 'critChance'],
+      [{ critPowerFlat: 0.15, skillPct: 0.05 }],
+      ['atkSpeedPct', 'skillPct'],
+      ['critChance', 'atkPct', 'critPowerFlat'],
+      ['pvpAtkPct'],
+      ['atkPct', 'skillPct'],
+      ['critPowerFlat', 'critChance'],
+    ],
+    keystone: { atkPct: 0.15, critPowerFlat: 0.20, defPct: -0.15 },
+  },
+  guard: {
+    tiers: [
+      ['hpPct'],
+      ['defPct', 'hpRegenFlat'],
+      ['defPct', 'pvpDefPct', 'hpPct'],
+      ['hpPct'],
+      [{ hpPct: 0.05, defPct: 0.05 }],
+      ['hpRegenFlat', 'pvpDefPct'],
+      ['defPct', 'hpPct', 'hpRegenFlat'],
+      ['pvpDefPct'],
+      ['hpPct', 'defPct'],
+      [{ hpRegenFlat: 10, pvpDefPct: 0.04 }],
+      ['defPct', 'hpPct'],
+      ['pvpDefPct', 'hpRegenFlat', 'defPct'],
+      ['hpPct'],
+      ['defPct', 'pvpDefPct'],
+      ['hpPct', 'hpRegenFlat'],
+    ],
+    keystone: { defPct: 0.20, hpPct: 0.15, atkSpeedPct: -0.10 },
+  },
+  storm: {
+    tiers: [
+      ['atkSpeedPct'],
+      ['moveSpeedPct', 'cdrPct'],
+      ['atkSpeedPct', 'xpPct', 'cdrPct'],
+      ['dropPct'],
+      [{ atkSpeedPct: 0.04, cdrPct: 0.03 }],
+      ['xpPct', 'moveSpeedPct'],
+      ['cdrPct', 'dropPct', 'atkSpeedPct'],
+      ['atkSpeedPct'],
+      ['xpPct', 'dropPct'],
+      [{ xpPct: 0.05, dropPct: 0.05 }],
+      ['cdrPct', 'atkSpeedPct'],
+      ['moveSpeedPct', 'xpPct', 'dropPct'],
+      ['cdrPct'],
+      ['atkSpeedPct', 'dropPct'],
+      ['xpPct', 'cdrPct'],
+    ],
+    keystone: { atkSpeedPct: 0.12, cdrPct: 0.08, hpPct: -0.12 },
+  },
 };
 // Названия веток и ключевых узлов по классам: [ветка, ключевой узел].
 const _TALENT_NAMES = {
@@ -5860,13 +5921,16 @@ for (const cls of Object.keys(_TALENT_NAMES)) {
     const a = _TALENT_ARCHETYPES[br];
     const [name, ksName] = _TALENT_NAMES[cls][br];
     const nodes = [];
-    const tiers = [];
-    for (let k = 0; k < TALENT_TIER_REPEAT; k++) tiers.push(...a.tiers);
-    tiers.forEach((stats, i) => stats.forEach((stat, j) => nodes.push({
-      id: stats.length > 1 ? `${cls}.${br}.${i + 1}${'ab'[j]}` : `${cls}.${br}.${i + 1}`,
-      tier: i + 1, col: stats.length > 1 ? (j ? 1 : -1) : 0,
-      max: TALENT_NODE_MAX, stat, per: TALENT_STAT_STEP[stat],
-    })));
+    a.tiers.forEach((list, i) => list.forEach((e, j) => {
+      const n = list.length;
+      const node = {
+        id: n > 1 ? `${cls}.${br}.${i + 1}${'abc'[j]}` : `${cls}.${br}.${i + 1}`,
+        tier: i + 1, col: n === 1 ? 0 : n === 2 ? (j ? 1 : -1) : j - 1,
+      };
+      if (typeof e === 'string') Object.assign(node, { max: TALENT_NODE_MAX, stat: e, per: TALENT_STAT_STEP[e] });
+      else Object.assign(node, { max: 1, notable: true, bonus: e });
+      nodes.push(node);
+    }));
     nodes.push({ id: `${cls}.${br}.ks`, tier: TALENT_TIERS, col: 0, max: 1, keystone: true, name: ksName, bonus: a.keystone });
     return { id: br, name, nodes };
   });
@@ -5903,11 +5967,12 @@ function talentCanLearn(talents, cls, nodeId) {
 }
 // Сумма бонусов дерева текущего класса — поля как у passiveBonusTotal.
 function talentBonusTotal(talents, cls) {
-  const t = { atkPct:0, defPct:0, hpPct:0, atkSpeedPct:0, moveSpeedPct:0, critPowerFlat:0, cdrPct:0, hpRegenFlat:0 };
+  const t = {};
+  for (const k of TALENT_STATS) t[k] = 0;
   for (const b of TALENT_TREES[cls] || []) for (const nd of b.nodes) {
     const r = Math.max(0, Math.min(nd.max, Number((talents || {})[nd.id]) || 0));
     if (!r) continue;
-    if (nd.keystone) { for (const [k, v] of Object.entries(nd.bonus)) t[k] += v; }
+    if (nd.bonus) { for (const [k, v] of Object.entries(nd.bonus)) t[k] += v; }
     else t[nd.stat] += nd.per * r;
   }
   return t;
@@ -6948,7 +7013,7 @@ if (typeof module !== 'undefined') module.exports = {
   FARM_HIGH_SHARD_CHANCE, FARM_HIGH_SPECIES_SHARDS,
   FARM2_SEASON_ENTRY_LEVEL, FARM2_SEASON_XP_PER_KILL, FARM2_SEASON_DROP_MULT, FARM2_SEASON_PARTY_MIN, FARM2_SEASON_STAT_MULT, FARM2_SEASON_DAILY_MINUTES,
   XPD_PARTY_SIZE, XPD_MOB_LEVEL, XPD_ENTRY_LEVEL, XPD_XP_PER_KILL, XPD_MOBS, XPD_RESPAWN_S, XPD_DURATION_S, XPD_DAILY_ATTEMPTS,
-  TALENT_DROP_MIN_LEVEL, TALENT_POINT_CHANCE, TALENT_RESET_CHANCE, TALENT_NODE_MAX, TALENT_TIER_STEP, TALENT_TIERS, TALENT_STAT_STEP,
+  TALENT_DROP_MIN_LEVEL, TALENT_POINT_CHANCE, TALENT_RESET_CHANCE, TALENT_NODE_MAX, TALENT_TIER_STEP, TALENT_TIERS, TALENT_STAT_STEP, TALENT_STATS,
   TALENT_TREES, talentNode, talentTierNeed, talentBranchSpent, talentSpent, talentCanLearn, talentBonusTotal, TALENT_MOVE_SPEED_MAX_PCT,
   MIRROR_ENTRY_LEVEL, MIRROR_PARTY_SIZE, MIRROR_DAILY_ATTEMPTS, MIRROR_TIME_LIMIT_S, MIRROR_ROUND_PAUSE_MS, MIRROR_SKILL_EVERY_MS, MIRROR_SKILL_MULT, MIRROR_ROUNDS,
   ABYSS_ENTRY_LEVEL, ABYSS_MOB_LEVEL, ABYSS_MOB_STAT_MULT, ABYSS_XP_MULT, ABYSS_SPOT_NAMES, ABYSS_GEAR_RARITY_SWAP,

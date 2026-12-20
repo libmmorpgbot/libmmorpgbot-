@@ -101,22 +101,36 @@ async function main() {
   ok(await qty(pid, 'talent_point') === 20 - 5, 'очки списаны (5)');
 
   console.log('  ── ключевой узел ──');
-  for (const n of ['mage.fury.2a', 'mage.fury.2a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.4', 'mage.fury.4', 'mage.fury.4', 'mage.fury.5a', 'mage.fury.5a', 'mage.fury.5a']) await learn(sock, n);
-  r = await learn(sock, 'mage.fury.ks');
-  ok(r && /закрыт/.test(r.msg || ''), 'ключевой закрыт при 15 очках в ветке');
-  ok(D.TALENT_TIERS === 16 && D.TALENT_TREES.mage[0].nodes.length === 25, 'ветка: 15 ярусов, 24 узла + ключевой');
+  ok(D.TALENT_TIERS === 16 && D.TALENT_TREES.mage[0].nodes.length === 28, 'ветка: 15 ярусов, 27 узлов + ключевой');
+  ok(D.TALENT_TREES.mage[0].nodes.some(n => n.notable) && D.TALENT_TREES.mage[0].nodes.some(n => n.col === 0 && n.tier === 3), 'есть особые таланты и тройные развилки');
   await grant(pid, 'talent_point', 50);
   await new Promise(res => setTimeout(res, 5500));   // окно лимита 'heavy' (40 запросов)
-  // Ярусы 6..15 по дорожке «a» и одиночным узлам — ещё 30 очков, итого 45.
-  const path = D.TALENT_TREES.mage[0].nodes.filter(n => !n.keystone && n.tier >= 6 && n.col <= 0);
-  for (const n of path) for (let i = 0; i < 3; i++) r = await learn(sock, n.id);
-  ok(r && r.rank === 3, 'дорожка до 15 яруса пройдена', JSON.stringify(r));
+  // Ветка ярости по ярусам, пока в ней не 45 очков; на 15 ключевой ещё закрыт.
+  const fury = D.TALENT_TREES.mage[0].nodes.filter(n => !n.keystone).sort((x, y) => x.tier - y.tier);
+  const mine = { 'mage.fury.1': 3, 'mage.fury.2a': 1 };
+  let spentF = 4, checked15 = false;
+  for (const n of fury) {
+    while ((mine[n.id] || 0) < n.max && spentF < 45) {
+      r = await learn(sock, n.id);
+      await new Promise(res => setTimeout(res, 150));
+      if (!r || r.rank == null) { ok(false, `узел ${n.id} учится`, JSON.stringify(r)); break; }
+      mine[n.id] = r.rank; spentF++;
+      if (spentF === 15 && !checked15) {
+        checked15 = true;
+        const k = await learn(sock, 'mage.fury.ks');
+        ok(k && /закрыт/.test(k.msg || ''), 'ключевой закрыт при 15 очках в ветке');
+      }
+    }
+  }
+  ok(spentF === 45, 'в ветке 45 очков', String(spentF));
   const def0 = me().def, atk1 = me().atk;
   r = await learn(sock, 'mage.fury.ks');
   ok(r && r.rank === 1, 'ключевой изучен на 45 очках');
   await new Promise(res => setTimeout(res, 300));
   ok(me().atk > atk1 && me().def < def0, `ключевой: атака ${atk1}→${me().atk}, защита ${def0}→${me().def}`);
   ok(await qty(pid, 'talent_point') === 70 - 47, 'очков осталось 23 (ещё 1 в ветке защиты)', String(await qty(pid, 'talent_point')));
+  const st = sessionOf(sock) && me();
+  ok(D.talentBonusTotal(mine, 'mage').critChance > 0, 'дерево даёт шанс крита');
 
   console.log('  ── сброс ──');
   const e1 = once(sock, 'progressError');
