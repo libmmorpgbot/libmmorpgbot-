@@ -1430,6 +1430,17 @@ class Room {
   // (_raceVisible/_playerLaneKey). p._guildBoss — id клана: по нему
   // removePlayer не держит зал за отключившимся, а сервер находит, кому
   // платить дроп (server/game/guildboss.js).
+  // Другая геометрия для только что созданной, ещё пустой комнаты — так
+  // Зеркальный зал берёт свой колизей (generateMirrorArena) вместо комнаты
+  // этажа Страха. Сетку читают _isWall и dungeonData — обе прямо из
+  // _dungeon, кэшей поверх неё нет; врагов и игроков ещё нет.
+  reshapeDungeon(d) {
+    if (this.players.size || this.enemies.length) return false;
+    this._dungeon = d;
+    this._gridPacked = packGrid(d.grid, d.w, d.h);
+    return true;
+  }
+
   guildBossJoin(socketId, clanId) {
     const p = this.players.get(socketId);
     const spot = this._dungeon.fear.lanes[0];
@@ -1459,8 +1470,12 @@ class Room {
     if (!src || !spot) return null;
     const cd = _charDef(src.type) || {};
     const a = Math.random() * Math.PI * 2;
-    let ex = spot.entryX + Math.cos(a) * 140, ey = spot.entryY - FEAR_SPAWN_RING_MIN + Math.sin(a) * 40;
-    if (this._isWall(ex, ey)) { ex = spot.entryX; ey = spot.entryY - FEAR_SPAWN_RING_MIN; }
+    // Колизей (generateMirrorArena) — отражения выходят с северной стороны,
+    // напротив группы; в комнате Страха — кольцом над входом, как было.
+    const mx = spot.mirrorX != null ? spot.mirrorX : spot.entryX;
+    const my = spot.mirrorY != null ? spot.mirrorY : spot.entryY - FEAR_SPAWN_RING_MIN;
+    let ex = mx + Math.cos(a) * 140, ey = my + Math.sin(a) * 40;
+    if (this._isWall(ex, ey)) { ex = mx; ey = my; }
     const hp = Math.max(100, Math.floor((this._maxHpOf(src) || src.maxHp || 100) * k.hp));
     const as = Math.max(0.3, Number(src.atkSpeed) || cd.atkSpeed || 1);
     const e = {

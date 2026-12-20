@@ -16,6 +16,7 @@
 
 const Room = require('./Room');
 const { FLOOR_IDS } = require('./floors');
+const { generateMirrorArena } = require('./dungeon');
 const { MIRROR_ROUNDS, MIRROR_TIME_LIMIT_S, MIRROR_ROUND_PAUSE_MS, MIRROR_PARTY_SIZE } = require('../../shared/definitions');
 
 const MIR_TICK_MS = 400;
@@ -106,6 +107,8 @@ module.exports = function createMirror(deps) {
   // Запуск: зал, перенос, таймеры. Проверки и попытки — в обработчике.
   function _mirLaunch(ids, sockets) {
     const room = new Room(FLOOR_IDS.fear, io, {}, null);
+    // Свой колизей в оформлении Арены Хаоса вместо комнаты Страха.
+    room.reshapeDungeon(generateMirrorArena());
     const key = `mir${++_seq}`;
     const entered = sockets.map(sk => sk.data._forceEnterLocation?.('fear',
       { room, pos: room.fearLaneEntry(0) }));

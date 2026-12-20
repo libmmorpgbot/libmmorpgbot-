@@ -1688,6 +1688,47 @@ function generateFear() {
   };
 }
 
+// ── Зеркальный зал ──────────────────────────────────────────────────────────
+// Колизей в оформлении Арены Хаоса (aeEvent 'pit': плиты, колонны, статуи,
+// жаровни, знамёна — js/ashen.js): восьмиугольная яма радиусом MIRROR_R
+// клеток и кольцо из шести колонн 2×2 — укрытия и то, на что клиент ставит
+// высокие украшения. Формат — как у Страха (fear.lanes[0]): Зеркальный зал
+// живёт в Room этажа Страха и берёт эту геометрию вместо его комнаты
+// (Room.reshapeDungeon, server/game/mirror.js). entry — где встаёт группа
+// (юг), mirrorX/mirrorY — где появляются отражения (север).
+const MIRROR_R = 11;
+
+function generateMirrorArena() {
+  const R = MIRROR_R, S = R * 2 + 1;
+  const w = S + MARGIN * 2, h = S + MARGIN * 2;
+  const grid = Array.from({ length: h }, () => new Array(w).fill(WALL));
+  const cx = MARGIN + R, cy = MARGIN + R;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    // Восьмиугольник: срезанные углы квадрата.
+    if (Math.abs(dx) + Math.abs(dy) > Math.floor(R * 1.45)) continue;
+    grid[cy + dy][cx + dx] = FLOOR;
+  }
+  // Колонны 2×2 зеркально относительно центра: блок на стороне +d — клетки
+  // d и d+1, на стороне −d — −d−1 и −d.
+  const span = d => (d > 0 ? [d, d + 1] : [d - 1, d]);
+  for (const [dx, dy] of [[7, 1], [-7, 1], [4, 6], [-4, 6], [4, -6], [-4, -6]]) {
+    for (const oy of span(dy)) for (const ox of span(dx)) grid[cy + oy][cx + ox] = WALL;
+  }
+  const at = (tx) => tx * TILE + TILE / 2;
+  const lane = {
+    x0: MARGIN, y0: MARGIN, size: S,
+    entryX: at(cx), entryY: at(cy + 4),
+    mirrorX: at(cx), mirrorY: at(cy - 4),
+  };
+  return {
+    grid, rooms: [], w, h,
+    spawn: { x: lane.entryX, y: lane.entryY },
+    fear: { lanes: [lane] },
+    enemies: [],
+    aeEvent: 'pit',
+  };
+}
+
 // ── Опробовать персонажа (character trial) ──────────────────────────────────
 // Its own floor (see server/game/floors.js), same "private, generated fresh
 // per entrant" shape as Страх just above — one player, one sealed empty room,
@@ -2375,6 +2416,6 @@ function generateFarmHighSeason() {
 
 module.exports = {
   generateHub, generateArm, generateOpenArm, generateWinterArm, generateGuildWar, generateFarmZone, generateFarmSeason, generateFarmHighSeason, generateFarmHigh, generateWorld, generateFarmZone2, generateArena, generatePvpArena,
-  generateRace10, generateFear, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
+  generateRace10, generateFear, generateMirrorArena, generateCoop, generateTournamentPit, generateTrial, generateDungeonHub, generateDungeonZone, generateThrone,
   TILE, WALL, FLOOR,
 };
