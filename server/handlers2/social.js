@@ -528,8 +528,19 @@ module.exports = function registerSocial(s, safeOn, deps) {
   // Held in memory by socket id, and that is right: a party is a property of
   // who is connected, not of an account. Ported unchanged in behaviour from
   // server/handlers/chat.js.
+  // Арена Хаоса и Турнир — без групп (server/party.js, NO_PARTY_FLOORS):
+  // ни пригласить оттуда, ни пригласить туда, ни принять старое приглашение.
+  const _noPartyFloor = sid => {
+    const sk = deps.io.sockets.sockets.get(sid);
+    const ss = sk && sk.data && sk.data.session;
+    return !!(ss && party.NO_PARTY_FLOORS.has(ss.floor));
+  };
   safeOn('partyInvite', ({ targetId } = {}) => {
     if (!s.authed || typeof targetId !== 'string') return;
+    if (_noPartyFloor(s.socket.id) || _noPartyFloor(targetId)) {
+      s.socket.emit('partyInviteBlocked', {});
+      return;
+    }
     if (party.playerParty.has(targetId)) return;              // already in one
     const mine = party.playerParty.get(s.socket.id);
     if (mine) {
@@ -550,6 +561,10 @@ module.exports = function registerSocial(s, safeOn, deps) {
     if (party.playerParty.has(s.socket.id)) return;
     const fromSock = deps.io.sockets.sockets.get(fromId);
     if (!fromSock) return;
+    if (_noPartyFloor(s.socket.id) || _noPartyFloor(fromId)) {
+      s.socket.emit('partyInviteBlocked', {});
+      return;
+    }
 
     const existing = party.playerParty.get(fromId);
     let members;

@@ -2361,6 +2361,11 @@ function netConnect(onReady) {
   // partyDecline (server/index.js) used to be a pure no-op — the inviter
   // never found out their invite was refused, and just had no way to tell
   // that apart from "still pending" or "their client silently ate it".
+  // Арена Хаоса и Турнир — без групп (server/party.js, NO_PARTY_FLOORS).
+  socket.on('partyInviteBlocked', () => {
+    partyInvitePending = null;
+    if (typeof _marketToast === 'function') _marketToast(t('partyBlockedHereMsg'), 'err');
+  });
   socket.on('partyInviteDeclined', ({ byName }) => {
     if (player) dmgNum(player.x, player.y - 30, typeof tVars === 'function' ? tVars('partyDeclinedToast', { name: byName || '?' }) : (byName || '?') + ' отклонил(а) приглашение', '#fa0');
   });

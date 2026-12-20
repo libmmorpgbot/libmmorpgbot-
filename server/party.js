@@ -15,6 +15,11 @@ const ops = require('./tg-ops');
 // a tunnel breaks the party; longer and a leaver holds a slot nobody can use.
 const PARTY_RECONNECT_GRACE_MS = 45000;
 const PARTY_MAX = 5;
+// Арена Хаоса (pvpArena) и Турнир — каждый сам за себя: группа там — это
+// общие щиты/лечение и сговор. Пригласить там нельзя (handlers2/social.js),
+// а пришедший туда группу покидает (Session.forceFloor).
+const { FLOOR_IDS } = require('./game/floors');
+const NO_PARTY_FLOORS = new Set([FLOOR_IDS.pvpArena, FLOOR_IDS.tournament]);
 
 let _io = null;
 let _onLeave = () => {};                      // set by init: the modes' cleanup
@@ -103,6 +108,6 @@ function claimGrace(telegramId, socketId, username) {
 }
 
 module.exports = {
-  init, parties, playerParty, removeFromParty, holdOnDisconnect, claimGrace,
+  init, parties, playerParty, removeFromParty, holdOnDisconnect, claimGrace, NO_PARTY_FLOORS,
   PARTY_MAX, PARTY_RECONNECT_GRACE_MS,
 };

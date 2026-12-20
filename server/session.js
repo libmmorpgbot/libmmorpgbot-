@@ -1270,6 +1270,15 @@ class Session {
 
     this.floor = target;
     this.room = dest;
+    // Арена Хаоса и Турнир — без групп (server/party.js, NO_PARTY_FLOORS).
+    {
+      const party = require('./party');
+      const pid = party.NO_PARTY_FLOORS.has(target) && party.playerParty.get(this.socket.id);
+      if (pid) {
+        try { party.removeFromParty(pid, this.socket.id); } catch (err) { console.error('[session] party leave:', err.message); }
+        this.socket.emit('partyUpdated', { members: [] });
+      }
+    }
     // Включённый игроком ПК (и карма) — в новую запись: телепорт-камень и
     // возврат из события раньше снимали его (server/karma.js).
     require('./karma').restorePvp(this);
