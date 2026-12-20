@@ -417,7 +417,9 @@ let _xpdSkew = 0;
 let _xpdGroup = null;
 let _xpdOpenGroups = [];
 // Зеркальный зал (server/game/mirror.js) — mirrorState/mirrorRound/…
-let _mirState = { entryLevel: 40, maxAttempts: 1, attemptsLeft: null, timeLimitS: 360, rounds: [], groupSize: 1 };
+let _mirState = { entryLevel: 40, partySize: 5, maxAttempts: 2, attemptsLeft: null, timeLimitS: 360, rounds: [] };
+let _mirGroup = null;
+let _mirOpenGroups = [];
 let _mirInRun = false;
 let _mirRound = 0;
 let _mirMaxRound = 3;

@@ -6139,7 +6139,11 @@ function netFarm2GroupStart()  { if (socket?.connected) socket.emit('farm2GroupS
 function netXpdSync()        { if (socket?.connected) socket.emit('xpdSync'); }
 function netXpdReturn()      { if (socket?.connected) socket.emit('xpdReturn'); }
 function netMirrorSync()     { if (socket?.connected) socket.emit('mirrorSync'); }
-function netMirrorStart()    { if (socket?.connected) socket.emit('mirrorStart'); }
+function netMirrorGroupCreate()      { if (socket?.connected) socket.emit('mirrorGroupCreate'); }
+function netMirrorGroupJoin(leaderId) { if (socket?.connected) socket.emit('mirrorGroupJoin', { leaderId }); }
+function netMirrorGroupKick(memberId) { if (socket?.connected) socket.emit('mirrorGroupKick', { memberId }); }
+function netMirrorGroupLeave()       { if (socket?.connected) socket.emit('mirrorGroupLeave'); }
+function netMirrorGroupStart()       { if (socket?.connected) socket.emit('mirrorGroupStart'); }
 function netMirrorLeave()    { if (socket?.connected) socket.emit('mirrorLeave'); }
 
 // ── Зеркальный зал ───────────────────────────────────────────────────────
@@ -6161,12 +6165,24 @@ function _initMirrorHandlers(s) {
     if (st.inRun) _mirApplyRun(st);
     if (typeof onMirrorState === 'function') onMirrorState();
   });
+  s.on('mirrorGroupState', (st) => {
+    _mirGroup = st && st.inGroup ? st : null;
+    if (st && st.reason && typeof _marketToast === 'function') {
+      _marketToast(st.reason === 'kicked' ? t('farm2GroupKickedMsg') : t('farm2GroupDissolvedMsg'), 'err');
+    }
+    if (typeof onMirrorState === 'function') onMirrorState();
+  });
+  s.on('mirrorGroupList', ({ groups } = {}) => {
+    _mirOpenGroups = groups || [];
+    if (typeof onMirrorState === 'function') onMirrorState();
+  });
   s.on('mirrorError', ({ msg } = {}) => {
     if (typeof _marketToast === 'function') _marketToast(msg || t('genericErrorLbl'), 'err');
   });
   s.on('mirrorStarted', (st = {}) => {
     if (!player) return;
     _mirInRun = true;
+    _mirGroup = null;
     _mirApplyRun(st);
     _mirRound = 0;
     _mirFighting = false;

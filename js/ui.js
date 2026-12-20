@@ -12091,19 +12091,56 @@ function _mirRewardsHTML(st) {
   });
   return rows.length ? `<ol class="evp-steps">${rows.join('')}</ol>` : '';
 }
+// Лобби — как у Подземелья опыта: группа ровно из partySize, запускает лидер.
+function _mirGroupPanelHTML(g) {
+  const openSlots = Math.max(0, (g.maxMembers || 4) - (g.members || []).length);
+  const memberRows = (g.members || []).map(m => `
+    <div class="coop-grp-row">
+      <span class="coop-grp-name">${_esc(m.name)}</span>
+      ${g.isLeader ? `<button class="coop-grp-kick" onclick="netMirrorGroupKick('${m.id}')">${t('coopKickBtn')}</button>` : (socket && m.id === socket.id ? `<span class="coop-grp-tag">${t('coopYouTag')}</span>` : '')}
+    </div>`).join('');
+  const openRows = Array.from({ length: openSlots }, () =>
+    `<div class="coop-grp-row coop-grp-empty"><span class="coop-grp-name">${t('coopSlotOpenLbl')}</span></div>`).join('');
+  const leaderRow = `<div class="coop-grp-row">
+       <span class="coop-grp-name">${_esc(g.leaderName)}</span>
+       <span class="coop-grp-tag">${g.isLeader ? t('coopYouTag') : t('coopLeaderTag')}</span>
+     </div>`;
+  const mainAction = g.isLeader
+    ? (openSlots === 0
+        ? `<button class="db-action" onclick="netMirrorGroupStart()">${t('coopStartBtn')}</button>`
+        : `<button class="db-action" disabled>${t('coopWaitingMemberLbl')}</button>`)
+    : `<button class="db-action" disabled>${t('coopWaitingLeaderLbl')}</button>`;
+  return `
+    <div class="coop-grp-box">${leaderRow}${memberRows}${openRows}</div>
+    ${mainAction}
+    <button class="db-action db-leave" onclick="netMirrorGroupLeave()">${g.isLeader ? t('coopDisbandBtn') : t('coopLeaveGroupBtn')}</button>`;
+}
+function _mirOpenGroupsHTML() {
+  const groups = (typeof _mirOpenGroups !== 'undefined' && _mirOpenGroups) || [];
+  if (!groups.length) return `<div class="coop-open-empty">${t('coopNoGroupsLbl')}</div>`;
+  return `<div class="coop-open-list">${groups.map(gr => `
+    <div class="coop-open-row">
+      <span class="coop-grp-name">${_esc(gr.leaderName)} (${gr.size}/${gr.maxSize})</span>
+      <button class="coop-join-btn" onclick="netMirrorGroupJoin('${gr.id}')">${t('coopJoinBtn')}</button>
+    </div>`).join('')}</div>`;
+}
 function _mirrorModel() {
-  const st = (typeof _mirState !== 'undefined' && _mirState) || { entryLevel: 40, maxAttempts: 1, attemptsLeft: null, timeLimitS: 360, rounds: [] };
+  const st = (typeof _mirState !== 'undefined' && _mirState) || { entryLevel: 40, partySize: 5, maxAttempts: 2, attemptsLeft: null, timeLimitS: 360, rounds: [] };
   const inRun = typeof _mirInRun !== 'undefined' && _mirInRun;
+  const group = typeof _mirGroup !== 'undefined' ? _mirGroup : null;
   const tooLow = !inRun && _evtLvl() < st.entryLevel;
   const spent = _evtKnown(st.attemptsLeft) && st.attemptsLeft <= 0;
   const mins = Math.round((st.timeLimitS || 360) / 60);
-  const size = Math.max(1, st.groupSize || 1);
   const aStat = note => _evtAttemptsStat(st, note);
   let pill, stat, action;
   if (inRun) {
     pill = _evtPill('mine', t('evtPillInMatch'));
     stat = { label: tVars('mirrorRoundFmt', { n: _mirRound || 0, max: _mirMaxRound }), value: _srFmt(_mirLeftMs()), text: true };
     action = _evtBtn(t('mirrorLeaveBtn'), 'netMirrorLeave()');
+  } else if (group) {
+    pill = _evtPill('mine', t('evtPillInGroup'));
+    stat = aStat(group.isLeader ? t('coopPhaseLeaderLbl') : t('coopPhaseMemberLbl'));
+    action = _mirGroupPanelHTML(group);
   } else if (tooLow) {
     pill = _evtPill('off', tVars('evtPillLvlFmt', { n: st.entryLevel }));
     stat = aStat(tVars('a3NeedLevelFmt', { n: st.entryLevel }));
@@ -12114,24 +12151,25 @@ function _mirrorModel() {
     action = _evtBtn(t('xpdNoAttemptLbl'));
   } else {
     pill = _evtPill('open', t('evtPillReady'));
-    stat = aStat(size > 1 ? tVars('mirrorGroupNoteFmt', { n: size }) : t('mirrorSoloNote'));
-    action = _evtBtn(size > 1 ? tVars('mirrorEnterGroupFmt', { n: size }) : t('mirrorEnterBtn'), 'netMirrorStart()');
+    stat = aStat(t('fearPhaseIdle'));
+    action = _evtBtn(t('coopCreateGroupBtn'), 'netMirrorGroupCreate()')
+      + `<div class="evp-sub-hdr">${t('evtOpenGroupsHdr')}</div>${_mirOpenGroupsHTML()}`;
   }
   return {
     pill, stat, action,
     facts: [
       [t('evtFactLevel'), `${st.entryLevel}+`],
       [t('evtFactWhen'), t('eventSchedFear')],
-      [t('evtFactPlayers'), '1–5'],
+      [t('evtFactPlayers'), String(st.partySize || 5)],
       [t('evtFactLimit'), tVars('xpdMinutesFmt', { n: mins })],
       _evtAttemptsFact(st),
     ],
     rules: [
-      tVars('mirrorRule1', { n: st.entryLevel }),
+      tVars('mirrorRule1', { n: st.entryLevel, p: st.partySize || 5 }),
       t('mirrorRule2'),
       tVars('mirrorRule3', { n: (st.rounds || []).length || 3, m: mins }),
       t('mirrorRule4'),
-      t('mirrorRule5'),
+      tVars('mirrorRule5', { n: st.maxAttempts || 2 }),
     ],
     rewards: _mirRewardsHTML(st),
   };

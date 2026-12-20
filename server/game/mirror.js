@@ -1,6 +1,6 @@
 'use strict';
 // ── Зеркальный зал ──────────────────────────────────────────────────────────
-// Группа (или один игрок) в закрытом зале бьётся с отражениями самих себя.
+// Пятёрка из лобби в закрытом зале бьётся с отражениями самих себя.
 // Правила и числа — shared/definitions.js (MIRROR_*), вход — handlers2/
 // mirror.js. Здесь — то, что живёт только в памяти: зал, раунды, таймер.
 //
@@ -16,7 +16,7 @@
 
 const Room = require('./Room');
 const { FLOOR_IDS } = require('./floors');
-const { MIRROR_ROUNDS, MIRROR_TIME_LIMIT_S, MIRROR_ROUND_PAUSE_MS } = require('../../shared/definitions');
+const { MIRROR_ROUNDS, MIRROR_TIME_LIMIT_S, MIRROR_ROUND_PAUSE_MS, MIRROR_PARTY_SIZE } = require('../../shared/definitions');
 
 const MIR_TICK_MS = 400;
 // После конца — постоять пару секунд, чтобы увидеть итог.
@@ -30,6 +30,66 @@ module.exports = function createMirror(deps) {
   // Кто посреди mirrorStart — от двойного нажатия.
   const _mirStarting = new Set();
   let _seq = 0;
+
+  // ── лобби ─────────────────────────────────────────────────────────────────
+  // Как у Подземелья опыта (server/game/xpdungeon.js): лидер создаёт, другие
+  // вступают из списка открытых групп, запускает лидер полной пятёрки.
+  // leaderId -> { leaderName, members: Map<socketId, name> }
+  const _mirGroups = new Map();
+  // socketId -> leaderId (лидер указывает сам на себя)
+  const _mirGroupOf = new Map();
+
+  function _mirGroupStateFor(socketId) {
+    const leaderId = _mirGroupOf.get(socketId);
+    const g = leaderId && _mirGroups.get(leaderId);
+    if (!g) return { inGroup: false };
+    return {
+      inGroup: true, isLeader: socketId === leaderId, leaderId, leaderName: g.leaderName,
+      members: [...g.members.entries()].map(([id, name]) => ({ id, name })),
+      maxMembers: MIRROR_PARTY_SIZE - 1,
+    };
+  }
+  function _mirGroupPush(socketId, reason) {
+    const st = _mirGroupStateFor(socketId);
+    if (reason) st.reason = reason;
+    io.to(socketId).emit('mirrorGroupState', st);
+  }
+  function _mirGroupOpenList() {
+    const groups = [];
+    _mirGroups.forEach((g, leaderId) => {
+      if (g.members.size < MIRROR_PARTY_SIZE - 1 && io.sockets.sockets.get(leaderId)) {
+        groups.push({ id: leaderId, leaderName: g.leaderName, size: g.members.size + 1, maxSize: MIRROR_PARTY_SIZE });
+      }
+    });
+    return groups;
+  }
+  function _mirGroupBroadcastList() { io.emit('mirrorGroupList', { groups: _mirGroupOpenList() }); }
+  // reason — клиенту, почему группы больше нет; null — тихо (группа ушла в бой).
+  function _mirGroupDissolve(leaderId, reason) {
+    const g = _mirGroups.get(leaderId);
+    if (!g) return;
+    _mirGroups.delete(leaderId);
+    _mirGroupOf.delete(leaderId);
+    g.members.forEach((_, mid) => {
+      _mirGroupOf.delete(mid);
+      if (reason) _mirGroupPush(mid, reason);
+    });
+    _mirGroupBroadcastList();
+  }
+  // Ушёл из лобби (сам или отключился). Лидер уходит — группа распускается.
+  function _mirGroupDrop(socketId) {
+    const leaderId = _mirGroupOf.get(socketId);
+    if (!leaderId) return;
+    if (leaderId === socketId) return _mirGroupDissolve(leaderId, 'leaderLeft');
+    const g = _mirGroups.get(leaderId);
+    if (g && g.members.has(socketId)) {
+      g.members.delete(socketId);
+      _mirGroupOf.delete(socketId);
+      _mirGroupPush(leaderId);
+      g.members.forEach((_, mid) => _mirGroupPush(mid));
+      _mirGroupBroadcastList();
+    }
+  }
 
   const _emitRun = (run, ev, payload) => {
     for (const sid of run.ids) if (_mir.get(sid) === run) io.to(sid).emit(ev, payload);
@@ -186,9 +246,11 @@ module.exports = function createMirror(deps) {
     return true;
   }
 
-  function _mirOnDisconnect(socketId) { _mir.delete(socketId); }
+  function _mirOnDisconnect(socketId) { _mirGroupDrop(socketId); _mir.delete(socketId); }
 
   return {
+    _mirGroups, _mirGroupOf, _mirGroupStateFor, _mirGroupPush, _mirGroupOpenList, _mirGroupBroadcastList,
+    _mirGroupDissolve, _mirGroupDrop,
     _mir, _mirStarting, _mirLaunch, _mirPublic, _mirFinish, _mirLeftFloor, _mirOnDisconnect, _mirTick,
   };
 };
