@@ -164,6 +164,10 @@ module.exports = function registerWorld(s, safeOn, deps) {
     // database transaction, and it must not run at all if the login failed.
     if (landed) {
       _resumeHeldFearRun(); _resumeHeldRace10Run(); _resumeArena3Match(); _resumeTournament(); _resumeFarm2Run(); _resumeCoopRun();
+      // Сезонная Элитка 2 (личная копия) — после остальных: туда только из города.
+      require('./farm2season').resumeOnLogin(s)
+        .then(ok => { if (ok) plog.log(s.playerId, 'farm2sResume', {}); })
+        .catch(err => console.error('[farm2s:resume]', err.message));
       // Запись на Башню/Арену, оставшаяся на оборванном сокете, и награды,
       // выданные событием, пока игрок был без связи (server/modes.js).
       const _m = deps.modes || require('../modes').modes;

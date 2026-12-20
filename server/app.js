@@ -1566,6 +1566,11 @@ io.on('connection', (socket) => {
     // with it — otherwise it accumulates every VIP who has ever logged in.
     if (s.username) presence.clearAura(s.username);
 
+    // Сезонная Элитка 2 — личная копия зоны: держится на время перезахода
+    // (handlers2/farm2season.js). До close(): пока сессия знает этаж.
+    try { require('./handlers2/farm2season').holdOnDisconnect(s); }
+    catch (err) { console.error('[disconnect:farm2s]', err); }
+
     const m = modesRuntime;
     if (m) {
       try {

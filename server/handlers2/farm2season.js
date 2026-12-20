@@ -39,6 +39,61 @@ async function _whyNot(s, t) {
   return null;
 }
 
+// ── переподключение ────────────────────────────────────────────────────────
+// «Элит 2 пропадает соединение и сразу вылет с локации, устаём заходить
+// каждые 5 минут». Телеграм на телефоне рвёт сокет, стоит свернуть его или
+// погасить экран, а копия зоны личная и жила, только пока в ней игрок, —
+// после перезахода он оказывался в городе. Теперь копия (вместе с монстрами,
+// местом и здоровьем) держится FARM2S_RECONNECT_GRACE_MS: вернулся — снова в
+// своей зоне (resumeOnLogin из handlers2/world.js). Минуты, пока нет связи,
+// не тратятся: тикер в app.js считает по s.floor живых сессий.
+const FARM2S_RECONNECT_GRACE_MS = 3 * 60 * 1000;
+// telegramId -> { room, pos: { x, y, hp }, timer }
+const _held = new Map();
+
+// Вызывается из обработчика disconnect (server/app.js) ДО s.close(): пока
+// сессия ещё знает этаж и комнату.
+function holdOnDisconnect(s) {
+  if (!s || s.telegramId == null || !s.room) return false;
+  const { FLOOR_IDS } = require('../world');
+  if (s.floor !== FLOOR_IDS.farmEliteSeason) return false;
+  const rec = s.room.players.get(s.socket.id);
+  if (!rec || !(rec.hp > 0)) return false;
+  const tid = String(s.telegramId);
+  const prior = _held.get(tid);
+  if (prior) clearTimeout(prior.timer);
+  const timer = setTimeout(() => { if (_held.get(tid) === h) _held.delete(tid); }, FARM2S_RECONNECT_GRACE_MS);
+  if (timer.unref) timer.unref();
+  const h = { room: s.room, pos: { x: rec.x, y: rec.y, hp: rec.hp }, timer };
+  _held.set(tid, h);
+  return true;
+}
+
+// Переподключившийся уже стоит в мире (sendGameStart увёл его в город) —
+// вернуть в ту же копию зоны, если время и билет ещё есть.
+async function resumeOnLogin(s) {
+  if (!s || s.telegramId == null) return false;
+  const tid = String(s.telegramId);
+  const h = _held.get(tid);
+  if (!h) return false;
+  clearTimeout(h.timer);
+  _held.delete(tid);
+  const { tx } = require('../db');
+  const { FLOOR_IDS } = require('../world');
+  // Те же проверки, что и на входе, кроме «уже в зоне» / «выйдите из события»:
+  // сейчас игрок в городе.
+  const why = await tx(t => _whyNot(s, t)).catch(() => 'err');
+  if (why) return false;
+  if (s.floor === FLOOR_IDS.farmEliteSeason) return false;
+  const ok = s.socket.data._forceEnterLocation?.('farmEliteSeason', { room: h.room, pos: { x: h.pos.x, y: h.pos.y } });
+  if (!ok) return false;
+  if (h.pos.hp > 0 && typeof s.room.setPlayerHp === 'function') s.room.setPlayerHp(s.socket.id, h.pos.hp);
+  if (!h.room._farm2Members) h.room._farm2Members = new Set();
+  h.room._farm2Members.add(s.socket.id);
+  s.socket.emit('farm2sStarted', { resumed: true });
+  return true;
+}
+
 function register(s, safeOn, deps) {
   const err = msg => s.socket.emit('farm2sError', { msg });
   const tx = require('../db').tx;
@@ -62,4 +117,4 @@ function register(s, safeOn, deps) {
   });
 }
 
-module.exports = { register };
+module.exports = { register, holdOnDisconnect, resumeOnLogin, FARM2S_RECONNECT_GRACE_MS, _held };
