@@ -101,16 +101,22 @@ async function main() {
   ok(await qty(pid, 'talent_point') === 20 - 5, 'очки списаны (5)');
 
   console.log('  ── ключевой узел ──');
-  for (const n of ['mage.fury.2a', 'mage.fury.2a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.4', 'mage.fury.4', 'mage.fury.4']) await learn(sock, n);
+  for (const n of ['mage.fury.2a', 'mage.fury.2a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.3a', 'mage.fury.4', 'mage.fury.4', 'mage.fury.4', 'mage.fury.5a', 'mage.fury.5a', 'mage.fury.5a']) await learn(sock, n);
   r = await learn(sock, 'mage.fury.ks');
-  ok(r && /закрыт/.test(r.msg || ''), 'ключевой закрыт при 11 очках в ветке');
-  for (let i = 0; i < 3; i++) await learn(sock, 'mage.fury.5a');
+  ok(r && /закрыт/.test(r.msg || ''), 'ключевой закрыт при 15 очках в ветке');
+  ok(D.TALENT_TIERS === 16 && D.TALENT_TREES.mage[0].nodes.length === 25, 'ветка: 15 ярусов, 24 узла + ключевой');
+  await grant(pid, 'talent_point', 50);
+  await new Promise(res => setTimeout(res, 5500));   // окно лимита 'heavy' (40 запросов)
+  // Ярусы 6..15 по дорожке «a» и одиночным узлам — ещё 30 очков, итого 45.
+  const path = D.TALENT_TREES.mage[0].nodes.filter(n => !n.keystone && n.tier >= 6 && n.col <= 0);
+  for (const n of path) for (let i = 0; i < 3; i++) r = await learn(sock, n.id);
+  ok(r && r.rank === 3, 'дорожка до 15 яруса пройдена', JSON.stringify(r));
   const def0 = me().def, atk1 = me().atk;
   r = await learn(sock, 'mage.fury.ks');
-  ok(r && r.rank === 1, 'ключевой изучен на 15 очках');
+  ok(r && r.rank === 1, 'ключевой изучен на 45 очках');
   await new Promise(res => setTimeout(res, 300));
   ok(me().atk > atk1 && me().def < def0, `ключевой: атака ${atk1}→${me().atk}, защита ${def0}→${me().def}`);
-  ok(await qty(pid, 'talent_point') === 20 - 16 - 1, 'очков осталось 3', String(await qty(pid, 'talent_point')));
+  ok(await qty(pid, 'talent_point') === 70 - 47, 'очков осталось 23 (ещё 1 в ветке защиты)', String(await qty(pid, 'talent_point')));
 
   console.log('  ── сброс ──');
   const e1 = once(sock, 'progressError');
@@ -120,8 +126,8 @@ async function main() {
   const done = once(sock, 'talentResetDone');
   sock.emit('talentReset');
   const rr = await done;
-  ok(rr.refunded === 17, 'вернулось 17 очков', JSON.stringify(rr));
-  ok(await qty(pid, 'talent_point') === 20 && await qty(pid, 'talent_reset_scroll') === 0, 'очки в инвентаре, свиток потрачен');
+  ok(rr.refunded === 47, 'вернулось 47 очков', JSON.stringify(rr));
+  ok(await qty(pid, 'talent_point') === 70 && await qty(pid, 'talent_reset_scroll') === 0, 'очки в инвентаре, свиток потрачен');
   const { rows: tr } = await pool().query('SELECT talents FROM player_progress WHERE player_id = $1', [pid]);
   ok(Object.keys(tr[0].talents).length === 0, 'дерево пусто');
   await new Promise(res => setTimeout(res, 300));

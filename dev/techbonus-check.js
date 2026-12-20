@@ -38,26 +38,27 @@ const BP = ['bp_hp', 'bp_exp', 'bp_gold', 'bp_regen', 'bp_atkspeed', 'bp_atk'];
 (async () => {
   console.log(`\ntechbonus-check  (${TAG})\n`);
   const B = D.TECH_BONUS;
-  ok(B && B.buffPotions === 5 && B.snowflakes === 10, 'награда: по 5 банок каждого бафа и 10 снежинок', B);
+  ok(B && B.mats && B.mats.talent_point === 1 && B.mats.star_shard === 40, 'награда: 1 очко таланта и 40 звёздных осколков', B);
 
   const a = await mkPlayer('a');
   ok(await shop.techBonusAvailable(null, a) === true, 'новому игроку кнопка доступна');
   const res = await tx(t => shop.claimTechBonus(t, a));
-  ok(res.buffPotions === 5 && res.snowflakes === 10, 'ответ — 5 и 10', res);
-  for (const id of BP) ok(await qtyOf(a, id) === 5, `${id}: 5 в рюкзаке`, await qtyOf(a, id));
-  ok(await qtyOf(a, 'snowflake') === 10, 'снежинок 10 в рюкзаке', await qtyOf(a, 'snowflake'));
+  ok(res.mats && res.mats.talent_point === 1 && res.mats.star_shard === 40, 'ответ — 1 и 40', res);
+  ok(await qtyOf(a, 'talent_point') === 1, 'очко таланта в рюкзаке', await qtyOf(a, 'talent_point'));
+  ok(await qtyOf(a, 'star_shard') === 40, 'осколков 40 в рюкзаке', await qtyOf(a, 'star_shard'));
+  ok(await qtyOf(a, 'bp_hp') === 0 && await qtyOf(a, 'snowflake') === 0, 'банок и снежинок нет');
   ok(await shop.techBonusAvailable(null, a) === false, 'после получения кнопки нет');
 
   let code = null;
   try { await tx(t => shop.claimTechBonus(t, a)); } catch (e) { code = e.code; }
   ok(code === 'already', 'второй раз — отказ «уже получена»', code);
-  ok(await qtyOf(a, 'snowflake') === 10 && await qtyOf(a, 'bp_hp') === 5, 'второй раз ничего не добавил');
+  ok(await qtyOf(a, 'talent_point') === 1 && await qtyOf(a, 'star_shard') === 40, 'второй раз ничего не добавил');
 
   // Два запроса разом — выдача одна.
   const b = await mkPlayer('b');
   const both = await Promise.allSettled([tx(t => shop.claimTechBonus(t, b)), tx(t => shop.claimTechBonus(t, b))]);
   ok(both.filter(r => r.status === 'fulfilled').length === 1, 'два одновременных «Забрать» — выдано один раз', both.map(r => r.status));
-  ok(await qtyOf(b, 'snowflake') === 10 && await qtyOf(b, 'bp_atk') === 5, 'в базе — одна выдача');
+  ok(await qtyOf(b, 'talent_point') === 1 && await qtyOf(b, 'star_shard') === 40, 'в базе — одна выдача');
 
   // Полный рюкзак: отказ, отметки нет — можно забрать, когда освободится место.
   const f = await mkPlayer('full');

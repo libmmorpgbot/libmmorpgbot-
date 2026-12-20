@@ -6772,8 +6772,10 @@ body.ps-on #ps-exit-fill.ps-reset { transition: none !important; }
 .tl-leg i { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 6px var(--c); flex-shrink:0; }
 .tl-leg b { color:#e2d7c2; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
 .tl-leg span { color:#ebab4b; font-weight:700; }
-.tl-circle { width:100%; max-width:420px; margin:0 auto; }
-.tl-svg { width:100%; height:auto; display:block; }
+.tl-circle-wrap { position:relative; }
+.tl-circle { width:100%; max-height:460px; overflow:auto; -webkit-overflow-scrolling:touch; border-radius:14px; background:#0d0910; overscroll-behavior:contain; }
+.tl-zoom { position:absolute; right:8px; bottom:8px; padding:6px 10px; border-radius:10px; border:1px solid #6b4a30; background:rgba(20,12,24,0.88); color:#f3d9a0; font-size:11px; font-weight:700; }
+.tl-svg { height:auto; display:block; max-width:none; }
 .tl-svg .tl-rk { font-size:9px; font-weight:800; fill:#e3c56d; paint-order:stroke; stroke:#0d0910; stroke-width:2.5px; }
 .tl-svg .tl-rk.full { fill:#fff1c4; }
 .tl-svg .tl-mid { font-size:15px; font-weight:800; fill:#f3d9a0; text-anchor:middle; }

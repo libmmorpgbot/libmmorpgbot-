@@ -489,8 +489,9 @@ async function claimTechBonus(db, playerId) {
   if (!TECH_BONUS) err('closed', 'Награды нет');
   await items.lockPlayer(db, playerId);
   const B = TECH_BONUS;
-  const list = _VIP_BP.map(bp => ({ itemId: bp.id, qty: B.buffPotions, enhance: 0 }));
+  const list = B.buffPotions > 0 ? _VIP_BP.map(bp => ({ itemId: bp.id, qty: B.buffPotions, enhance: 0 })) : [];
   if (B.snowflakes > 0) list.push({ itemId: 'snowflake', qty: B.snowflakes, enhance: 0 });
+  for (const [itemId, qty] of Object.entries(B.mats || {})) if (qty > 0) list.push({ itemId, qty, enhance: 0 });
   const room = await _roomForAll(db, playerId, list);
   if (!room.fits) {
     const { SERVER_INV_MAX } = require('../../anticheat');
@@ -500,7 +501,7 @@ async function claimTechBonus(db, playerId) {
     'INSERT INTO kv (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [_techBonusKey(playerId), String(Date.now())]);
   if (!rowCount) err('already', 'Награда уже получена');
   const granted = await _grantAll(db, playerId, list);
-  return { granted, buffPotions: B.buffPotions, snowflakes: B.snowflakes };
+  return { granted, buffPotions: B.buffPotions, snowflakes: B.snowflakes, mats: { ...(B.mats || {}) } };
 }
 
 // ── referrals ───────────────────────────────────────────────────────────────

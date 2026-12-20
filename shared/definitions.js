@@ -5546,10 +5546,11 @@ const CP_POTION_CAP = 99999;
 const SEASON_TICKET_BONUS = { shards: 1000, nexum: 300, buffPotions: 5, cpPotions: 1000 };
 // Награда за технические работы — кнопка «Награда» на экране, «Забрать» —
 // один раз на аккаунт (claimTechBonus, server/db/repos/shop.js). По
-// buffPotions банок каждого вида бафа и snowflakes снежинок. id — метка этой
+// buffPotions банок каждого вида бафа, snowflakes снежинок и mats { id: шт. }.
+// id — метка этой
 // раздачи в kv (`tech_bonus:<id>:<игрок>`): новая раздача — новый id, и кнопка
 // появится у всех снова. null — кнопки нет.
-const TECH_BONUS = { id: '2026-12-14', buffPotions: 5, snowflakes: 10 };
+const TECH_BONUS = { id: '2026-12-20', buffPotions: 0, snowflakes: 0, mats: { talent_point: 1, star_shard: 40 } };
 const CLAN_CREATE_COST = 100;    // gold, charged server-side by clanCreate
 
 // ── Награда новичка (newbie buff) ───────────────────────────────────────────
@@ -5803,9 +5804,9 @@ function passiveBonusTotal(passiveLevels, cls) {
 
 // ── Таланты ─────────────────────────────────────────────────────────────────
 // Дерево на класс: три ветки, расходятся из центра круга (js/ui.js рисует их
-// по 120°). В ветке TALENT_TIERS ярусов; на ярусах 2, 3 и 5 ветка
-// раздваивается — две дорожки (col −1 и +1), на 1 и 4 сходится в один узел
-// (col 0). В узле до TALENT_NODE_MAX очков; последний ярус — ключевой узел
+// по 120°). В ветке TALENT_TIERS ярусов: узор архетипа из пяти ярусов идёт
+// TALENT_TIER_REPEAT раз подряд; на ярусах-развилках ветка раздваивается —
+// две дорожки (col −1 и +1), на одиночных сходится в один узел (col 0). В узле до TALENT_NODE_MAX очков; последний ярус — ключевой узел
 // (одно очко): сильный бонус и плата за него. Ярус t открыт, когда в ярусы
 // выше него этой ветки вложено TALENT_TIER_STEP·(t−1) очков — по любой из
 // дорожек.
@@ -5826,7 +5827,8 @@ const TALENT_POINT_CHANCE = 0.000001 / 100;      // 0.000001%
 const TALENT_RESET_CHANCE = 0.00001 / 100;       // 0.00001%
 const TALENT_NODE_MAX = 3;
 const TALENT_TIER_STEP = 3;
-const TALENT_TIERS = 6;                           // 5 ярусов узлов + ключевой
+const TALENT_TIER_REPEAT = 3;                     // узор из 5 ярусов повторяется трижды
+const TALENT_TIERS = 5 * TALENT_TIER_REPEAT + 1;  // 15 ярусов узлов + ключевой
 // За одно очко.
 const TALENT_STAT_STEP = {
   atkPct: 0.02, defPct: 0.03, hpPct: 0.03, atkSpeedPct: 0.02,
@@ -5858,7 +5860,9 @@ for (const cls of Object.keys(_TALENT_NAMES)) {
     const a = _TALENT_ARCHETYPES[br];
     const [name, ksName] = _TALENT_NAMES[cls][br];
     const nodes = [];
-    a.tiers.forEach((stats, i) => stats.forEach((stat, j) => nodes.push({
+    const tiers = [];
+    for (let k = 0; k < TALENT_TIER_REPEAT; k++) tiers.push(...a.tiers);
+    tiers.forEach((stats, i) => stats.forEach((stat, j) => nodes.push({
       id: stats.length > 1 ? `${cls}.${br}.${i + 1}${'ab'[j]}` : `${cls}.${br}.${i + 1}`,
       tier: i + 1, col: stats.length > 1 ? (j ? 1 : -1) : 0,
       max: TALENT_NODE_MAX, stat, per: TALENT_STAT_STEP[stat],

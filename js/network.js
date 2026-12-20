@@ -2970,12 +2970,18 @@ function netConnect(onReady) {
   // Награда за технические работы (кнопка «Награда»): есть ли что забрать,
   // итог «Забрать» и отказ (нет мест, уже получена).
   socket.on('techBonusState', ({ available } = {}) => { _techBonusAvail = !!available; });
-  socket.on('techBonus', ({ buffPotions, snowflakes } = {}) => {
+  socket.on('techBonus', ({ buffPotions, snowflakes, mats } = {}) => {
     _techBonusAvail = false;
     const ov = document.getElementById('tech-bonus-ov');
     if (ov) ov.remove();
     if (typeof _marketToast === 'function') {
-      _marketToast(tVars('techBonusGotFmt', { b: buffPotions, s: snowflakes }));
+      const parts = [];
+      if (buffPotions > 0) parts.push(tVars('techBonusGotFmt', { b: buffPotions, s: snowflakes || 0 }));
+      for (const [id, qty] of Object.entries(mats || {})) {
+        const def = typeof _anyItemDef === 'function' ? _anyItemDef(id) : null;
+        parts.push(`${(def && def.name) || id} ×${qty}`);
+      }
+      _marketToast(t('techBonusGotLbl') + (parts.length ? ': ' + parts.join(', ') : ''));
     }
   });
   socket.on('techBonusError', ({ msg } = {}) => {

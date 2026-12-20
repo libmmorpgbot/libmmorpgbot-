@@ -604,10 +604,10 @@ module.exports = function registerProgression(s, safeOn) {
     const res = await shopRepo.claimTechBonus(t, pid);
     await s.pushItems(t);
     // socket.emit внутри act уходит только после коммита (outbox, session.js).
-    s.socket.emit('techBonus', { buffPotions: res.buffPotions, snowflakes: res.snowflakes });
+    s.socket.emit('techBonus', { buffPotions: res.buffPotions, snowflakes: res.snowflakes, mats: res.mats });
     s.socket.emit('techBonusState', { available: false });
     return res;
-  }, r => r && { банкиБафов: r.buffPotions, снежинки: r.snowflakes }));
+  }, r => r && { банкиБафов: r.buffPotions, снежинки: r.snowflakes, ...r.mats }));
 
   safeOn('mailBonusClaim', () => s.act('mailBonusClaim', 'mailBonusError', async (t, pid) => {
     const res = await shopRepo.claimMailBonus(t, pid);

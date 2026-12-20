@@ -724,6 +724,14 @@
     .db-orbit .orbit-core img { width: 150px; }
   }
   /* ── Сезон 6 ─────────────────────────────────────────────────── */
+  /* ── Таланты (20 декабря): очко таланта в центре, осколки и свиток вокруг ── */
+  .tl-orbit .orbit-core { background: radial-gradient(circle, rgba(255,214,140,.5) 0%, rgba(232,85,62,.22) 35%, rgba(167,116,239,.12) 55%, transparent 70%); }
+  .tl-orbit .orbit-core::after { content: ''; }
+  .tl-orbit::before { border-color: rgba(227,197,109,.5); }
+  .tl-orbit .tl-core { position: absolute; left: 50%; top: 50%; width: 88px; height: 88px; margin: -44px 0 0 -44px; object-fit: contain;
+    image-rendering: pixelated; z-index: 1; filter: drop-shadow(0 0 16px rgba(255,200,110,.85)); }
+  .tl-orbit .orbit-ring img { width: 42px; height: 42px; margin: -21px 0 0 -21px; image-rendering: pixelated; filter: drop-shadow(0 0 10px rgba(167,116,239,.8)); }
+  .tl-hero .eyebrow .dot { background: #e3c56d; box-shadow: 0 0 10px #e3c56d; }
   /* ── Мороз (3 декабря): снеговик в центре орбиты, снежинки вокруг ── */
   .fr-orbit .orbit-core { background: radial-gradient(circle, rgba(200,235,255,.55) 0%, rgba(90,170,230,.25) 35%, rgba(60,120,200,.1) 55%, transparent 70%); }
   .fr-orbit .orbit-core::after { content: ''; }
@@ -788,40 +796,38 @@
      Новый патч: новая витрина здесь, новый <article class="patch"> первым в
      ленте ниже, строка в .patch-nav — и поднять UPDATES_VERSION в js/ui.js,
      чтобы на кнопке в игре загорелась точка. -->
-<header class="hero fr-hero">
+<header class="hero tl-hero">
   <canvas id="fx"></canvas>
   <div class="hero-inner">
-    <div class="orbit fr-orbit">
+    <div class="orbit tl-orbit">
       <div class="orbit-core"></div>
-      <img class="fr-core" src="/images/monsters/Snowman/snowman.png" alt="Снеговик">
+      <img class="tl-core" src="/images/material/gem_jewel.png" alt="Очко таланта">
       <div class="orbit-ring">
-        <img src="/images/material/snowflake.png" alt="" style="--a:0deg">
-        <img src="/images/material/snowflake.png" alt="" style="--a:72deg">
-        <img src="/images/material/snowflake.png" alt="" style="--a:144deg">
-        <img src="/images/material/snowflake.png" alt="" style="--a:216deg">
-        <img src="/images/material/snowflake.png" alt="" style="--a:288deg">
+        <img src="/images/material/shard.png" alt="" style="--a:0deg">
+        <img src="/images/material/rece.png" alt="" style="--a:120deg">
+        <img src="/images/material/shard.png" alt="" style="--a:240deg">
       </div>
     </div>
-    <div class="eyebrow"><span class="dot"></span>Событие «Мороз» · 3 декабря 2026</div>
-    <h1 class="title">Снеговики пришли в Liberty</h1>
-    <p class="lede">На карте появляется <b>элитный Снеговик</b> на 1000 ударов. Каждый, кто ударил, получает <b>снежинки</b>,
-      добивший — больше всех. Снежинки дают <b>атаку, защиту и здоровье</b> в Кодексе и меняются на товары в <b>магазине снежинок</b>.</p>
+    <div class="eyebrow"><span class="dot"></span>Обновление · 20 декабря 2026</div>
+    <h1 class="title">Таланты и Зеркальный зал</h1>
+    <p class="lede">Новое <b>круговое дерево талантов</b>: три ветки на каждый класс, развилки и <b>ключевые таланты</b> с бонусом и платой.
+      Новый групповой данж — <b>Зеркальный зал</b>, где вы сражаетесь с отражениями самих себя. А за технические работы всем — <b>награда</b>.</p>
     <div class="hero-chips">
-      <span><img src="/images/monsters/Snowman/snowman.png" alt="">Элитный снеговик</span>
-      <span><img src="/images/material/snowflake.png" alt="">Снежинки</span>
-      <span>📖 Кодекс: до +1000</span>
-      <span>🛒 Магазин снежинок</span>
-      <span>🏆 Рейтинг мороза</span>
+      <span><img src="/images/material/gem_jewel.png" alt="">Таланты</span>
+      <span>🪞 Зеркальный зал</span>
+      <span>⚔️ Арена без пати</span>
+      <span>🎁 +1 очко таланта и 40 осколков</span>
     </div>
     <div class="cta">
-      <a class="btn primary" href="#p-1203">Что нового ↓</a>
-      <a class="btn" href="#p-1201">Сезон 6</a>
+      <a class="btn primary" href="#p-1220">Что нового ↓</a>
+      <a class="btn" href="#p-1203">Мороз</a>
     </div>
   </div>
 </header>
 
 <nav class="patch-nav" aria-label="Патчи">
-  <a href="#p-1203" class="on"><i class="pn-dot new"></i><b>3 дек</b><span>Мороз</span></a>
+  <a href="#p-1220" class="on"><i class="pn-dot new"></i><b>20 дек</b><span>Таланты</span></a>
+  <a href="#p-1203"><i class="pn-dot"></i><b>3 дек</b><span>Мороз</span></a>
   <a href="#p-1201"><i class="pn-dot"></i><b>1 дек</b><span>Сезон 6</span></a>
   <a href="#p-1114"><i class="pn-dot"></i><b>14 ноя</b><span>Владыка Подземелья</span></a>
   <a href="#p-1102"><i class="pn-dot"></i><b>2 ноя</b><span>Сезон 5</span></a>
@@ -834,10 +840,73 @@
 </nav>
 
 <main>
+  <!-- ══ Патч · 20 декабря 2026 · Таланты, Зеркальный зал ═══════════════ -->
+  <article class="patch" id="p-1220">
+    <header class="patch-head reveal">
+      <span class="patch-date new">20 декабря 2026</span>
+      <h2>Дерево талантов, Зеркальный зал и награда за технические работы</h2>
+      <p class="dek">Таланты — во вкладке <b>Персонаж → Навыки → Таланты</b>. Зеркальный зал — в окне <b>«События»</b>.</p>
+    </header>
+
+    <section class="sec reveal" id="tl-gift">
+      <div class="sec-eyebrow">Награда</div>
+      <h2>Спасибо за терпение!</h2>
+      <div class="tiles stagger">
+        <div class="card tile"><img src="/images/material/gem_jewel.png" alt=""><b>+1</b><span>Очко таланта</span></div>
+        <div class="card tile"><img src="/images/material/shard.png" alt=""><b>+40</b><span>Звёздных осколков</span></div>
+      </div>
+      <p class="dek" style="margin-top:10px">За технические работы — каждому игроку. Нажмите бирюзовую кнопку <b>🎁 «Награда»</b> на экране и <b>«Забрать»</b>. Забрать можно <b>один раз</b>.</p>
+    </section>
+
+    <section class="sec reveal" id="tl-tree">
+      <div class="sec-eyebrow">Новое</div>
+      <h2>Дерево талантов</h2>
+      <p class="dek">Круг из трёх веток, у каждого класса свои названия. Ветки раздваиваются на дорожки — выбирайте свой путь.</p>
+      <div class="card fixes">
+        <div class="fix"><span class="tag new">Ветки</span><span><b style="color:#e8553e">Урон</b> (атака, криты, скорость атаки), <b style="color:#4f9be8">Защита</b> (здоровье, защита, регенерация) и <b style="color:#a774ef">Буря</b> (скорость атаки и бега, сокращение отката).</span></div>
+        <div class="fix"><span class="tag new">Ярусы</span><span>В ветке <b>15 ярусов</b> — 24 узла по 3 очка. Каждые <b>3 очка</b> в ветке открывают следующий ярус, по любой из дорожек.</span></div>
+        <div class="fix"><span class="tag new">Ключевой</span><span>На конце ветки — <b>ключевой талант</b>: сильный бонус, но с платой. Например, «+15% атаки и +0.20 к силе крита, но −15% защиты».</span></div>
+        <div class="fix"><span class="tag new">Очки</span><span><b>Очко таланта</b> падает с монстров <b>55+</b> — очень редко. Им можно торговать.</span></div>
+        <div class="fix"><span class="tag new">Сброс</span><span><b>Свиток забвения</b> (тоже с монстров 55+) сбрасывает дерево текущего класса — все очки возвращаются.</span></div>
+        <div class="fix"><span class="tag chg">Класс</span><span>У каждого класса своё дерево: после смены класса вложенные очки остаются в дереве прежнего.</span></div>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(2,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/talents-tree.jpg" alt="Дерево талантов целиком" loading="lazy"></div><div class="phone-cap"><b>Весь круг</b>три ветки и ключевые</div></div>
+        <div><div class="phone"><img src="/images/patches/talents-zoom.jpg" alt="Дерево талантов крупно" loading="lazy"></div><div class="phone-cap"><b>Крупно</b>листайте пальцем</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="mr-main">
+      <div class="sec-eyebrow">Данж</div>
+      <h2>Зеркальный зал</h2>
+      <p class="dek">Группа из 5 игроков сражается с <b>отражениями самих себя</b> — у копии ваш класс и ваша сила.</p>
+      <div class="card fixes">
+        <div class="fix"><span class="tag new">Группа</span><span><b>5 игроков 40+</b>. Лидер собирает лобби в окне «События» и запускает забег.</span></div>
+        <div class="fix"><span class="tag new">Раунды</span><span><b>3 раунда</b>, с каждым отражения сильнее. На всё — 6 минут.</span></div>
+        <div class="fix"><span class="tag new">Попытки</span><span><b>2 в день</b>. Если забег не начался — попытка возвращается.</span></div>
+        <div class="fix"><span class="tag new">Награда</span><span>Камни заточки и звёздные осколки за каждый пройденный раунд.</span></div>
+      </div>
+      <div class="shots stagger" style="grid-template-columns:repeat(2,1fr);margin-top:18px">
+        <div><div class="phone"><img src="/images/patches/mirror-lobby.jpg" alt="Лобби Зеркального зала" loading="lazy"></div><div class="phone-cap"><b>Лобби</b>лидер и группа</div></div>
+        <div><div class="phone"><img src="/images/patches/mirror-fight.jpg" alt="Бой с отражениями" loading="lazy"></div><div class="phone-cap"><b>Бой</b>отражения игроков</div></div>
+      </div>
+    </section>
+
+    <section class="sec reveal" id="fixes-1220">
+      <div class="sec-eyebrow">Ещё</div>
+      <h2>Изменения</h2>
+      <div class="card fixes">
+        <div class="fix"><span class="tag chg">Изменено</span><span>На <b>Арене хаоса</b> и в <b>Турнире</b> нельзя быть в пати: при входе группа распускается, приглашения не работают.</span></div>
+        <div class="fix"><span class="tag chg">Изменено</span><span>Надетые <b>скины оружия</b> дают 50% своих характеристик — так же, как скины персонажа.</span></div>
+        <div class="fix"><span class="tag chg">Изменено</span><span>После смерти персонаж возрождается с <b>полным здоровьем</b> и без отрицательных эффектов.</span></div>
+      </div>
+    </section>
+  </article>
+
   <!-- ══ Патч · 3 декабря 2026 · Мороз: снеговики ═══════════════════════ -->
   <article class="patch" id="p-1203">
     <header class="patch-head reveal">
-      <span class="patch-date new">3 декабря 2026</span>
+      <span class="patch-date">3 декабря 2026</span>
       <h2>Мороз: элитные Снеговики, снежинки, Кодекс и магазин снежинок</h2>
       <p class="dek">В случайный момент в одной из пяти локаций появляется Снеговик — о нём объявляют в чате.
         Бейте его всей толпой: снежинки получает каждый, кто ударил хотя бы раз.</p>

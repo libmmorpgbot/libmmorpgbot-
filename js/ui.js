@@ -2702,6 +2702,9 @@ function updateTalentUI() {
   if (_talentSel && !talentNode(_talentSel)) _talentSel = null;
 
   const circle = _talentCircleSVG(tree, tl, cls, points);
+  // innerHTML ниже пересоздаёт прокрутку — запоминаем, где был игрок.
+  const oldSc = document.getElementById('tl-scroll');
+  const keep = oldSc && oldSc.dataset.z === String(_talentZoom) ? { l: oldSc.scrollLeft, t: oldSc.scrollTop } : null;
   const legend = tree.map((b, bi) => `<div class="tl-leg" style="--c:${_TL_COLORS[b.id]}">
       <i></i><b>${_talentName(b.name)}</b><span>${talentBranchSpent(tl, cls, b.id)}</span></div>`).join('');
 
@@ -2732,10 +2735,19 @@ function updateTalentUI() {
     </div>
     <div class="tl-rules">${tVars('talentRulesFmt', { lvl: TALENT_DROP_MIN_LEVEL, step: TALENT_TIER_STEP })}</div>
     <div class="tl-legend">${legend}</div>
-    <div class="tl-circle">${circle}</div>
+    <div class="tl-circle-wrap">
+      <div class="tl-circle" id="tl-scroll">${circle}</div>
+      <button class="tl-zoom" onclick="_talentToggleZoom()">🔍 ${t(_talentZoom === 2 ? 'talentZoomOut' : 'talentZoomIn')}</button>
+    </div>
     ${detail}
     <button class="skill-upg-btn tl-reset${scrolls < 1 || spent < 1 ? ' disabled' : ''}" onclick="talentResetAsk()">📜 ${tVars('talentResetBtnFmt', { n: scrolls })}</button>
   `;
+  const sc = document.getElementById('tl-scroll');
+  if (sc) {
+    sc.dataset.z = String(_talentZoom);
+    if (keep) { sc.scrollLeft = keep.l; sc.scrollTop = keep.t; }
+    else _talentCenter(sc, 0);
+  }
 }
 
 // ── круговое дерево ──
@@ -2744,7 +2756,13 @@ function updateTalentUI() {
 // обе стороны луча ветки. Связи — по соседним ярусам ветки с |Δcol| ≤ 1.
 const _TL_COLORS = { fury: '#e8553e', guard: '#4f9be8', storm: '#a774ef' };
 const _TL_ANGLE  = { fury: -90, guard: 150, storm: 30 };
-const _TL_RADIUS = [0, 56, 86, 114, 140, 162, 176];
+// Радиус яруса: 15 ярусов узлов + ключевой — круг большой (viewBox ±480),
+// поэтому он в прокрутке и с переключателем масштаба (_talentZoom).
+function _tlR(tier) { return tier ? 48 + tier * 25 : 0; }
+const _TL_RIM = 474;
+// Лёгкая закрутка веток по ходу часовой — «галактика» из трёх рукавов.
+const _TL_TWIST = 1.3;
+let _talentZoom = 2;
 const _TL_ICON = {
   atkPct: 'sword', defPct: 'shield', hpPct: 'heart', atkSpeedPct: 'lightning',
   moveSpeedPct: 'run', critPowerFlat: 'crosshair', cdrPct: 'hourglass', hpRegenFlat: 'hpPlus',
@@ -2752,8 +2770,8 @@ const _TL_ICON = {
 const _TL_KS_ICON = { fury: 'flame', guard: 'castle', storm: 'wind' };
 
 function _tlPolar(branch, tier, col) {
-  const r = _TL_RADIUS[tier];
-  const a = _TL_ANGLE[branch] * Math.PI / 180 + (r ? col * 27 / r : 0);
+  const r = _tlR(tier);
+  const a = (_TL_ANGLE[branch] + tier * _TL_TWIST) * Math.PI / 180 + (r ? col * 30 / r : 0);
   return { x: r * Math.cos(a), y: r * Math.sin(a), r, a };
 }
 
@@ -2775,32 +2793,34 @@ function _tlIcon(name, x, y, size, color) {
 }
 
 function _talentCircleSVG(tree, tl, cls, points) {
-  const defs = [`<radialGradient id="tlBg" cx="0" cy="0" r="200" gradientUnits="userSpaceOnUse">
+  const defs = [`<radialGradient id="tlBg" cx="0" cy="0" r="${_TL_RIM}" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#2a1a33"/><stop offset="0.7" stop-color="#160e1b"/><stop offset="1" stop-color="#0d0910"/></radialGradient>
     <filter id="tlGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.2" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`];
   const back = [], edges = [], nodes = [];
-  back.push(`<circle r="199" fill="url(#tlBg)" stroke="#5a3d2a" stroke-width="2"/>`);
-  back.push(`<circle r="193" fill="none" stroke="#3a2a1f" stroke-width="1"/>`);
+  const RIM = _TL_RIM;
+  back.push(`<circle r="${RIM}" fill="url(#tlBg)" stroke="#5a3d2a" stroke-width="3"/>`);
+  back.push(`<circle r="${RIM - 8}" fill="none" stroke="#3a2a1f" stroke-width="1.5"/>`);
   // Насечки по ободу.
-  for (let k = 0; k < 72; k++) {
-    const a = k * 5 * Math.PI / 180, r1 = k % 6 ? 195 : 191;
-    back.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${(198 * Math.cos(a)).toFixed(1)}" y2="${(198 * Math.sin(a)).toFixed(1)}" stroke="#6b4a30" stroke-width="1"/>`);
+  for (let k = 0; k < 120; k++) {
+    const a = k * 3 * Math.PI / 180, r1 = k % 5 ? RIM - 6 : RIM - 13;
+    back.push(`<line x1="${(r1 * Math.cos(a)).toFixed(1)}" y1="${(r1 * Math.sin(a)).toFixed(1)}" x2="${((RIM - 1) * Math.cos(a)).toFixed(1)}" y2="${((RIM - 1) * Math.sin(a)).toFixed(1)}" stroke="#6b4a30" stroke-width="1.5"/>`);
   }
-  for (let t = 1; t < _TL_RADIUS.length; t++) back.push(`<circle r="${_TL_RADIUS[t]}" fill="none" stroke="#2e2133" stroke-width="1" stroke-dasharray="2 4"/>`);
+  // Кольца на границах узора (ярусы 1, 6, 11) и перед ключевыми.
+  for (const t of [1, 6, 11, TALENT_TIERS]) back.push(`<circle r="${_tlR(t)}" fill="none" stroke="#3a2a40" stroke-width="1.5" stroke-dasharray="3 6"/>`);
 
   for (const b of tree) {
     const color = _TL_COLORS[b.id];
     const base = _TL_ANGLE[b.id] * Math.PI / 180;
     // Сектор ветки — лёгкая подсветка её цветом.
-    defs.push(`<radialGradient id="tlSec_${b.id}" cx="0" cy="0" r="190" gradientUnits="userSpaceOnUse">
+    defs.push(`<radialGradient id="tlSec_${b.id}" cx="0" cy="0" r="${RIM}" gradientUnits="userSpaceOnUse">
       <stop offset="0.1" stop-color="${color}" stop-opacity="0.16"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`);
-    const a0 = base - Math.PI / 3 + 0.06, a1 = base + Math.PI / 3 - 0.06, R = 190;
+    const a0 = base - Math.PI / 3 + 0.06, a1 = base + Math.PI / 3 - 0.06, R = RIM - 16;
     back.push(`<path d="M0,0 L${(R * Math.cos(a0)).toFixed(1)},${(R * Math.sin(a0)).toFixed(1)} A${R},${R} 0 0 1 ${(R * Math.cos(a1)).toFixed(1)},${(R * Math.sin(a1)).toFixed(1)} Z" fill="url(#tlSec_${b.id})"/>`);
 
     const pos = {};
     for (const nd of b.nodes) pos[nd.id] = _tlPolar(b.id, nd.tier, nd.col || 0);
-    const center = { x: 0, y: 0, r: 26, a: base };
+    const center = { x: 0, y: 0, r: 30, a: base };
     for (const nd of b.nodes) {
       const r = tl[nd.id] || 0;
       const parents = nd.tier === 1 ? [null] : b.nodes.filter(x => x.tier === nd.tier - 1 && Math.abs((x.col || 0) - (nd.col || 0)) <= 1);
@@ -2816,7 +2836,7 @@ function _talentCircleSVG(tree, tl, cls, points) {
       const locked = r === 0 && why === 'locked';
       const ready = !why && points > 0;
       const sel = _talentSel === nd.id;
-      const R = nd.keystone ? 16 : 12;
+      const R = nd.keystone ? 19 : 13;
       const fill = r > 0 ? color : '#1d1420';
       const stroke = locked ? '#3d2d40' : (r > 0 ? '#f3d9a0' : color);
       const ic = nd.keystone ? _TL_KS_ICON[b.id] : _TL_ICON[nd.stat];
@@ -2836,19 +2856,31 @@ function _talentCircleSVG(tree, tl, cls, points) {
         const C = 2 * Math.PI * (R + 2.5);
         g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${R + 2.5}" fill="none" stroke="#f3d9a0" stroke-width="2" stroke-dasharray="${(C * r / nd.max).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${p.x.toFixed(1)} ${p.y.toFixed(1)})"/>`;
       }
-      g += _tlIcon(ic, p.x, p.y, nd.keystone ? 17 : 13, icColor);
+      g += _tlIcon(ic, p.x, p.y, nd.keystone ? 20 : 14, icColor);
       if (!nd.keystone) g += `<text x="${(p.x + R * 0.75).toFixed(1)}" y="${(p.y + R + 1).toFixed(1)}" class="tl-rk${r >= nd.max ? ' full' : ''}">${locked ? '' : r}</text>`;
       g += '</g>';
       nodes.push(g);
     }
   }
   // Медальон в центре: очки таланта.
-  const mid = `<circle r="27" fill="#1a1020" stroke="#e3c56d" stroke-width="2" filter="url(#tlGlow)"/>
-    <circle r="22" fill="none" stroke="#6b4a30" stroke-width="1"/>
-    ${_tlIcon('sparkles', 0, -7, 14, '#f0c060')}
-    <text y="13" class="tl-mid">${points}</text>`;
-  return `<svg viewBox="-202 -202 404 404" class="tl-svg"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
+  const mid = `<circle r="31" fill="#1a1020" stroke="#e3c56d" stroke-width="2.5" filter="url(#tlGlow)"/>
+    <circle r="25" fill="none" stroke="#6b4a30" stroke-width="1"/>
+    ${_tlIcon('sparkles', 0, -8, 16, '#f0c060')}
+    <text y="15" class="tl-mid">${points}</text>`;
+  const V = RIM + 6;
+  return `<svg viewBox="${-V} ${-V} ${2 * V} ${2 * V}" class="tl-svg" style="width:${_talentZoom === 2 ? 900 : 100}${_talentZoom === 2 ? 'px' : '%'}"><defs>${defs.join('')}</defs>${back.join('')}${edges.join('')}${nodes.join('')}${mid}</svg>`;
 }
+
+// В центр круга. Панель могла ещё не получить размер (вкладка открывается
+// анимацией) — тогда пробуем ещё несколько раз.
+function _talentCenter(sc, tries) {
+  if (!sc.isConnected) return;
+  if (!sc.clientWidth && tries < 20) { setTimeout(() => _talentCenter(sc, tries + 1), 60); return; }
+  sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
+  sc.scrollTop = (sc.scrollHeight - sc.clientHeight) / 2;
+}
+
+function _talentToggleZoom() { _talentZoom = _talentZoom === 2 ? 1 : 2; updateTalentUI(); }
 
 function _talentSelect(id) { _talentSel = id; updateTalentUI(); }
 
@@ -6524,9 +6556,13 @@ function openTechBonusPanel() {
   if (old) old.remove();
   const B = TECH_BONUS;
   if (!B) return;
-  const rows = ITEM_DEF.filter(d => d.slot === 'buff_potion').map(d => _bonusItemRow(_itemIcon(d, 16), d.name, B.buffPotions));
+  const rows = B.buffPotions > 0 ? ITEM_DEF.filter(d => d.slot === 'buff_potion').map(d => _bonusItemRow(_itemIcon(d, 16), d.name, B.buffPotions)) : [];
   const sf = typeof _anyItemDef === 'function' ? _anyItemDef('snowflake') : null;
   if (B.snowflakes > 0) rows.push(_bonusItemRow(sf ? _itemIcon(sf, 16) : '\u2744\uFE0F', (sf && sf.name) || t('snowflakeLbl'), B.snowflakes));
+  for (const [id, qty] of Object.entries(B.mats || {})) {
+    const def = typeof _anyItemDef === 'function' ? _anyItemDef(id) : null;
+    if (def && qty > 0) rows.push(_bonusItemRow(_itemIcon(def, 16), def.name, qty));
+  }
   const ov = document.createElement('div');
   ov.id = 'tech-bonus-ov';
   ov.onclick = () => ov.remove();
@@ -10438,7 +10474,7 @@ function _positionUpdatesBtn() {
 // Новый патч — поднять UPDATES_VERSION: у всех, кто его ещё не открывал,
 // загорится точка на кнопке. Хранится у игрока в браузере — это удобство, а
 // не данные, и без хранилища точка просто горит, пока панель не открыта.
-const UPDATES_VERSION = '2026-12-03';
+const UPDATES_VERSION = '2026-12-20';
 const _UPD_SEEN_KEY = 'liberty_updates_seen';
 function _updatesSeen() {
   try { return localStorage.getItem(_UPD_SEEN_KEY) === UPDATES_VERSION; } catch { return false; }
