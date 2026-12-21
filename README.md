@@ -131,7 +131,7 @@ node /srv/liberty/next/dev/env-quote.js /srv/liberty/env
 
 | переменная | по умолчанию | зачем |
 |---|---|---|
-| `TG_BOT_USERNAME` | `LibertyMMORPGbot` | имя бота в ссылках |
+| `TG_BOT_USERNAME` | `Libertymmobot` | имя бота в ссылках |
 | `TG_MINIAPP_NAME` | — | имя мини-приложения |
 | `GAME_URL` | — | куда ведёт кнопка «Играть» |
 | `TG_PENDING_REF_TTL_MS` | 7 суток | сколько ждёт непривязанный реферал |

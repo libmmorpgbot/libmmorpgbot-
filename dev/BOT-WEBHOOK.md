@@ -21,7 +21,7 @@ Telegram допускает на один токен **либо** `getUpdates`, 
 
 | | |
 |---|---|
-| игровой бот | `8707351993`, `@Libbbtestbot` (`TG_BOT_TOKEN`) |
+| игровой бот | `9031350895`, `@Libertymmobot` (`TG_BOT_TOKEN`) |
 | операторский | `8642947082` (`TG_OPS_BOT_TOKEN`) |
 | маршрут | `POST /tg-webhook` на том же сервере, что и игра |
 | код | `server/routes/tg-webhook.js`, отправка — `server/tg-game.js` |
@@ -44,7 +44,7 @@ ssh -i ~/.ssh/liberty_do root@178.128.136.68
 
 ```bash
 printf 'TG_WEBHOOK_SECRET=%s\n' "$(openssl rand -hex 32)" >> /srv/liberty/env
-printf 'GAME_URL=%s\n' 'https://libertymmorpg.online' >> /srv/liberty/env
+printf 'GAME_URL=%s\n' 'https://libertymmo.duckdns.org' >> /srv/liberty/env
 systemctl restart liberty-next
 ```
 
@@ -93,7 +93,7 @@ curl -s "https://api.telegram.org/bot${TG_BOT_TOKEN}/getWebhookInfo"
 
 | поле | что должно быть |
 |---|---|
-| `url` | `https://libertymmorpg.online/tg-webhook` |
+| `url` | `https://libertymmo.duckdns.org/tg-webhook` |
 | `pending_update_count` | `0`, или падает при следующем запросе |
 | `last_error_message` | **отсутствует** |
 

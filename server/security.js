@@ -166,7 +166,7 @@ function miniAppLink(startParam = '') {
   // stays because dropping it blanks the referral card on any deployment that
   // never set TG_BOT_USERNAME, and a deployment pointed at the wrong bot could
   // not log anyone in anyway — its token would not verify their initData.
-  const bot = process.env.TG_BOT_USERNAME || 'LibertyMMORPGbot';
+  const bot = process.env.TG_BOT_USERNAME || 'Libertymmobot';
   const app = process.env.TG_MINIAPP_NAME || '';
   // Encoded, not interpolated raw: every caller today passes `ref_<digits>`,
   // which survives this untouched, but a start_param is a URL field and the
