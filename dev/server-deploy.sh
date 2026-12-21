@@ -64,7 +64,10 @@ BRANCH="${LIBERTY_BRANCH:-postgres-migration}"
 NEXT=/srv/liberty/next
 [ "$DRY" = 1 ] && NEXT=/srv/liberty/next.test
 SHARED=/srv/liberty/app
-HEALTH="${LIBERTY_HEALTH:-https://libertymmorpg.online/health}"
+# Проверяем сам процесс, а не домен. Через домен выкладка зависела от DNS и
+# регистратора: 21.12.2026 домен ушёл в clientHold, сервер поднимался
+# исправно, а выкладка «не дождалась ответа» и откатывалась.
+HEALTH="${LIBERTY_HEALTH:-http://localhost:3000/health}"
 
 cd "$REPO"
 
