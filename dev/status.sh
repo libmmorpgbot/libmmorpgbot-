@@ -14,7 +14,7 @@ set -uo pipefail
 
 REMOTE="${LIBERTY_REMOTE:-libmmo}"
 BRANCH="${LIBERTY_BRANCH:-postgres-migration}"
-HEALTH="${LIBERTY_HEALTH:-https://libertymmorpg.online/health}"
+HEALTH="${LIBERTY_HEALTH:-https://libertymmo.duckdns.org/health}"
 
 # ── что живёт ──────────────────────────────────────────────────────────────
 OUT=$(curl -s --max-time 8 "$HEALTH" || true)
